@@ -15,7 +15,7 @@ import uuid
 from dataclasses import replace
 from typing import Awaitable, Callable, Sequence
 
-from levier_agent_core.errors import ProviderFailure
+from levier_agent_core.errors import ProviderFailure, SuspendRun
 from levier_agent_core.events import (
     CoreEvent,
     ErrorEvent,
@@ -29,7 +29,15 @@ from levier_agent_core.events import (
     UsageEvent,
 )
 from levier_agent_core.protocols import AbortSignal, ModelProvider, ToolProvider
-from levier_agent_core.types import Message, RunResult, RunSpec, ToolCall, ToolResult, Usage
+from levier_agent_core.types import (
+    Message,
+    PendingCall,
+    RunResult,
+    RunSpec,
+    ToolCall,
+    ToolResult,
+    Usage,
+)
 
 Emit = Callable[[CoreEvent], Awaitable[None]]
 StepHook = Callable[[Sequence[Message], int], Awaitable[None]]
@@ -73,6 +81,7 @@ class AgentCore:
         status = "failed"
         error_code = ""
         error_message = ""
+        pending: PendingCall | None = None
         task_cancelled = False
 
         await emit(RunStarted(run_id=spec.run_id))
@@ -177,6 +186,17 @@ class AgentCore:
                         result = await _with_timeout(self.tools.call(call), spec.tool_timeout_ms)
                     except asyncio.CancelledError:
                         raise
+                    except SuspendRun:
+                        # The tool needs an answer from outside. Stop here and
+                        # keep the call so a resumed attempt can resolve it.
+                        pending = PendingCall(
+                            call_id=call.call_id,
+                            name=call.name,
+                            arguments_json=call.arguments_json,
+                            step=step,
+                        )
+                        status = "waiting"
+                        break
                     except asyncio.TimeoutError:
                         result = ToolResult(
                             ok=False,
@@ -204,7 +224,7 @@ class AgentCore:
                         duration_ms=duration_ms,
                     ))
                     messages.append(_tool_message(call, result))
-                if status == "cancelled":
+                if status in {"cancelled", "waiting"}:
                     break
                 if on_step_end is not None:
                     await on_step_end(messages, step)
@@ -236,6 +256,7 @@ class AgentCore:
             usage=total,
             error_code=error_code,
             error_message=error_message,
+            pending_call=pending,
         )
 
 

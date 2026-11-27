@@ -14,6 +14,7 @@ from levier_agent_core import (
     ProviderFailure,
     RunFinished,
     RunSpec,
+    SuspendRun,
     ToolCall,
     ToolResult,
     ToolSpec,
@@ -45,7 +46,8 @@ class FakeTools:
     async def call(self, call):
         self.calls.append(call)
         result = self.results.pop(0)
-        if isinstance(result, Exception):
+        # BaseException, because a suspension is deliberately not an Exception.
+        if isinstance(result, BaseException):
             raise result
         return result
 
@@ -116,6 +118,30 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "completed")
         tool_message = provider.calls[1][0][-1]
         self.assertIn("TOOL_TIMEOUT", tool_message.content)
+
+    async def test_suspending_tool_pauses_the_run(self):
+        provider = ScriptedProvider([
+            LLMResponse(tool_calls=[
+                ToolCall(call_id="c1", name="ask_human", arguments_json='{"question":"ok?"}'),
+            ]),
+        ])
+        tools = FakeTools([SuspendRun()])
+        result, events = await self.run_spec(self.spec(), provider, tools)
+
+        self.assertEqual(result.status, "waiting")
+        self.assertIsNotNone(result.pending_call)
+        self.assertEqual(result.pending_call.call_id, "c1")
+        self.assertEqual(result.pending_call.name, "ask_human")
+        self.assertEqual(result.pending_call.step, 1)
+        # The paused call is not reported as a tool result.
+        types = [event.to_dict()["type"] for event in events]
+        self.assertIn("tool_started", types)
+        self.assertNotIn("tool_finished", types)
+        # History keeps the assistant tool_calls message and no tool answer.
+        self.assertEqual(result.messages[-1].role, "assistant")
+        self.assertEqual(result.messages[-1].tool_calls[0].call_id, "c1")
+        # No error is reported for a suspension.
+        self.assertEqual([e for e in events if isinstance(e, ErrorEvent)], [])
 
     async def test_max_steps(self):
         provider = ScriptedProvider([

@@ -106,6 +106,20 @@ class ToolResult:
     duration_ms: int = 0
 
 
+@dataclass(frozen=True)
+class PendingCall:
+    """A tool call that is waiting for an answer from outside the run.
+
+    The adapter stores this with the run's checkpoint so a resumed attempt knows
+    which call the reply belongs to.
+    """
+
+    call_id: str
+    name: str
+    arguments_json: str = ""
+    step: int = 0
+
+
 @dataclass
 class RunSpec:
     """Everything one run attempt needs."""
@@ -132,6 +146,7 @@ class RunResult:
     usage: Usage = field(default_factory=Usage)
     error_code: str = ""
     error_message: str = ""
+    pending_call: PendingCall | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {

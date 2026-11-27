@@ -14,3 +14,13 @@ class ProviderFailure(RuntimeError):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+
+
+class SuspendRun(BaseException):
+    """Raised by a tool that needs an answer from outside the run.
+
+    A suspension is not a failure and not a cancellation: the loop stops, keeps
+    the pending call, and the adapter turns it into a paused run. It derives
+    from ``BaseException`` on purpose, because the tool-call boundary around it
+    converts every ``Exception`` into a failed tool result.
+    """

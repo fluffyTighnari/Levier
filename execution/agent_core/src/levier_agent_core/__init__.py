@@ -19,13 +19,14 @@ from levier_agent_core.events import (
     UsageEvent,
     event_to_dict,
 )
-from levier_agent_core.errors import ProviderFailure
+from levier_agent_core.errors import ProviderFailure, SuspendRun
 from levier_agent_core.loop import AgentCore
 from levier_agent_core.protocols import AbortSignal, DeltaCallback, ModelProvider, ToolProvider
 from levier_agent_core.types import (
     LLMResponse,
     Message,
     ModelRef,
+    PendingCall,
     RunResult,
     RunSpec,
     ToolCall,
@@ -37,6 +38,7 @@ from levier_agent_core.types import (
 __all__ = [
     "AbortSignal",
     "AgentCore",
+    "PendingCall",
     "ProviderFailure",
     "CoreEvent",
     "DeltaCallback",
@@ -52,6 +54,7 @@ __all__ = [
     "RunSpec",
     "RunStarted",
     "StepStarted",
+    "SuspendRun",
     "ToolCall",
     "ToolFinished",
     "ToolProvider",
