@@ -108,6 +108,8 @@ class Runtime:
         capabilities: dict[str, str] | None = None,
     ) -> None:
         """Async variant used by tests and embedding callers."""
+        if capabilities is None:
+            capabilities = self.config.capabilities
         channel = ChannelClient(
             ChannelConfig(
                 address=self.config.middleware.address,
@@ -161,7 +163,7 @@ class Runtime:
     ) -> None:
         """Serve a driver while keeping the simple callable path compatible."""
         await _call_driver_hook(driver, "on_start", self)
-        capabilities = driver_capabilities(driver).as_labels()
+        capabilities = {**dict(self.config.capabilities), **driver_capabilities(driver).as_labels()}
         try:
             await self.serve(
                 driver_run_function(driver),

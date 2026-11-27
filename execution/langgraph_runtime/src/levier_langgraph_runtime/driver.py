@@ -36,7 +36,7 @@ class LangGraphDriver:
         checkpoint=True,
         custom_events=True,
         waiting=True,
-        longterm=True,
+        session=True,
     )
 
     def __init__(

@@ -1,8 +1,12 @@
-"""Optional Runtime Driver contract.
+"""Runtime capability declaration.
 
 The simple `run(ctx)` function remains the primary Runtime entry point. A
-driver is the optional composition layer for runtimes that need to declare
-capabilities or manage their own lifecycle around that entry point.
+runtime declares what it can do either in `runtime.yaml` or, when it needs
+lifecycle hooks around the run itself, through the optional driver contract.
+
+Capabilities are additive. Any combination is valid and none of them excludes
+another: a sandbox runtime may also keep long-lived sessions, and a session
+runtime may also run local tools.
 
 Copyright 2026 The Levier Authors.
 """
@@ -10,14 +14,33 @@ Copyright 2026 The Levier Authors.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Iterable, Protocol, runtime_checkable
 
-from .context import RunContext
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from .context import RunContext
 
 
 @dataclass(frozen=True)
 class RuntimeCapabilities:
-    """Capabilities a Runtime may advertise to the control plane."""
+    """Capabilities a Runtime may advertise to the control plane.
+
+    ``checkpoint``
+        Save opaque state so a retried run can continue where it stopped.
+    ``waiting``
+        Pause mid-run and resume after an external reply. Declaring it enables
+        ``checkpoint`` as well, because a paused run must save state first.
+    ``session``
+        Keep state across runs of one session, instead of only within a run.
+    ``custom_events``
+        Emit runtime-defined events for observability.
+    ``runtime_tools``
+        Register tools that execute inside this process.
+    ``providers``
+        Call the model provider directly. The control plane then withholds the
+        provider API key and the runtime supplies its own credential.
+    ``sandbox``
+        Run inside an isolated execution sandbox.
+    """
 
     checkpoint: bool = False
     custom_events: bool = False
@@ -25,23 +48,54 @@ class RuntimeCapabilities:
     providers: bool = False
     waiting: bool = False
     sandbox: bool = False
-    longterm: bool = False
+    session: bool = False
 
     def as_dict(self) -> dict[str, bool]:
-        """Return a plain capability mapping."""
+        """Return the effective capability mapping.
+
+        ``waiting`` implies ``checkpoint``, so a runtime never has to declare
+        both.
+        """
         return {
-            "checkpoint": self.checkpoint,
+            "checkpoint": self.checkpoint or self.waiting,
             "custom_events": self.custom_events,
             "runtime_tools": self.runtime_tools,
             "providers": self.providers,
             "waiting": self.waiting,
             "sandbox": self.sandbox,
-            "longterm": self.longterm,
+            "session": self.session,
         }
 
     def as_labels(self) -> dict[str, str]:
-        """Return capability labels for the RuntimeChannel handshake."""
-        return {key: str(value).lower() for key, value in self.as_dict().items()}
+        """Return the enabled capabilities in handshake form.
+
+        Only enabled capabilities are sent, so a config file can add to a
+        driver's declaration without restating every flag.
+        """
+        return {name: "true" for name, enabled in self.as_dict().items() if enabled}
+
+    @classmethod
+    def from_names(cls, names: Iterable[str]) -> "RuntimeCapabilities":
+        """Build capabilities from names such as ``["session", "waiting"]``."""
+        enabled = set(names)
+        unknown = sorted(enabled - set(CAPABILITY_NAMES))
+        if unknown:
+            raise ValueError(
+                f"unknown runtime capabilities {unknown}; known: {list(CAPABILITY_NAMES)}"
+            )
+        return cls(**{name: name in enabled for name in CAPABILITY_NAMES})
+
+
+# CAPABILITY_NAMES is the closed set accepted in runtime.yaml.
+CAPABILITY_NAMES: tuple[str, ...] = (
+    "checkpoint",
+    "custom_events",
+    "runtime_tools",
+    "providers",
+    "waiting",
+    "sandbox",
+    "session",
+)
 
 
 @runtime_checkable
@@ -54,7 +108,7 @@ class RuntimeDriver(Protocol):
 
     capabilities: RuntimeCapabilities
 
-    async def run(self, ctx: RunContext) -> str:
+    async def run(self, ctx: "RunContext") -> str:
         """Execute one run and return a terminal status or ``waiting``."""
         ...
 
@@ -78,6 +132,7 @@ def driver_run_function(value: Any) -> Any:
 
 
 __all__ = [
+    "CAPABILITY_NAMES",
     "RuntimeCapabilities",
     "RuntimeDriver",
     "driver_capabilities",

@@ -100,9 +100,33 @@ class DriverTest(unittest.IsolatedAsyncioTestCase):
                 "providers": False,
                 "waiting": False,
                 "sandbox": False,
-                "longterm": False,
+                "session": False,
             },
         )
+
+    def test_waiting_implies_checkpoint(self) -> None:
+        caps = RuntimeCapabilities(waiting=True)
+        self.assertTrue(caps.as_dict()["checkpoint"])
+        self.assertEqual(caps.as_labels(), {"checkpoint": "true", "waiting": "true"})
+
+    def test_capabilities_are_additive(self) -> None:
+        caps = RuntimeCapabilities.from_names(
+            ["session", "sandbox", "runtime_tools", "waiting"]
+        )
+        self.assertEqual(
+            caps.as_labels(),
+            {
+                "checkpoint": "true",
+                "runtime_tools": "true",
+                "waiting": "true",
+                "sandbox": "true",
+                "session": "true",
+            },
+        )
+
+    def test_unknown_capability_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            RuntimeCapabilities.from_names(["longterm"])
 
     def test_invalid_driver_is_rejected(self) -> None:
         with self.assertRaises(TypeError):

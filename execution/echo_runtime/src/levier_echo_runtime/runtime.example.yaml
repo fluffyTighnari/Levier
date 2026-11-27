@@ -9,7 +9,9 @@ middleware:
 runtime:
   name: "echo1"
   instance_id: "echo-local-1"
-  type: "normal"
+  # Abilities this runtime advertises. Any combination is valid; "type" is a
+  # legacy shorthand for normal, sandbox, or longterm.
+  capabilities: []
   max_concurrent_runs: 4
   labels:
     pool: "local"

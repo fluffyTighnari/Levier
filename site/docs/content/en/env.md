@@ -62,7 +62,8 @@ Usually injected automatically by `levier init` / `levier dev`.
 | `LEVIER_RUNTIME_INSTANCE_ID` | instance ID |
 | `LEVIER_RUNTIME_TOKEN` | runtime token |
 | `LEVIER_RUNTIME_TOKEN_FILE` | token file |
-| `LEVIER_RUNTIME_TYPE` | Runtime type |
+| `LEVIER_RUNTIME_TYPE` | legacy runtime type |
+| `LEVIER_RUNTIME_CAPABILITIES` | comma-separated capability list |
 | `LEVIER_RUNTIME_MAX_CONCURRENT_RUNS` | concurrency capacity |
 | `LEVIER_RUNTIME_LABELS` | labels |
 | `LEVIER_RUNTIME_LOG_LEVEL` | log level |

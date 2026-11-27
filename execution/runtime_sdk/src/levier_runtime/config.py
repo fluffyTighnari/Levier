@@ -1,8 +1,7 @@
 """Runtime configuration loading for the Levier Runtime SDK.
 
 The public config is intentionally small: middleware connection, one runtime
-identity, capacity, labels, and logging. Optional capabilities are configured
-by the runtime implementation, not by the SDK.
+identity, capacity, labels, declared capabilities, and logging.
 
 Copyright 2026 The Levier Authors.
 """
@@ -15,6 +14,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import yaml
+
+from .driver import RuntimeCapabilities
 
 
 class ConfigError(ValueError):
@@ -42,6 +43,26 @@ class RuntimeConfig:
     max_concurrent_runs: int = 4
     labels: Mapping[str, str] = field(default_factory=dict)
     log_level: str = "info"
+    capabilities: Mapping[str, str] = field(default_factory=dict)
+
+
+# _LEGACY_TYPE_CAPABILITIES maps the retired single-value placement type onto
+# the capability names that replaced it. Any combination of capabilities is
+# valid; runtime.type survives only as a shorthand.
+_LEGACY_TYPE_CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "normal": (),
+    "sandbox": ("sandbox",),
+    "longterm": ("session",),
+}
+
+
+def _legacy_runtime_type(capabilities: list[str]) -> str:
+    """Derive the compatibility placement type from declared capabilities."""
+    if "sandbox" in capabilities:
+        return "sandbox"
+    if "session" in capabilities:
+        return "longterm"
+    return "normal"
 
 
 def load_runtime_config(
@@ -118,7 +139,7 @@ def _apply_profile_defaults(data: dict[str, Any], env: Mapping[str, str]) -> Non
         import socket
 
         runtime["instance_id"] = f"{runtime['name']}-{socket.gethostname()}-{os.getpid()}"
-    if not runtime.get("type"):
+    if not runtime.get("type") and not runtime.get("capabilities"):
         runtime["type"] = "normal"
     if not runtime.get("max_concurrent_runs"):
         runtime["max_concurrent_runs"] = 4
@@ -150,9 +171,22 @@ def _parse_config(
 
     runtime_name = _string(runtime_data, "runtime.name", "", required=True)
     instance_id = _string(runtime_data, "runtime.instance_id", "", required=True)
-    runtime_type = _string(runtime_data, "runtime.type", "normal")
-    if runtime_type not in {"normal", "sandbox", "longterm"}:
-        raise ConfigError("runtime.type must be normal, sandbox, or longterm")
+    declared_capabilities = _string_list(runtime_data, "runtime.capabilities")
+    runtime_type = _string(runtime_data, "runtime.type", "")
+    if runtime_type and runtime_type not in _LEGACY_TYPE_CAPABILITIES:
+        raise ConfigError(
+            "runtime.type must be normal, sandbox, or longterm "
+            "(runtime.capabilities accepts any combination)"
+        )
+    if not runtime_type:
+        runtime_type = _legacy_runtime_type(declared_capabilities)
+    if not declared_capabilities:
+        declared_capabilities = list(_LEGACY_TYPE_CAPABILITIES[runtime_type])
+    try:
+        declared = RuntimeCapabilities.from_names(declared_capabilities)
+    except ValueError as exc:
+        raise ConfigError(f"runtime.capabilities: {exc}") from exc
+    capabilities = declared.as_labels()
     max_concurrent_runs = _positive_int(runtime_data, "runtime.max_concurrent_runs", 4)
     labels = _string_map(runtime_data, "runtime.labels")
     logging_data = _section(data, "logging", required=False)
@@ -173,6 +207,7 @@ def _parse_config(
         max_concurrent_runs=max_concurrent_runs,
         labels=labels,
         log_level=log_level,
+        capabilities=capabilities,
     )
 
 
@@ -185,6 +220,11 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> None:
     _set(data, "runtime", "instance_id", env.get("LEVIER_RUNTIME_INSTANCE_ID"))
     _set(data, "runtime", "type", env.get("LEVIER_RUNTIME_TYPE"))
     _set(data, "runtime", "max_concurrent_runs", env.get("LEVIER_RUNTIME_MAX_CONCURRENT_RUNS"))
+    capability_names = env.get("LEVIER_RUNTIME_CAPABILITIES")
+    if capability_names is not None:
+        _section(data, "runtime", required=True)["capabilities"] = [
+            name.strip() for name in capability_names.split(",") if name.strip()
+        ]
     labels = env.get("LEVIER_RUNTIME_LABELS")
     if labels is not None:
         _section(data, "runtime", required=True)["labels"] = _parse_labels(labels)
@@ -246,6 +286,23 @@ def _string_map(section: dict[str, Any], name: str) -> dict[str, str]:
         if not isinstance(key, str) or not isinstance(item, str):
             raise ConfigError(f"{name} keys and values must be strings")
         result[key] = item
+    return result
+
+
+def _string_list(section: dict[str, Any], name: str) -> list[str]:
+    value = section.get(name.rsplit(".", 1)[-1], [])
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    if not isinstance(value, (list, tuple)):
+        raise ConfigError(f"{name} must be a list of strings")
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            raise ConfigError(f"{name} must be a list of strings")
+        if item.strip():
+            result.append(item.strip())
     return result
 
 

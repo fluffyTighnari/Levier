@@ -41,6 +41,44 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.labels["pool"], "local")
         self.assertEqual(config.log_level, "debug")
 
+    def test_capabilities_are_additive(self) -> None:
+        config = load_runtime_config(
+            self.write(
+                VALID.replace('  type: "normal"', '  capabilities: ["session", "sandbox"]')
+            )
+        )
+        self.assertEqual(config.capabilities, {"sandbox": "true", "session": "true"})
+        # The retired single-value field is derived for old control planes.
+        self.assertEqual(config.runtime_type, "sandbox")
+
+    def test_waiting_declaration_enables_checkpoint(self) -> None:
+        config = load_runtime_config(
+            self.write(VALID.replace('  type: "normal"', '  capabilities: ["waiting"]'))
+        )
+        self.assertEqual(config.capabilities, {"checkpoint": "true", "waiting": "true"})
+
+    def test_legacy_type_maps_to_capabilities(self) -> None:
+        config = load_runtime_config(
+            self.write(VALID.replace('type: "normal"', 'type: "longterm"'))
+        )
+        self.assertEqual(config.capabilities, {"session": "true"})
+        self.assertEqual(config.runtime_type, "longterm")
+
+    def test_unknown_capability_is_rejected(self) -> None:
+        with self.assertRaises(ConfigError):
+            load_runtime_config(
+                self.write(VALID.replace('  type: "normal"', '  capabilities: ["nope"]'))
+            )
+
+    def test_capabilities_from_env(self) -> None:
+        config = load_runtime_config(
+            self.write(VALID),
+            environ={"LEVIER_RUNTIME_CAPABILITIES": "runtime_tools,providers"},
+        )
+        self.assertEqual(
+            config.capabilities, {"runtime_tools": "true", "providers": "true"}
+        )
+
     def test_env_overrides(self) -> None:
         config = load_runtime_config(
             self.write(VALID),

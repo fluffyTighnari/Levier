@@ -11,7 +11,12 @@ middleware:
 runtime:
   name: "react1"
   instance_id: "daemon-local-1"
-  type: "normal"
+  # Every ability this runtime can serve. Any combination is valid and none
+  # excludes another; a run is only placed here when it asks for a subset.
+  # Available: checkpoint, custom_events, runtime_tools, providers, waiting,
+  # sandbox, session. "waiting" also implies "checkpoint".
+  capabilities:
+    - runtime_tools
   max_concurrent_runs: 4
   labels:
     pool: "local"
