@@ -16,8 +16,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable, Sequence
 
-import grpc
-from middleware.runtime.v1 import runtime_pb2, runtime_pb2_grpc
+from middleware.runtime.v1 import runtime_pb2
 
 from .envelope import new_envelope, response_envelope
 from ..ids import new_ulid
@@ -180,6 +179,9 @@ class ChannelClient:
             delay = min(delay * 2, self.config.reconnect_max)
 
     async def _session(self) -> bool:
+        # Imported here so importing the SDK does not require grpcio.
+        from middleware.runtime.v1 import runtime_pb2_grpc
+
         channel = self._make_channel()
         connected = False
         try:
@@ -209,7 +211,11 @@ class ChannelClient:
             self._connected.clear()
         return connected
 
-    def _make_channel(self) -> grpc.aio.Channel:
+    def _make_channel(self) -> "grpc.aio.Channel":
+        # Imported here so the module imports without grpcio installed; the
+        # transport is only needed once a channel is opened.
+        import grpc
+
         if self.config.tls:
             return grpc.aio.secure_channel(
                 self.config.address,

@@ -13,8 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-import yaml
-
 from .driver import RuntimeCapabilities
 
 
@@ -77,6 +75,9 @@ def load_runtime_config(
     profile written by ``levier up``/``levier init``.
     """
     env = os.environ if environ is None else environ
+    # Imported here so a runtime that never reads YAML does not need PyYAML.
+    import yaml
+
     from .profile import default_runtime_config
 
     configured = path or env.get("LEVIER_RUNTIME_CONFIG", "") or default_runtime_config()
