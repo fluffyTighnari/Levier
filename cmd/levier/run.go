@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 )
@@ -40,6 +42,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return runRunShow(args[1:], stdout, stderr)
 	case "cancel":
 		return runRunCancel(args[1:], stdout, stderr)
+	case "resume":
+		return runRunResume(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		printRunUsage(stdout)
 		return 0
@@ -141,6 +145,7 @@ func printRunUsage(out io.Writer) {
 	fmt.Fprintln(out, "  levier run watch <id>")
 	fmt.Fprintln(out, "  levier run show <id> [--events]")
 	fmt.Fprintln(out, "  levier run cancel <id> --yes")
+	fmt.Fprintln(out, "  levier run resume <id> --value \"answer\"")
 }
 
 func runRunSubmit(args []string, stdout, stderr io.Writer) int {
@@ -280,6 +285,14 @@ func watchRun(client *apiClient, runID string, interval, timeout time.Duration, 
 			fmt.Fprintf(stdout, "status: %s\n", run.Status)
 			lastStatus = run.Status
 		}
+		if run.Status == "waiting" {
+			resumed, code := askAndResume(client, runID, asJSON, stdout, stderr)
+			if !resumed {
+				return code
+			}
+			lastStatus = ""
+			continue
+		}
 		if isTerminalStatus(run.Status) {
 			return finishWatch(client, run, asJSON, stdout, stderr)
 		}
@@ -291,6 +304,139 @@ func watchRun(client *apiClient, runID string, interval, timeout time.Duration, 
 		case <-time.After(interval):
 		}
 	}
+}
+
+// exitWaiting tells a script that the run paused and someone has to answer it.
+// It is deliberately distinct from the timeout code: nothing is wrong.
+const exitWaiting = 8
+
+// pendingCall is the tool call a paused run is waiting on.
+type pendingCall struct {
+	InvocationID  string `json:"invocation_id"`
+	ToolName      string `json:"tool"`
+	ArgumentsJSON string `json:"arguments_json"`
+	Question      string `json:"question,omitempty"`
+}
+
+// askAndResume answers a waiting run. Interactive terminals ask directly; a
+// script gets the pending request printed and the exitWaiting code so it can
+// answer with `levier run resume`.
+func askAndResume(
+	client *apiClient,
+	runID string,
+	asJSON bool,
+	stdout, stderr io.Writer,
+) (bool, int) {
+	pending := findPendingCall(client, runID)
+
+	if asJSON {
+		_ = encodeJSON(stdout, map[string]any{
+			"run_id":  runID,
+			"status":  "waiting",
+			"pending": pending,
+		}, stderr)
+		return false, exitWaiting
+	}
+
+	if !interactiveStdin() {
+		printWaitingHint(runID, stdout)
+		return false, exitWaiting
+	}
+
+	printPending(pending, stdout)
+	// The prompt goes to stderr so a piped stdout stays clean for scripts.
+	fmt.Fprint(stderr, "  > ")
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	answer := strings.TrimSpace(line)
+	if err != nil || answer == "" {
+		// Nobody here can answer: leave the run for whoever can.
+		printWaitingHint(runID, stdout)
+		return false, exitWaiting
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := client.resumeRun(ctx, runID, answer); err != nil {
+		return false, reportAPIError(err, stderr)
+	}
+	fmt.Fprintf(stdout, "answered: %s\n", answer)
+	return true, 0
+}
+
+func printWaitingHint(runID string, stdout io.Writer) {
+	fmt.Fprintln(stdout, "run is waiting for an answer")
+	fmt.Fprintf(stdout, "answer: levier run resume %s --value \"...\"\n", runID)
+}
+
+// findPendingCall returns the tool call the run stopped on: the last start that
+// has no matching end.
+func findPendingCall(client *apiClient, runID string) *pendingCall {
+	page, err := client.listRunEvents(context.Background(), runID, 0, 0, 1000)
+	if err != nil {
+		return nil
+	}
+	open := make(map[string]*pendingCall)
+	order := make([]string, 0, 4)
+	for _, event := range page.Events {
+		invocationID, _ := event.Data["invocation_id"].(string)
+		switch event.EventType {
+		case "TOOL_CALL_BEGIN":
+			call := &pendingCall{InvocationID: invocationID}
+			call.ToolName, _ = event.Data["tool_name"].(string)
+			call.ArgumentsJSON, _ = event.Data["arguments_json"].(string)
+			if invocationID != "" {
+				open[invocationID] = call
+				order = append(order, invocationID)
+			}
+		case "TOOL_CALL_END":
+			delete(open, invocationID)
+		}
+	}
+	for index := len(order) - 1; index >= 0; index-- {
+		if call, ok := open[order[index]]; ok {
+			call.Question = questionFromArguments(call.ArgumentsJSON)
+			return call
+		}
+	}
+	return nil
+}
+
+// questionFromArguments lifts the human-readable question out of the pending
+// arguments so the terminal prompt does not show raw JSON.
+func questionFromArguments(argumentsJSON string) string {
+	var arguments map[string]any
+	if err := json.Unmarshal([]byte(argumentsJSON), &arguments); err != nil {
+		return ""
+	}
+	for _, key := range []string{"question", "prompt", "reason", "message"} {
+		if text, ok := arguments[key].(string); ok && strings.TrimSpace(text) != "" {
+			return strings.TrimSpace(text)
+		}
+	}
+	return ""
+}
+
+func printPending(pending *pendingCall, stdout io.Writer) {
+	if pending == nil {
+		fmt.Fprintf(stdout, "  run is waiting for an external answer\n")
+		return
+	}
+	if pending.Question != "" {
+		fmt.Fprintf(stdout, "  %s asks: %s\n", pending.ToolName, pending.Question)
+		return
+	}
+	fmt.Fprintf(stdout, "  %s is waiting for approval\n", pending.ToolName)
+	if arguments := strings.TrimSpace(pending.ArgumentsJSON); arguments != "" && arguments != "{}" {
+		fmt.Fprintf(stdout, "  arguments: %s\n", arguments)
+	}
+}
+
+// interactiveStdin reports whether a person is at the terminal.
+func interactiveStdin() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
 }
 
 func printRunProgress(client *apiClient, runID string, lastAttempt *int, lastSeq *int64, stdout io.Writer) {
@@ -479,6 +625,48 @@ func runRunCancel(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "run cancelled: %s\n", cancelled.RunID)
 	fmt.Fprintf(stdout, "status: %s\n", cancelled.Status)
+	return 0
+}
+
+// runRunResume answers a waiting run from a script or a terminal.
+func runRunResume(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("run resume", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	credentialsPath := flags.String("credentials", defaultCredentialsValue(), "credentials file")
+	server := flags.String("server", "", "Levier HTTP address")
+	runID := flags.String("run-id", "", "run id")
+	value := flags.String("value", "", "answer to give the waiting run")
+	timeout := flags.Duration("timeout", 10*time.Second, "per-request timeout")
+	asJSON := flags.Bool("json", false, "print JSON")
+	flagArgs, positionals := splitArgs(args, map[string]bool{
+		"credentials": true, "server": true, "run-id": true,
+		"value": true, "timeout": true,
+	})
+	if ok, code := parseFlagSet(flags, flagArgs, stdout, stderr); !ok {
+		return code
+	}
+	if *runID == "" && len(positionals) > 0 {
+		*runID = positionals[0]
+	}
+	if *runID == "" {
+		fmt.Fprintln(stderr, "run id is required: levier run resume <run_id> --value \"...\"")
+		return 2
+	}
+	credentials, err := readCredentials(*credentialsPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "read credentials: %v\n", err)
+		return 2
+	}
+	client := newAPIClient(resolveServer(*server, &credentials), credentials.APIKey, *timeout)
+	resumed, err := client.resumeRun(context.Background(), *runID, *value)
+	if err != nil {
+		return reportAPIError(err, stderr)
+	}
+	if *asJSON {
+		return encodeJSON(stdout, runSubmitResult{RunID: resumed.RunID, Status: resumed.Status}, stderr)
+	}
+	fmt.Fprintf(stdout, "run resumed: %s\n", resumed.RunID)
+	fmt.Fprintf(stdout, "status: %s\n", resumed.Status)
 	return 0
 }
 

@@ -10,6 +10,7 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 import threading
@@ -125,12 +126,19 @@ class App:
         tool_ms: int = 10_000,
         timeout: float = 300.0,
         print_output: bool = True,
+        on_wait: Callable[[dict[str, Any]], Any] | None = None,
     ) -> int | dict[str, Any]:
         """Serve when called without a prompt; run once when given one.
 
         ``app.run("Add 2 and 3")`` starts the App connection in the background,
-        submits the Run, waits for the terminal state, prints the final
+        submits the Run, waits for it to finish or pause, prints the final
         assistant message, and closes the connection again.
+
+        A run may pause to ask a person something, or to get approval for a tool.
+        ``on_wait`` is how this App answers: it receives the pending request and
+        returns the answer, and ``run`` resumes the run and keeps waiting. With
+        no callback the Run is returned in the ``waiting`` state so the caller
+        can answer it later with ``resume_run``.
         """
         if prompt is None:
             return self.serve()
@@ -148,18 +156,65 @@ class App:
                 run_ms=run_ms,
                 tool_ms=tool_ms,
             )
-            result = self._app.wait_run(submitted["run_id"], timeout=timeout)
-            final = _final_message(self._app.get_events(submitted["run_id"]))
+            run_id = submitted["run_id"]
+            result = self._wait_answering(run_id, timeout=timeout, on_wait=on_wait)
+            final = _final_message(self._app.get_events(run_id))
             if print_output:
                 if final:
                     print(final)
+                elif result.get("status") == "waiting":
+                    print(
+                        f"run {run_id} is waiting for an answer; "
+                        f"resume it with app.resume_run({run_id!r}, ...)",
+                        file=sys.stderr,
+                    )
                 elif result.get("status") != "completed":
                     print(f"run {result.get('status', 'failed')}", file=sys.stderr)
-            if result.get("status") == "completed":
-                return result
-            return 1
+            return result
         finally:
             self._stop_serving()
+
+    def _wait_answering(
+        self,
+        run_id: str,
+        *,
+        timeout: float,
+        on_wait: Callable[[dict[str, Any]], Any] | None,
+    ) -> dict[str, Any]:
+        """Wait for the run, answering pauses while a callback is provided."""
+        while True:
+            result = self._app.wait_run(run_id, timeout=timeout)
+            if result.get("status") != "waiting" or on_wait is None:
+                return result
+            request = self._pending_request(run_id)
+            answer = on_wait(request)
+            self._app.resume_run(run_id, answer)
+
+    def _pending_request(self, run_id: str) -> dict[str, Any]:
+        """Describe the tool call the run paused on."""
+        open_calls: dict[str, dict[str, Any]] = {}
+        order: list[str] = []
+        for event in self._app.get_events(run_id):
+            data = event.get("data")
+            if not isinstance(data, dict):
+                continue
+            invocation_id = str(data.get("invocation_id") or "")
+            if event.get("event_type") == "TOOL_CALL_BEGIN":
+                open_calls[invocation_id] = {
+                    "kind": "question",
+                    "tool": str(data.get("tool_name") or ""),
+                    "arguments_json": str(data.get("arguments_json") or ""),
+                }
+                order.append(invocation_id)
+            elif event.get("event_type") == "TOOL_CALL_END":
+                open_calls.pop(invocation_id, None)
+        for invocation_id in reversed(order):
+            if invocation_id in open_calls:
+                request = open_calls[invocation_id]
+                request["question"] = _question_from(request["arguments_json"])
+                request["run_id"] = run_id
+                return request
+        return {"kind": "question", "tool": "", "arguments_json": "", "run_id": run_id}
 
     def list_model_providers(self) -> list[dict[str, Any]]:
         """Return the model catalog visible to this App."""
@@ -236,6 +291,21 @@ def _default_runtime() -> str:
     if isinstance(value, str) and value:
         return value
     return profile_values().get("runtime", "") or "react1"
+
+
+def _question_from(arguments_json: str) -> str:
+    """Lift the human-readable question out of a pending tool's arguments."""
+    try:
+        arguments = json.loads(arguments_json) if arguments_json else {}
+    except (TypeError, ValueError):
+        return ""
+    if not isinstance(arguments, dict):
+        return ""
+    for key in ("question", "prompt", "reason", "message"):
+        value = arguments.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
 
 
 def _final_message(events: Sequence[dict[str, Any]]) -> str:

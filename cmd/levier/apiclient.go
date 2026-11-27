@@ -167,6 +167,12 @@ type cancelRunResponse struct {
 	Status string `json:"status"`
 }
 
+type resumeRunResponse struct {
+	RunID     string `json:"run_id"`
+	SessionID string `json:"session_id,omitempty"`
+	Status    string `json:"status"`
+}
+
 type apiError struct {
 	Status    int
 	Code      string
@@ -462,5 +468,17 @@ func (c *apiClient) listRunEvents(ctx context.Context, runID string, afterAttemp
 func (c *apiClient) cancelRun(ctx context.Context, runID string) (cancelRunResponse, error) {
 	var response cancelRunResponse
 	err := c.do(ctx, http.MethodPost, "/api/v1/runs/"+url.PathEscape(runID)+"/cancel", nil, &response)
+	return response, err
+}
+
+// resumeRun answers a waiting run. The value is the answer the runtime expects:
+// the reply to an ask-human tool, or the approval decision.
+func (c *apiClient) resumeRun(ctx context.Context, runID string, value any) (resumeRunResponse, error) {
+	var response resumeRunResponse
+	body := map[string]any{}
+	if value != nil {
+		body["resume"] = value
+	}
+	err := c.do(ctx, http.MethodPost, "/api/v1/runs/"+url.PathEscape(runID)+"/resume", body, &response)
 	return response, err
 }
