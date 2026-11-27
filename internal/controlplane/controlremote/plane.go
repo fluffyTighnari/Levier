@@ -194,6 +194,22 @@ func (p *Plane) PickHealthy(
 	})
 }
 
+// AdvertisedCapabilities reads the capabilities a daemon registered with the
+// shared registry, so a replica can shape a task for a daemon it does not host.
+func (p *Plane) AdvertisedCapabilities(daemonID string) map[string]string {
+	if p.store == nil || daemonID == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	runtime, err := p.store.GetRuntime(ctx, daemonID)
+	if err != nil {
+		p.logger.Warn("get runtime failed", "daemon_id", daemonID, "err", err)
+		return nil
+	}
+	return runtime.Capabilities
+}
+
 // Pick implements control.Scheduler using the PostgreSQL Runtime registry.
 func (p *Plane) Pick(request control.PlacementRequest) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

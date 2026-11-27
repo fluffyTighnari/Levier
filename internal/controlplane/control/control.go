@@ -116,6 +116,7 @@ type DaemonHub interface {
 	Release(daemonID string)
 	Disconnect(daemonID string)
 	PickHealthy(runtimeType runtimev1.RuntimeType, runtimeName string, labels map[string]string, requiredCapabilities []string) (string, bool)
+	Capabilities(daemonID string) map[string]string
 }
 
 type daemonCapabilities struct {

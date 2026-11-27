@@ -38,6 +38,10 @@ func (p hubPlacement) PickHealthy(
 	return p.hub.PickHealthy(runtimeType, runtimeName, labels, requiredCapabilities)
 }
 
+func (p hubPlacement) AdvertisedCapabilities(daemonID string) map[string]string {
+	return p.hub.Capabilities(daemonID)
+}
+
 func (p hubPlacement) Reserve(daemonID, _ string, _ time.Duration) bool {
 	return p.hub.Reserve(daemonID)
 }

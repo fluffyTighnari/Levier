@@ -144,6 +144,13 @@ type fakeHub struct {
 	releaseCalls    int
 	disconnectCalls int
 	released        []string
+	capabilities    map[string]string
+}
+
+func (f *fakeHub) Capabilities(string) map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.capabilities
 }
 
 func (f *fakeHub) PickHealthy(runtimev1.RuntimeType, string, map[string]string, []string) (string, bool) {
@@ -336,6 +343,78 @@ func TestHandleDispatchAndAcceptedAck(t *testing.T) {
 	if assign.GetTimeouts().GetRunTimeoutMs() != 1800000 {
 		t.Fatalf("timeouts = %+v", assign.GetTimeouts())
 	}
+}
+
+func TestHandleWithholdsAPIKeyWhenRuntimeOwnsProviders(t *testing.T) {
+	resolver := &fakeModelProviders{profile: register.ModelProfile{
+		Provider: "anthropic", Model: "claude-test", APIKey: "sk-platform-secret",
+	}}
+	for _, tt := range []struct {
+		name         string
+		capabilities map[string]string
+		wantKey      string
+	}{
+		{
+			name:    "runtime without providers gets the platform key",
+			wantKey: "sk-platform-secret",
+		},
+		{
+			name:         "runtime with providers gets no key",
+			capabilities: map[string]string{"providers": "true"},
+			wantKey:      "",
+		},
+		{
+			name:         "disabled providers still gets the key",
+			capabilities: map[string]string{"providers": "false"},
+			wantKey:      "sk-platform-secret",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runs := &fakeRuns{run: newRun()}
+			hub := &fakeHub{daemonID: "daemon-1", capabilities: tt.capabilities}
+			ctrl := New(runs, hub, Config{
+				AckTimeout:     time.Second,
+				Logger:         slog.Default(),
+				ModelProviders: resolver,
+			})
+			hub.onSend = func(env *runtimev1.Envelope) {
+				go ctrl.HandleEnvelope("daemon-1", &runtimev1.Envelope{
+					CorrelationId: env.GetMsgId(),
+					Payload: &runtimev1.Envelope_TaskAck{
+						TaskAck: &runtimev1.TaskAck{Accepted: true},
+					},
+				})
+			}
+
+			if err := ctrl.Handle(context.Background(), testTask(), workflow.Lease{}); err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if len(hub.sent) != 1 {
+				t.Fatalf("sent = %d", len(hub.sent))
+			}
+			model := hub.sent[0].GetTaskAssign().GetModel()
+			if model.GetApiKey() != tt.wantKey {
+				t.Fatalf("api_key = %q, want %q", model.GetApiKey(), tt.wantKey)
+			}
+			// The rest of the profile still travels, so the runtime knows
+			// which model to run.
+			if model.GetProvider() != "anthropic" || model.GetModel() != "claude-test" {
+				t.Fatalf("model = %+v", model)
+			}
+		})
+	}
+}
+
+type fakeModelProviders struct {
+	profile register.ModelProfile
+}
+
+func (f *fakeModelProviders) ResolveModelProfile(context.Context, string, string, map[string]string) (register.ModelProfile, error) {
+	return f.profile, nil
+}
+
+func (f *fakeModelProviders) ResolveDefaultModelProfile(context.Context, map[string]string) (register.ModelProfile, error) {
+	return f.profile, nil
 }
 
 func TestHandleIncludesResumeCheckpoint(t *testing.T) {

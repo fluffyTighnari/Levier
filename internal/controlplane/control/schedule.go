@@ -115,6 +115,12 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 		placement.StickyDaemonID = run.AssignedDaemonID
 	}
 	excluded := make(map[string]struct{})
+	// Remembered so the gate above can restore it when an attempt moves to a
+	// daemon that does not own model configuration.
+	var platformAPIKey string
+	if assign.Model != nil {
+		platformAPIKey = assign.Model.GetApiKey()
+	}
 	status := run.Status
 	currentAttempt := run.Attempt
 	currentEpoch := run.LeaseEpoch
@@ -166,6 +172,18 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 			"runtime", run.Runtime,
 			"runtime_name", run.RuntimeName,
 		)
+
+		// A runtime that advertises providers resolves models from its own
+		// configuration, so the platform-issued key must not be sent to it.
+		// Reset first: the same assign may be retried on another daemon.
+		if assign.Model != nil {
+			assign.Model.ApiKey = platformAPIKey
+			if capability.Enabled(
+				c.placement.AdvertisedCapabilities(daemonID), capability.Providers,
+			) {
+				assign.Model.ApiKey = ""
+			}
+		}
 
 		envelope, err := protocol.NewRun(run.RunID, int32(attempt), leaseEpoch, assign)
 		if err != nil {

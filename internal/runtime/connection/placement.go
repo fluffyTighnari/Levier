@@ -129,6 +129,21 @@ func (h *Hub) PickHealthy(
 	return bestID, bestID != ""
 }
 
+// Capabilities returns what one daemon advertised in its Hello, or nil when the
+// daemon is not connected here.
+func (h *Hub) Capabilities(daemonID string) map[string]string {
+	if h == nil {
+		return nil
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	conn, ok := h.daemons[daemonID]
+	if !ok {
+		return nil
+	}
+	return cloneStringMap(conn.info.Capabilities)
+}
+
 // Sweep removes daemons whose last heartbeat exceeds HeartbeatTimeout.
 func (h *Hub) Sweep(now time.Time) {
 	h.mu.Lock()

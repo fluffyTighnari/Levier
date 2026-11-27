@@ -109,7 +109,7 @@ middleware:
 runtime:
   name: "my-runtime"
   instance_id: "daemon-remote-1"
-  type: "normal"
+  capabilities: ["runtime_tools"]
   max_concurrent_runs: 4
 
 logging:
@@ -119,6 +119,20 @@ logging:
 ```python
 Runtime.from_config("runtime.yaml").run(run)
 ```
+
+`capabilities` 声明这个 runtime 能承担哪些能力，可以任意组合、互不排斥：
+
+| 能力 | 含义 |
+| --- | --- |
+| `checkpoint` | 能保存 / 恢复运行快照 |
+| `waiting` | 能停在人在回路等待（隐含 `checkpoint`） |
+| `session` | 跨多次 run 共享同一份会话状态 |
+| `sandbox` | 在隔离沙箱里执行 |
+| `runtime_tools` | 自带运行期工具 |
+| `providers` | 自己解析模型提供方，平台不再下发 `api_key` |
+| `custom_events` | 上报自定义事件 |
+
+`type: normal|sandbox|longterm` 仍然可用，会被翻译成对应能力集合（`longterm` → `session`）。
 
 ### 4. 环境变量
 

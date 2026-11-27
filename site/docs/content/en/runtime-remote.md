@@ -109,7 +109,7 @@ middleware:
 runtime:
   name: "my-runtime"
   instance_id: "daemon-remote-1"
-  type: "normal"
+  capabilities: ["runtime_tools"]
   max_concurrent_runs: 4
 
 logging:
@@ -119,6 +119,21 @@ logging:
 ```python
 Runtime.from_config("runtime.yaml").run(run)
 ```
+
+`capabilities` declares what this runtime can serve. Any combination is valid and no capability excludes another:
+
+| Capability | Meaning |
+| --- | --- |
+| `checkpoint` | Can save and restore run snapshots |
+| `waiting` | Can pause for human input (implies `checkpoint`) |
+| `session` | Shares state across the runs of one session |
+| `sandbox` | Executes inside an isolated sandbox |
+| `runtime_tools` | Ships its own runtime tools |
+| `providers` | Resolves model providers itself; the platform withholds `api_key` |
+| `custom_events` | Reports custom events |
+
+`type: normal|sandbox|longterm` still works and is translated into the equivalent
+set (`longterm` → `session`).
 
 ### 4. Environment variables
 
