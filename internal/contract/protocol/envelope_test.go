@@ -182,7 +182,7 @@ func TestValidateRejectsInvalidEnvelopes(t *testing.T) {
 		{"event ephemeral seq", mutateEvent(event, func(e *runtimev1.Event) { e.Ephemeral = true }), "ephemeral event seq"},
 		{"event mw low seq", mutateEvent(event, func(e *runtimev1.Event) { e.Source = "mw" }), "mw event seq"},
 		{"ack missing correlation", mutateAck(ack, func(e *runtimev1.Envelope) { e.CorrelationId = "" }), "correlation_id"},
-		{"checkpoint missing session", mutateCheckpoint(checkpoint), "session_id"},
+		{"checkpoint negative watermark", mutateCheckpoint(checkpoint), "event_seq_watermark"},
 	}
 
 	for _, tt := range tests {
@@ -280,8 +280,20 @@ func mutateAck(env *runtimev1.Envelope, mutate func(*runtimev1.Envelope)) *runti
 
 func mutateCheckpoint(env *runtimev1.Envelope) *runtimev1.Envelope {
 	clone := cloneEnvelope(env)
-	clone.GetCheckpoint().SessionId = ""
+	clone.GetCheckpoint().EventSeqWatermark = -1
 	return clone
+}
+
+// TestValidateAcceptsRunScopedCheckpoint guards the run-scoped domain: a
+// checkpoint with no session is addressed by run_id alone.
+func TestValidateAcceptsRunScopedCheckpoint(t *testing.T) {
+	env := mustNew(t, &runtimev1.Checkpoint{
+		EventSeqWatermark: 3,
+		State:             []byte(`{"step":1}`),
+	}, WithRun("run-1", 1, 1))
+	if err := Validate(env); err != nil {
+		t.Fatalf("Validate() error = %v, want nil for a run-scoped checkpoint", err)
+	}
 }
 
 func cloneEnvelope(env *runtimev1.Envelope) *runtimev1.Envelope {

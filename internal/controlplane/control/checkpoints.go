@@ -18,7 +18,7 @@ func (c *Control) handleCheckpoint(env *runtimev1.Envelope) {
 		return
 	}
 	checkpoint := env.GetCheckpoint()
-	if checkpoint == nil || checkpoint.GetSessionId() == "" || len(checkpoint.GetState()) == 0 {
+	if checkpoint == nil || len(checkpoint.GetState()) == 0 {
 		return
 	}
 	ctx := context.Background()
@@ -30,6 +30,10 @@ func (c *Control) handleCheckpoint(env *runtimev1.Envelope) {
 		return
 	}
 	if int(env.GetAttempt()) != run.Attempt || env.GetLeaseEpoch() != run.LeaseEpoch {
+		return
+	}
+	if checkpoint.GetSessionId() == "" {
+		c.saveRunCheckpoint(ctx, run, checkpoint, int(env.GetAttempt()))
 		return
 	}
 	if run.SessionID != "" && run.SessionID != checkpoint.GetSessionId() {
@@ -60,18 +64,59 @@ func (c *Control) handleCheckpoint(env *runtimev1.Envelope) {
 		}
 		return
 	}
-	if c.metrics != nil {
-		labels := map[string]string{"tenant": run.TenantID, "runtime": run.Runtime}
-		c.metrics.Inc(observe.MetricCheckpointsSavedTotal, "Checkpoints persisted by tenant and runtime.", labels)
-		c.metrics.Set(observe.MetricCheckpointSizeBytes, "Last persisted checkpoint size in bytes.", labels, float64(len(checkpoint.GetState())))
+	c.recordCheckpointSaved(run, len(checkpoint.GetState()))
+}
+
+// saveRunCheckpoint stores state on the run row when the checkpoint carries no
+// session. The run is the only reader, so it is enough for a retry of the same
+// run and it is reclaimed together with the run.
+func (c *Control) saveRunCheckpoint(
+	ctx context.Context,
+	run runstore.Run,
+	checkpoint *runtimev1.Checkpoint,
+	attempt int,
+) {
+	err := c.cfg.Checkpoints.SaveRunCheckpoint(ctx, runstore.Checkpoint{
+		AppID:          run.AppID,
+		TenantID:       run.TenantID,
+		RunID:          run.RunID,
+		State:          checkpoint.GetState(),
+		EventAttempt:   attempt,
+		EventWatermark: checkpoint.GetEventSeqWatermark(),
+	})
+	if err != nil {
+		c.log.Warn("control save run checkpoint failed",
+			observe.FieldRunID, run.RunID,
+			observe.FieldTenantID, run.TenantID,
+			"err", err,
+		)
+		return
 	}
+	c.recordCheckpointSaved(run, len(checkpoint.GetState()))
+}
+
+func (c *Control) recordCheckpointSaved(run runstore.Run, size int) {
+	if c.metrics == nil {
+		return
+	}
+	labels := map[string]string{"tenant": run.TenantID, "runtime": run.Runtime}
+	c.metrics.Inc(observe.MetricCheckpointsSavedTotal, "Checkpoints persisted by tenant and runtime.", labels)
+	c.metrics.Set(observe.MetricCheckpointSizeBytes, "Last persisted checkpoint size in bytes.", labels, float64(size))
 }
 
 func (c *Control) resumeCheckpoint(ctx context.Context, run runstore.Run) (*runtimev1.Checkpoint, error) {
-	if c == nil || c.cfg.Checkpoints == nil || run.SessionID == "" {
+	if c == nil || c.cfg.Checkpoints == nil {
 		return nil, nil
 	}
-	checkpoint, err := c.cfg.Checkpoints.GetCheckpoint(ctx, run.SessionID, run.AppID, run.TenantID)
+	var checkpoint runstore.Checkpoint
+	var err error
+	if run.SessionID == "" {
+		// Run-scoped domain: only this run can read it, so it is how a retried
+		// run continues without a session.
+		checkpoint, err = c.cfg.Checkpoints.GetRunCheckpoint(ctx, run.RunID)
+	} else {
+		checkpoint, err = c.cfg.Checkpoints.GetCheckpoint(ctx, run.SessionID, run.AppID, run.TenantID)
+	}
 	if errors.Is(err, runstore.ErrCheckpointNotFound) {
 		return nil, nil
 	}

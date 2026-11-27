@@ -161,6 +161,27 @@ class RunManagerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(statuses, ["running", "waiting"])
         self.assertEqual(manager.running_count(), 0)
 
+    async def test_waiting_without_session_is_accepted(self) -> None:
+        sender = FakeSender()
+        runner = WaitingRunner()
+        manager = RunManager(
+            sender,
+            ManagerConfig(runtime_name="echo1"),
+            runner,
+        )
+        await manager.handle(assign_envelope())
+        await self.wait_done(manager)
+
+        statuses = [
+            item.event.data.fields["status"].string_value
+            for item in sender.sent
+            if item.WhichOneof("payload") == "event"
+            and item.event.type == runtime_pb2.EventType.RUN_STATUS
+        ]
+        self.assertEqual(statuses, ["running", "waiting"])
+        self.assertIsNone(runner.context.session_id)
+        self.assertTrue(runner.context._checkpoint_saved)
+
     async def test_waiting_without_checkpoint_fails(self) -> None:
         sender = FakeSender()
         runner = CapturingRunner("waiting")

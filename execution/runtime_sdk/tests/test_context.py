@@ -105,10 +105,26 @@ class ContextTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.logger.extra["runtime_name"], "test1")
         self.assertEqual(ctx.logger.extra["trace_id"], "trace")
 
-    async def test_checkpoint_requires_session(self) -> None:
-        ctx = make_context(FakeChannel())
-        with self.assertRaises(RuntimeUsageError):
-            await ctx.checkpoint(b"state")
+    async def test_checkpoint_without_session_is_run_scoped(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel)
+        await ctx.checkpoint(b"state")
+        checkpoint = next(
+            item for item in channel.sent if item.WhichOneof("payload") == "checkpoint"
+        )
+        self.assertEqual(checkpoint.checkpoint.session_id, "")
+        self.assertEqual(checkpoint.checkpoint.state, b"state")
+        self.assertTrue(ctx._checkpoint_saved)
+
+    async def test_wait_without_session_returns_waiting(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel)
+        status = await ctx.wait({"step": 1})
+        self.assertEqual(status, "waiting")
+        checkpoint = next(
+            item for item in channel.sent if item.WhichOneof("payload") == "checkpoint"
+        )
+        self.assertEqual(checkpoint.checkpoint.session_id, "")
 
     async def test_checkpoint_emits_checkpoint_and_event(self) -> None:
         channel = FakeChannel()

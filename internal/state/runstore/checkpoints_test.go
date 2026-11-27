@@ -56,6 +56,74 @@ func TestSaveAndGetCheckpoint(t *testing.T) {
 	}
 }
 
+func TestSaveAndGetRunCheckpoint(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	app := createApp(t, store)
+	run, err := store.CreateRun(ctx, Run{
+		RunID:       "run-" + id.New(),
+		AppID:       app.AppID,
+		TenantID:    app.TenantID,
+		Runtime:     "normal",
+		RuntimeName: "echo1",
+	})
+	if err != nil {
+		t.Fatalf("CreateRun() error = %v", err)
+	}
+	if run.SessionID != "" {
+		t.Fatalf("run session id = %q, want empty", run.SessionID)
+	}
+
+	state := []byte(`{"step":1,"node":"approval"}`)
+	if err := store.SaveRunCheckpoint(ctx, Checkpoint{
+		AppID:          run.AppID,
+		TenantID:       run.TenantID,
+		RunID:          run.RunID,
+		State:          state,
+		EventAttempt:   2,
+		EventWatermark: 7,
+	}); err != nil {
+		t.Fatalf("SaveRunCheckpoint() error = %v", err)
+	}
+
+	checkpoint, err := store.GetRunCheckpoint(ctx, run.RunID)
+	if err != nil {
+		t.Fatalf("GetRunCheckpoint() error = %v", err)
+	}
+	if string(checkpoint.State) != string(state) {
+		t.Fatalf("state = %s", checkpoint.State)
+	}
+	if checkpoint.SessionID != "" {
+		t.Fatalf("session id = %q, want empty for a run-scoped checkpoint", checkpoint.SessionID)
+	}
+	if checkpoint.RunID != run.RunID || checkpoint.EventAttempt != 2 || checkpoint.EventWatermark != 7 {
+		t.Fatalf("checkpoint = %+v", checkpoint)
+	}
+	if checkpoint.UpdatedAt.IsZero() {
+		t.Fatal("checkpoint updated_at is zero")
+	}
+
+	other, err := store.CreateRun(ctx, Run{
+		RunID:       "run-" + id.New(),
+		AppID:       app.AppID,
+		TenantID:    app.TenantID,
+		Runtime:     "normal",
+		RuntimeName: "echo1",
+	})
+	if err != nil {
+		t.Fatalf("CreateRun(other) error = %v", err)
+	}
+	if _, err := store.GetRunCheckpoint(ctx, other.RunID); !errors.Is(err, ErrCheckpointNotFound) {
+		t.Fatalf("GetRunCheckpoint(no state) error = %v, want ErrCheckpointNotFound", err)
+	}
+	if err := store.SaveRunCheckpoint(ctx, Checkpoint{
+		RunID: "run-missing-" + id.New(),
+		State: state,
+	}); !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("SaveRunCheckpoint(unknown run) error = %v, want ErrRunNotFound", err)
+	}
+}
+
 func TestEnsureSessionOwnership(t *testing.T) {
 	store := New(testPool(t))
 	ctx := context.Background()

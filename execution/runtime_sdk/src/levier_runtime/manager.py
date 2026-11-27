@@ -194,10 +194,8 @@ class RunManager:
                 reason = f"runtime returned invalid status {status!r}"
                 error_code = "INVALID_RUNTIME_STATUS"
                 status = "failed"
-            elif status == WAITING_STATUS and (
-                not ctx.session_id or not ctx._checkpoint_saved
-            ):
-                reason = "waiting requires a saved longterm checkpoint"
+            elif status == WAITING_STATUS and not ctx._checkpoint_saved:
+                reason = "waiting requires a saved checkpoint"
                 error_code = "WAITING_WITHOUT_CHECKPOINT"
                 status = "failed"
             if ctx.cancelled:

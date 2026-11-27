@@ -545,12 +545,14 @@ class RunContext:
             })
 
     async def checkpoint(self, state: bytes | Mapping[str, Any]) -> None:
-        """Send an opaque checkpoint for this session.
+        """Send an opaque checkpoint for this run or session.
 
-        The SDK transports the bytes; the runtime owns their schema.
+        The SDK transports the bytes; the runtime owns their schema. A run that
+        belongs to a session stores state on the session, so a later run of the
+        same session resumes from it. A run without a session stores state on
+        the run itself, which is enough to resume a retry of that run and
+        disappears with it.
         """
-        if not self.session_id:
-            raise RuntimeUsageError("checkpoint requires session_id")
         if isinstance(state, Mapping):
             data = json.dumps(
                 state,
@@ -562,8 +564,9 @@ class RunContext:
         else:
             raise RuntimeUsageError("checkpoint state must be bytes or a mapping")
 
+        session_id = self.session_id or ""
         watermark = await self._events.emit_checkpoint(
-            self.session_id,
+            session_id,
             data,
             watermark=self._events.seq,
         )
@@ -571,7 +574,7 @@ class RunContext:
         await self.emit(
             "CHECKPOINT_SAVED",
             {
-                "session_id": self.session_id,
+                "session_id": session_id,
                 "event_seq_watermark": watermark,
             },
         )

@@ -17,9 +17,11 @@ import (
 )
 
 type fakeCheckpointStore struct {
-	saved runstore.Checkpoint
-	get   runstore.Checkpoint
-	err   error
+	saved    runstore.Checkpoint
+	get      runstore.Checkpoint
+	runSaved runstore.Checkpoint
+	runGet   runstore.Checkpoint
+	err      error
 }
 
 func (f *fakeCheckpointStore) SaveCheckpoint(_ context.Context, checkpoint runstore.Checkpoint) error {
@@ -35,6 +37,21 @@ func (f *fakeCheckpointStore) GetCheckpoint(_ context.Context, _, _, _ string) (
 		return runstore.Checkpoint{}, runstore.ErrCheckpointNotFound
 	}
 	return f.get, nil
+}
+
+func (f *fakeCheckpointStore) SaveRunCheckpoint(_ context.Context, checkpoint runstore.Checkpoint) error {
+	f.runSaved = checkpoint
+	return f.err
+}
+
+func (f *fakeCheckpointStore) GetRunCheckpoint(_ context.Context, _ string) (runstore.Checkpoint, error) {
+	if f.err != nil {
+		return runstore.Checkpoint{}, f.err
+	}
+	if len(f.runGet.State) == 0 {
+		return runstore.Checkpoint{}, runstore.ErrCheckpointNotFound
+	}
+	return f.runGet, nil
 }
 
 func TestHandleCheckpointPersistsState(t *testing.T) {
@@ -93,6 +110,64 @@ func TestResumeCheckpointLoadsState(t *testing.T) {
 	}
 	if resume == nil || resume.GetSessionId() != "session-1" ||
 		resume.GetEventSeqWatermark() != 9 || string(resume.GetState()) != `{"step":8}` {
+		t.Fatalf("resume = %+v", resume)
+	}
+}
+
+func TestHandleCheckpointStoresRunScopedState(t *testing.T) {
+	run := newRun()
+	run.SessionID = ""
+	run.Attempt = 1
+	run.LeaseEpoch = 2
+	runs := &fakeRuns{run: run}
+	checkpoints := &fakeCheckpointStore{}
+	ctrl := New(runs, &fakeHub{}, Config{Checkpoints: checkpoints})
+
+	env, err := protocol.NewRun(run.RunID, 1, 2, &runtimev1.Checkpoint{
+		EventSeqWatermark: 4,
+		State:             []byte(`{"step":1}`),
+	})
+	if err != nil {
+		t.Fatalf("NewRun() error = %v", err)
+	}
+	ctrl.HandleEnvelope("daemon-1", env)
+
+	if checkpoints.runSaved.RunID != run.RunID ||
+		checkpoints.runSaved.SessionID != "" ||
+		checkpoints.runSaved.EventAttempt != 1 ||
+		checkpoints.runSaved.EventWatermark != 4 ||
+		string(checkpoints.runSaved.State) != `{"step":1}` {
+		t.Fatalf("run checkpoint = %+v", checkpoints.runSaved)
+	}
+	if checkpoints.saved.RunID != "" {
+		t.Fatalf("session checkpoint written for a run with no session: %+v", checkpoints.saved)
+	}
+}
+
+func TestResumeCheckpointLoadsRunScopedState(t *testing.T) {
+	run := newRun()
+	run.SessionID = ""
+	checkpoints := &fakeCheckpointStore{runGet: runstore.Checkpoint{
+		RunID:          run.RunID,
+		AppID:          run.AppID,
+		TenantID:       run.TenantID,
+		State:          []byte(`{"step":2}`),
+		EventAttempt:   1,
+		EventWatermark: 5,
+	}}
+	ctrl := New(&fakeRuns{run: run}, &fakeHub{}, Config{Checkpoints: checkpoints})
+
+	resume, err := ctrl.resumeCheckpoint(context.Background(), run)
+	if err != nil {
+		t.Fatalf("resumeCheckpoint() error = %v", err)
+	}
+	if resume == nil {
+		t.Fatal("resumeCheckpoint() = nil, want a run-scoped checkpoint")
+	}
+	if resume.GetSessionId() != "" {
+		t.Fatalf("session id = %q, want empty for a run-scoped checkpoint", resume.GetSessionId())
+	}
+	if resume.GetEventSeqWatermark() != 5 || string(resume.GetState()) != `{"step":2}` {
 		t.Fatalf("resume = %+v", resume)
 	}
 }

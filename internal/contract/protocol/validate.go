@@ -346,9 +346,9 @@ func validateCheckpoint(env *runtimev1.Envelope, checkpoint *runtimev1.Checkpoin
 	if err := requireRunScope(env, "checkpoint"); err != nil {
 		return err
 	}
-	if checkpoint.GetSessionId() == "" {
-		return fmt.Errorf("checkpoint.session_id is required")
-	}
+	// An empty session_id selects the run-scoped domain, which requireRunScope
+	// already addresses through run_id. A non-empty one selects the session
+	// domain and is shared by every run of that session.
 	if checkpoint.GetEventSeqWatermark() < 0 {
 		return fmt.Errorf("checkpoint.event_seq_watermark must not be negative")
 	}

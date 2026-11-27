@@ -67,7 +67,12 @@ type Session struct {
 	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
 }
 
-// Checkpoint is the opaque state stored for one longterm session.
+// Checkpoint is the opaque state stored for one run or one session.
+//
+// It lives in two domains. A session-scoped checkpoint keeps SessionID set and
+// is shared by every run of that session. A run-scoped checkpoint leaves
+// SessionID empty and is readable only by the run named in RunID, so it lasts
+// exactly as long as that run.
 type Checkpoint struct {
 	SessionID      string    `json:"session_id"`
 	AppID          string    `json:"app_id"`
