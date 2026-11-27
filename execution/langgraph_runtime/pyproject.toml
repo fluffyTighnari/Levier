@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "levier-langgraph-runtime"
 version = "0.1.0"
-description = "Optional LangGraph driver for Levier runtimes"
+description = "Optional LangGraph helpers for Levier runtimes"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

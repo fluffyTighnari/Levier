@@ -78,11 +78,44 @@ is available as `ctx.resume_value`, with `ctx.resume_value_set` distinguishing
 an absent value from an explicit JSON `null`. This is the value a LangGraph
 driver passes to `Command(resume=...)` or a custom Runtime uses to continue.
 
-## Runtime Driver
+## Capabilities
 
-The simple `run(ctx)` entry point remains the default. A Runtime Driver is an
-optional composition layer for runtimes that need capability declarations or
-startup/shutdown hooks:
+A runtime advertises what it can do. Capabilities are additive: any combination
+is valid and none of them excludes another. Declare them in `runtime.yaml`:
+
+```yaml
+runtime:
+  name: "react1"
+  capabilities: ["checkpoint", "session"]
+```
+
+or pass them where you start the runtime:
+
+```python
+from levier_runtime import Runtime
+
+Runtime.start(run, capabilities=["checkpoint", "waiting"])
+```
+
+| Capability | Meaning |
+| --- | --- |
+| `checkpoint` | Save opaque state so a retried run can continue |
+| `waiting` | Pause mid-run and resume after an external reply (implies `checkpoint`) |
+| `session` | Keep state across the runs of one session |
+| `custom_events` | Emit runtime-defined events |
+| `runtime_tools` | Register tools that execute inside this process |
+| `providers` | Resolve models itself; the platform withholds the provider API key |
+| `sandbox` | Run inside an isolated execution sandbox |
+
+A run asks for a subset of these, and the control plane only places it on a
+daemon that advertises every one of them. The legacy `runtime.type` value is
+still accepted and is translated into the equivalent set.
+
+## Startup hooks
+
+`run(ctx)` remains the default entry point. `Runtime.start_driver` adds an
+optional `on_start`/`on_shutdown` layer for a runtime that needs to open
+resources around runs:
 
 ```python
 from levier_runtime import Runtime, RuntimeCapabilities
@@ -107,10 +140,8 @@ Runtime.start_driver(MyDriver())
 
 The driver does not replace the transport or lifecycle layer. The SDK still
 owns the RuntimeChannel, heartbeat, reconnect, cancellation, events, and tool
-transport. Capabilities are declarative metadata used by the daemon handshake
-and admin views. Model providers are resolved by the control-plane catalog; a
-Runtime that implements its own model integration can advertise
-`RuntimeCapabilities(providers=True)` and use its own provider client.
+transport. A runtime that implements its own model integration advertises
+`RuntimeCapabilities(providers=True)` and uses its own provider client.
 
 ## Tests
 

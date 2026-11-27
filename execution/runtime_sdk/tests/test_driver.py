@@ -8,6 +8,7 @@ from unittest.mock import patch
 from levier_runtime import Runtime, RuntimeCapabilities
 from levier_runtime.config import MiddlewareConfig, RuntimeConfig
 from levier_runtime.driver import driver_run_function
+from levier_runtime.runtime import _capability_labels
 
 
 def test_runtime_config() -> RuntimeConfig:
@@ -131,6 +132,46 @@ class DriverTest(unittest.IsolatedAsyncioTestCase):
     def test_invalid_driver_is_rejected(self) -> None:
         with self.assertRaises(TypeError):
             driver_run_function(object())
+
+
+class CapabilityDeclarationTest(unittest.TestCase):
+    def test_names_extend_what_configuration_enables(self) -> None:
+        self.assertEqual(
+            _capability_labels(["waiting"], {"session": "true"}),
+            {"checkpoint": "true", "session": "true", "waiting": "true"},
+        )
+
+    def test_mapping_extends_what_configuration_enables(self) -> None:
+        self.assertEqual(
+            _capability_labels({"sandbox": "true"}, {"session": "true"}),
+            {"sandbox": "true", "session": "true"},
+        )
+
+    def test_mapping_normalizes_implications(self) -> None:
+        self.assertEqual(
+            _capability_labels({"waiting": "true"}, {}),
+            {"checkpoint": "true", "waiting": "true"},
+        )
+
+    def test_absent_declaration_keeps_configuration(self) -> None:
+        configured = {"session": "true"}
+        self.assertEqual(_capability_labels(None, configured), configured)
+
+    def test_unknown_name_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            _capability_labels(["longterm"], {})
+
+    def test_run_forwards_the_declaration_to_serve(self) -> None:
+        captured: dict[str, object] = {}
+
+        async def fake_serve(run, *, handle_signals=True, capabilities=None):
+            captured["capabilities"] = capabilities
+
+        runtime = Runtime(config=test_runtime_config())
+        with patch.object(runtime, "serve", new=fake_serve):
+            runtime.run(lambda ctx: None, capabilities=["waiting"], handle_signals=False)
+
+        self.assertEqual(captured["capabilities"], ["waiting"])
 
 
 if __name__ == "__main__":

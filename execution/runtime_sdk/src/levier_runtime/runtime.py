@@ -13,17 +13,22 @@ import asyncio
 import inspect
 import logging
 import signal
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Union
 
 from . import __version__
 from .channel.client import ChannelClient, ChannelConfig
 from .config import RuntimeConfig, load_runtime_config
 from .context import RunContext
-from .driver import RuntimeDriver, driver_capabilities, driver_run_function
+from .driver import RuntimeCapabilities, RuntimeDriver, driver_capabilities, driver_run_function
 from .manager import ManagerConfig, RunManager
 
 RunFunction = Callable[[RunContext], Awaitable[str]]
+
+# A runtime may declare capabilities as names (`["waiting", "session"]`) or as
+# an already-built map (`{"waiting": "true"}`).
+CapabilityDeclaration = Union[Sequence[str], Mapping[str, str]]
 
 
 class Runtime:
@@ -50,6 +55,7 @@ class Runtime:
         cls,
         run: RunFunction,
         *,
+        capabilities: CapabilityDeclaration | None = None,
         config: RuntimeConfig | str | Path | None = None,
         environ: dict[str, str] | None = None,
         handle_signals: bool = True,
@@ -59,7 +65,9 @@ class Runtime:
             runtime = cls(config)
         else:
             runtime = cls.from_config(config, environ=environ)
-        return runtime.run(run, handle_signals=handle_signals)
+        return runtime.run(
+            run, capabilities=capabilities, handle_signals=handle_signals
+        )
 
     @classmethod
     def start_driver(
@@ -77,11 +85,21 @@ class Runtime:
             runtime = cls.from_config(config, environ=environ)
         return runtime.run_driver(driver, handle_signals=handle_signals)
 
-    def run(self, run: RunFunction, *, handle_signals: bool = True) -> int:
+    def run(
+        self,
+        run: RunFunction,
+        *,
+        capabilities: CapabilityDeclaration | None = None,
+        handle_signals: bool = True,
+    ) -> int:
         """Run until SIGINT/SIGTERM or `stop()` is called."""
         _configure_logging(self.config.log_level)
         try:
-            asyncio.run(self.serve(run, handle_signals=handle_signals))
+            asyncio.run(
+                self.serve(
+                    run, capabilities=capabilities, handle_signals=handle_signals
+                )
+            )
         except KeyboardInterrupt:
             pass
         return 0
@@ -105,11 +123,10 @@ class Runtime:
         run: RunFunction,
         *,
         handle_signals: bool = True,
-        capabilities: dict[str, str] | None = None,
+        capabilities: CapabilityDeclaration | None = None,
     ) -> None:
         """Async variant used by tests and embedding callers."""
-        if capabilities is None:
-            capabilities = self.config.capabilities
+        labels = _capability_labels(capabilities, self.config.capabilities)
         channel = ChannelClient(
             ChannelConfig(
                 address=self.config.middleware.address,
@@ -120,7 +137,7 @@ class Runtime:
                 max_concurrent_runs=self.config.max_concurrent_runs,
                 version=__version__,
                 labels=dict(self.config.labels),
-                capabilities=dict(capabilities or {}),
+                capabilities=labels,
                 tls=self.config.middleware.tls,
             ),
             logger=logging.getLogger("levier_runtime.channel"),
@@ -177,6 +194,31 @@ class Runtime:
         """Request a graceful stop."""
         if self._stop_event is not None:
             self._stop_event.set()
+
+
+def _capability_labels(
+    declared: CapabilityDeclaration | None,
+    configured: Mapping[str, str],
+) -> dict[str, str]:
+    """Merge an explicit declaration with the configuration.
+
+    Capabilities are additive, so a program declaration extends what the
+    configuration already enables instead of replacing it.
+    """
+    if declared is None:
+        return dict(configured)
+    if isinstance(declared, Mapping):
+        merged = {**dict(configured), **dict(declared)}
+        names = [name for name, value in merged.items() if _enabled(value)]
+    else:
+        names = [name for name, value in configured.items() if _enabled(value)]
+        names.extend(declared)
+    # One normalization path, so `waiting` implies `checkpoint` either way.
+    return RuntimeCapabilities.from_names(names).as_labels()
+
+
+def _enabled(value: object) -> bool:
+    return str(value).strip().lower() == "true"
 
 
 async def _call_driver_hook(driver: RuntimeDriver | RunFunction, name: str, *args: Any) -> None:

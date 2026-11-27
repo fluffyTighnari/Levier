@@ -24,13 +24,20 @@ class LangGraphCheckpointError(ValueError):
     """Raised when a LangGraph checkpoint cannot be encoded or restored."""
 
 
-class LevierCheckpointSaver(InMemorySaver):
+class LevierSaver(InMemorySaver):
     """In-memory LangGraph saver that mirrors its state to RunContext."""
 
-    def __init__(self, ctx: Any, *, thread_id: str) -> None:
+    def __init__(self, ctx: Any, *, thread_id: str | None = None) -> None:
         super().__init__()
         self._ctx = ctx
-        self._thread_id = thread_id
+        self._thread_id = thread_id or getattr(ctx, "session_id", "") or getattr(
+            ctx, "run_id", ""
+        )
+
+    @property
+    def thread_id(self) -> str:
+        """The LangGraph thread this saver is bound to."""
+        return self._thread_id
 
     async def aput(self, config, checkpoint, metadata, new_versions):
         result = await super().aput(config, checkpoint, metadata, new_versions)
@@ -50,8 +57,8 @@ class LevierCheckpointSaver(InMemorySaver):
         await super().aput_writes(config, writes, task_id, task_path)
 
     async def _persist(self) -> None:
-        if not getattr(self._ctx, "session_id", None):
-            return
+        # No session gate: a run without a session keeps its checkpoint in the
+        # run's own domain, so `waiting` works for a single-run graph too.
         await self._ctx.checkpoint(self.dump())
 
     def dump(self) -> bytes:
@@ -169,3 +176,6 @@ def _unpack(value: Any) -> Any:
             result[key] = _unpack(pair[1])
         return result
     raise LangGraphCheckpointError(f"unknown LangGraph checkpoint value {kind!r}")
+
+# Kept so existing imports keep working; LevierSaver is the documented name.
+LevierCheckpointSaver = LevierSaver

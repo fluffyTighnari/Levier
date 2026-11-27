@@ -1,15 +1,20 @@
-"""LangGraph driver and checkpoint adapter tests."""
+"""LangGraph helper and checkpoint adapter tests."""
 
 from __future__ import annotations
 
-import asyncio
 import unittest
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from levier_langgraph_runtime import LangGraphDriver, LevierCheckpointSaver
+from levier_langgraph_runtime import (
+    LANGGRAPH_CAPABILITIES,
+    LevierCheckpointSaver,
+    LevierSaver,
+    run_capabilities,
+    run_graph,
+)
 from levier_runtime.types import Message
 
 
@@ -31,7 +36,7 @@ async def finish(state: GraphState) -> dict[str, int]:
     return {"value": state["value"] * 10}
 
 
-def build_graph(saver: LevierCheckpointSaver):
+def build_graph(saver: LevierSaver):
     graph = StateGraph(GraphState)
     graph.add_node("add", add_one)
     graph.add_node("ask", ask)
@@ -43,7 +48,7 @@ def build_graph(saver: LevierCheckpointSaver):
     return graph.compile(checkpointer=saver)
 
 
-def build_finish_graph(saver: LevierCheckpointSaver):
+def build_finish_graph(saver: LevierSaver):
     graph = StateGraph(GraphState)
     graph.add_node("add", add_one)
     graph.add_node("finish", finish)
@@ -85,15 +90,14 @@ class FakeContext:
         self.errors.append((code, message, retryable))
 
 
-class LangGraphDriverTest(unittest.IsolatedAsyncioTestCase):
+class RunGraphTest(unittest.IsolatedAsyncioTestCase):
     async def test_graph_completes_and_emits_node_events(self) -> None:
         ctx = FakeContext()
-        driver = LangGraphDriver(
-            build_finish_graph,
-            input_builder=lambda _ctx: {"value": 1, "answer": ""},
-        )
+        graph = build_finish_graph(LevierSaver(ctx))
 
-        status = await driver.run(ctx)
+        status = await run_graph(
+            ctx, graph, input_builder=lambda _ctx: {"value": 1, "answer": ""}
+        )
 
         self.assertEqual(status, "completed")
         self.assertIsNotNone(ctx.checkpoint_data)
@@ -111,47 +115,88 @@ class LangGraphDriverTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_interrupt_waits_then_resumes_from_checkpoint(self) -> None:
         first = FakeContext()
-        driver = LangGraphDriver(
-            build_graph,
-            input_builder=lambda _ctx: {"value": 1, "answer": ""},
-            resume_value="approved",
-        )
+        graph = build_graph(LevierSaver(first))
 
-        status = await driver.run(first)
+        status = await run_graph(
+            first, graph, input_builder=lambda _ctx: {"value": 1, "answer": ""}
+        )
         self.assertEqual(status, "waiting")
         self.assertIsNotNone(first.checkpoint_data)
         paused = next(
-            data for name, data, _ in first.events
-            if name == "graph.interrupted"
+            data for name, data, _ in first.events if name == "graph.interrupted"
         )
         self.assertEqual(paused["next"], ["ask"])
         self.assertEqual(paused["interrupts"][0]["value"]["question"], "approve?")
 
-        held: dict[str, Any] = {}
-
-        def build_held_graph(saver):
-            graph = build_graph(saver)
-            held["graph"] = graph
-            return graph
-
         second = FakeContext(resume_from=first.checkpoint_data)
         second.resume_value = "api-approved"
         second.resume_value_set = True
-        resumed = LangGraphDriver(
-            build_held_graph,
+        resumed_graph = build_graph(LevierSaver(second))
+
+        status = await run_graph(
+            second,
+            resumed_graph,
             input_builder=lambda _ctx: {"value": 1, "answer": ""},
             resume_value="configured-fallback",
         )
-        status = await resumed.run(second)
 
         self.assertEqual(status, "completed")
         self.assertEqual(second.errors, [])
         self.assertIsNotNone(second.checkpoint_data)
         self.assertIn("graph.completed", [name for name, _, _ in second.events])
-        state = await held["graph"].aget_state(
+        state = await resumed_graph.aget_state(
             {"configurable": {"thread_id": "session-1"}}
         )
         self.assertEqual(state.values["answer"], "api-approved")
+
+    async def test_waiting_works_without_a_session(self) -> None:
+        # A run-scoped checkpoint is what makes human-in-the-loop possible for a
+        # single run with no session at all.
+        first = FakeContext()
+        first.session_id = ""
+        graph = build_graph(LevierSaver(first))
+
+        status = await run_graph(
+            first, graph, input_builder=lambda _ctx: {"value": 1, "answer": ""}
+        )
+
+        self.assertEqual(status, "waiting")
+        self.assertIsNotNone(first.checkpoint_data)
+        self.assertEqual(LevierSaver(first).thread_id, "run-1")
+
+        second = FakeContext(resume_from=first.checkpoint_data)
+        second.session_id = ""
+        second.resume_value = "approved"
+        second.resume_value_set = True
+
+        status = await run_graph(
+            second,
+            build_graph(LevierSaver(second)),
+            input_builder=lambda _ctx: {"value": 1, "answer": ""},
+        )
+
+        self.assertEqual(status, "completed")
+        self.assertEqual(second.errors, [])
+
+    async def test_resume_without_levier_saver_reports_an_error(self) -> None:
+        ctx = FakeContext(resume_from=b"{}")
+        graph = build_finish_graph(None)  # no checkpointer attached
+
+        status = await run_graph(
+            ctx, graph, input_builder=lambda _ctx: {"value": 1, "answer": ""}
+        )
+
+        self.assertEqual(status, "failed")
+        self.assertEqual(ctx.errors[0][0], "CHECKPOINT_UNSUPPORTED")
+
+    async def test_capability_declaration_matches_the_helper(self) -> None:
+        caps = run_capabilities()
+        labels = caps.as_labels()
+        self.assertEqual(labels["waiting"], "true")
+        self.assertEqual(labels["checkpoint"], "true")
+        self.assertEqual(labels["session"], "true")
+        self.assertEqual(caps.as_dict()["custom_events"], True)
+        self.assertEqual(set(LANGGRAPH_CAPABILITIES), set(labels))
 
     async def test_checkpoint_loader_rejects_wrong_session(self) -> None:
         ctx = FakeContext()

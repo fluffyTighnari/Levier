@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from levier_runtime import __version__ as RUNTIME_VERSION
+from levier_runtime import RuntimeCapabilities, __version__ as RUNTIME_VERSION
 from levier_runtime.cli import run_cli
+from levier_runtime.context import RunContext
 from levier_runtime.llm import ProviderRouter
 from levier_runtime.react import ReactAgent
 from levier_runtime.runtime import Runtime
@@ -24,9 +25,19 @@ _DEFAULT_CONFIG = (
     else Path(__file__).with_name("react.example.yaml")
 )
 
+# What this runtime can serve. The agent checkpoints per session and resumes a
+# conversation from it, so both abilities are advertised; it does not pause for
+# human input, emit custom events, or ship runtime-local tools.
+_CAPABILITIES = RuntimeCapabilities(checkpoint=True, session=True)
+
 
 async def _serve(runtime: Runtime, _args) -> None:
-    await runtime.serve(ReactAgent(ProviderRouter()))
+    agent = ReactAgent(ProviderRouter())
+
+    async def run(ctx: RunContext) -> str:
+        return await agent.run(ctx)
+
+    await runtime.serve(run, capabilities=_CAPABILITIES.as_labels())
 
 
 def main(argv: list[str] | None = None) -> int:
