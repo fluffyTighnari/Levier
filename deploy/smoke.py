@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -62,6 +63,18 @@ def http(method: str, path: str, body: dict | None = None, token: str = "") -> t
 def metrics() -> str:
     with urllib.request.urlopen(MW_URL + "/metrics", timeout=5) as response:
         return response.read().decode("utf-8", "replace")
+
+
+def metric_is_one(name: str, **labels: str) -> bool:
+    """Match `<name>{...} 1` regardless of extra labels such as tenant."""
+    selector = "|".join(
+        rf'{key}="{re.escape(value)}"' for key, value in sorted(labels.items())
+    )
+    pattern = re.compile(
+        rf"^{re.escape(name)}\{{(?=[^}}]*{selector})[^}}]*\}}\s+1(?:\.0)?$",
+        re.MULTILINE,
+    )
+    return pattern.search(metrics()) is not None
 
 
 def read_credentials() -> dict:
@@ -128,7 +141,7 @@ def main() -> int:
     app_key = credentials["api_key"]
     wait_for(
         "agent websocket",
-        lambda: (f'levier_ws_connections{{app="{app_id}"}} 1' in metrics(), ""),
+        lambda: (metric_is_one("levier_ws_connections", app=app_id), ""),
     )
 
     wait_for(
