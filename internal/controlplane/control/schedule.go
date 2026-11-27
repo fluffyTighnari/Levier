@@ -30,6 +30,9 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 	if task.Type == workflow.TaskTimeout {
 		return c.handleTimeout(ctx, task.RunID)
 	}
+	if task.Type == workflow.TaskWaitTimeout {
+		return c.handleWaitTimeout(ctx, task.RunID)
+	}
 	if task.Type != workflow.TaskDispatch && task.Type != workflow.TaskRetry {
 		return nil
 	}

@@ -1281,6 +1281,53 @@ func TestWaitingRequiresCheckpoint(t *testing.T) {
 	t.Fatal("waiting without checkpoint did not fail the run")
 }
 
+// A paused run must not wait forever: the deadline expires it, and a run that
+// already moved on is left alone.
+func TestWaitDeadlineExpiresAPausedRun(t *testing.T) {
+	runs := &fakeRuns{
+		run:          newRun(),
+		appendResult: runstore.AppendResult{Inserted: true},
+	}
+	runs.run.Status = runstore.StatusWaiting
+	runs.run.Attempt = 1
+	runs.run.LeaseEpoch = 0
+	hub := &fakeHub{}
+	ctrl := New(runs, hub, Config{})
+	ctrl.Start(context.Background())
+	defer ctrl.Close()
+
+	// A resumable state is required before the deadline can fire on it.
+	if err := ctrl.handleWaitTimeout(context.Background(), "run-1"); err != nil {
+		t.Fatalf("handleWaitTimeout() error = %v", err)
+	}
+
+	current, _ := runs.GetRun(context.Background(), "run-1")
+	if current.Status != runstore.StatusTimeout {
+		t.Fatalf("status = %q, want timeout", current.Status)
+	}
+}
+
+func TestWaitDeadlineIgnoresAResumedRun(t *testing.T) {
+	runs := &fakeRuns{
+		run:          newRun(),
+		appendResult: runstore.AppendResult{Inserted: true},
+	}
+	runs.run.Status = runstore.StatusRunning
+	runs.run.Attempt = 1
+	hub := &fakeHub{}
+	ctrl := New(runs, hub, Config{})
+	ctrl.Start(context.Background())
+	defer ctrl.Close()
+
+	if err := ctrl.handleWaitTimeout(context.Background(), "run-1"); err != nil {
+		t.Fatalf("handleWaitTimeout() error = %v", err)
+	}
+	current, _ := runs.GetRun(context.Background(), "run-1")
+	if current.Status != runstore.StatusRunning {
+		t.Fatalf("status = %q, want running", current.Status)
+	}
+}
+
 func TestResumeWaitingRunRequeuesAndRehydrates(t *testing.T) {
 	runs := &fakeRuns{run: newRun()}
 	runs.run.Runtime = "longterm"

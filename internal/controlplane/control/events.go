@@ -18,7 +18,25 @@ import (
 	"github.com/fluffyTighnari/levier/internal/contract/protocol"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
+	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
+
+// scheduleWaitDeadline bounds how long a paused run may wait for an answer.
+// Without it a waiting run stays alive until someone cancels it, because
+// entering waiting cancels the run deadline task.
+func (c *Control) scheduleWaitDeadline(ctx context.Context, run runstore.Run) {
+	if c.cfg.WaitingTimeout <= 0 || c.cfg.Tasks == nil {
+		return
+	}
+	if _, err := c.cfg.Tasks.Enqueue(ctx, workflow.NewTask(
+		run.RunID, workflow.TaskWaitTimeout, time.Now().Add(c.cfg.WaitingTimeout), 0,
+	)); err != nil {
+		c.log.Warn("control enqueue wait deadline failed",
+			observe.FieldRunID, run.RunID,
+			"err", err,
+		)
+	}
+}
 
 // HandleEnvelope routes TaskAck, Event, and Checkpoint messages from DaemonHub.
 func (c *Control) HandleEnvelope(daemonID string, env *runtimev1.Envelope) {
@@ -342,6 +360,7 @@ func (c *Control) handleEvent(env *runtimev1.Envelope) {
 	if status == runstore.StatusWaiting {
 		c.transport.Release(run.AssignedDaemonID, run.RunID)
 		c.cancelTasks(ctx, env.GetRunId(), "run waiting")
+		c.scheduleWaitDeadline(ctx, run)
 		c.log.Info("control run waiting",
 			observe.FieldRunID, run.RunID,
 			observe.FieldTraceID, run.TraceID,

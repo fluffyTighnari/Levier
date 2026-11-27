@@ -396,6 +396,45 @@ func (c *Control) handleTimeout(ctx context.Context, runID string) error {
 	return nil
 }
 
+// handleWaitTimeout expires a run that paused for an external decision and was
+// never resumed. A run that moved on in the meantime is left alone.
+func (c *Control) handleWaitTimeout(ctx context.Context, runID string) error {
+	run, err := c.runs.GetRun(ctx, runID)
+	if errors.Is(err, runstore.ErrRunNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get run: %w", err)
+	}
+	if run.Status != runstore.StatusWaiting {
+		return nil
+	}
+	expired, err := c.runs.Transition(ctx, runstore.Transition{
+		RunID:              run.RunID,
+		ExpectedStatus:     runstore.StatusWaiting,
+		ToStatus:           runstore.StatusTimeout,
+		ExpectedAttempt:    run.Attempt,
+		ExpectedLeaseEpoch: run.LeaseEpoch,
+	})
+	if err != nil {
+		if errors.Is(err, runstore.ErrRunNotAssignable) {
+			return nil
+		}
+		return fmt.Errorf("expire waiting run: %w", err)
+	}
+	c.appendMWStatus(ctx, expired, runstore.StatusTimeout, "wait_timeout")
+	c.cancelLocalTools(run.AppID, runID, string(errs.CodeRunTimeout), "wait deadline expired")
+	c.publishCompleted(run.AppID, runID, runstore.StatusTimeout, expired.Attempt)
+	c.log.Info("control run wait deadline expired",
+		observe.FieldRunID, run.RunID,
+		observe.FieldTraceID, run.TraceID,
+		observe.FieldAppID, run.AppID,
+		observe.FieldTenantID, run.TenantID,
+		"waited_seconds", time.Since(run.UpdatedAt).Seconds(),
+	)
+	return nil
+}
+
 func (c *Control) sendCancel(ctx context.Context, run runstore.Run, reason string) {
 	if run.AssignedDaemonID == "" || run.Attempt < 1 {
 		return

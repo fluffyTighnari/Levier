@@ -36,6 +36,9 @@ type Config struct {
 	AckTimeout           time.Duration
 	RetryDelay           time.Duration
 	MaxPlacementAttempts int
+	// WaitingTimeout bounds how long a paused run may wait for an external
+	// decision. Zero keeps a waiting run alive until it is resumed or cancelled.
+	WaitingTimeout       time.Duration
 	EventBuffer          int
 	CriticalEventWait    time.Duration
 	ToolConcurrency      int

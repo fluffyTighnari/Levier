@@ -282,6 +282,7 @@ func runServer(args []string) {
 		Tools:          toolInvoker,
 		Tasks:          queue,
 		EventBuffer:    cfg.Workflow.EventBuffer,
+		WaitingTimeout: cfg.Workflow.WaitingTimeout.Std(),
 		LocalTools:     localTools,
 		ModelProviders: registry,
 		Checkpoints:    runs,

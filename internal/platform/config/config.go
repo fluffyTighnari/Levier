@@ -92,6 +92,9 @@ type WorkflowConfig struct {
 	ReapLimit     int      `yaml:"reap_limit"`
 	RecoveryDelay Duration `yaml:"recovery_delay"`
 	EventBuffer   int      `yaml:"event_buffer"`
+	// WaitingTimeout bounds how long a paused run may wait for an external
+	// decision before it expires. Zero disables the deadline.
+	WaitingTimeout Duration `yaml:"waiting_timeout"`
 }
 
 // RetentionConfig configures offline data cleanup. It is disabled by default.
@@ -149,6 +152,9 @@ func Default() Config {
 			ReapLimit:     100,
 			RecoveryDelay: Duration(10 * time.Second),
 			EventBuffer:   256,
+			// A paused run waits for a person, so the default is generous but
+			// finite: an unanswered run expires instead of lingering forever.
+			WaitingTimeout: Duration(24 * time.Hour),
 		},
 		Retention: RetentionConfig{
 			Enabled:     false,

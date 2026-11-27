@@ -22,6 +22,8 @@ const (
 	TaskRetry TaskType = "RUN_RETRY"
 	// TaskTimeout enforces the run deadline.
 	TaskTimeout TaskType = "RUN_TIMEOUT"
+	// TaskWaitTimeout expires a run that paused for an external decision.
+	TaskWaitTimeout TaskType = "RUN_WAIT_TIMEOUT"
 	// TaskReconcile reconciles a reconnected daemon.
 	TaskReconcile TaskType = "RUN_RECONCILE"
 )
@@ -29,7 +31,7 @@ const (
 // Valid reports whether t is a supported task type.
 func (t TaskType) Valid() bool {
 	switch t {
-	case TaskDispatch, TaskRetry, TaskTimeout, TaskReconcile:
+	case TaskDispatch, TaskRetry, TaskTimeout, TaskWaitTimeout, TaskReconcile:
 		return true
 	default:
 		return false
@@ -41,7 +43,7 @@ func (t TaskType) DefaultMaxAttempts() int {
 	switch t {
 	case TaskDispatch:
 		return 5
-	case TaskRetry, TaskTimeout, TaskReconcile:
+	case TaskRetry, TaskTimeout, TaskWaitTimeout, TaskReconcile:
 		return 3
 	default:
 		return 1

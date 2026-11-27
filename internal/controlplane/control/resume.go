@@ -43,6 +43,13 @@ func (c *Control) ResumeRun(ctx context.Context, runID string, resume json.RawMe
 		}
 	}
 	if c.cfg.Tasks != nil {
+		// Drop the pending wait deadline: the answer arrived before it expired.
+		if _, err := c.cfg.Tasks.CancelRun(ctx, requeued.RunID, "resume"); err != nil {
+			c.log.Warn("control cancel wait deadline failed",
+				observe.FieldRunID, requeued.RunID,
+				"err", err,
+			)
+		}
 		if _, err := c.cfg.Tasks.Enqueue(ctx, workflow.NewTask(
 			requeued.RunID, workflow.TaskDispatch, time.Time{}, 0,
 		)); err != nil {
