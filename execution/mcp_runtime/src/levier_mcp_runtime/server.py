@@ -97,20 +97,6 @@ class McpRuntimeServer:
             except FileNotFoundError:
                 pass
 
-
-def parse_address(value: str) -> tuple[str, int]:
-    """Parse ``host:port`` or ``tcp://host:port``."""
-    address = value.strip()
-    if address.startswith("tcp://"):
-        address = address[len("tcp://") :]
-    if address.startswith("["):
-        host, _, port = address[1:].partition("]:")
-    else:
-        host, _, port = address.rpartition(":")
-    if not host or not port:
-        raise ValueError(f"invalid TCP address: {value!r}")
-    return host, int(port)
-
     async def _handle_client(
         self,
         reader: asyncio.StreamReader,
@@ -233,3 +219,17 @@ def _write(payload: bytes) -> None:
 
     sys.stdout.buffer.write(payload)
     sys.stdout.buffer.flush()
+
+
+def parse_address(value: str) -> tuple[str, int]:
+    """Parse ``host:port`` or ``tcp://host:port``."""
+    address = value.strip()
+    if address.startswith("tcp://"):
+        address = address[len("tcp://") :]
+    if address.startswith("["):
+        host, _, port = address[1:].partition("]:")
+    else:
+        host, _, port = address.rpartition(":")
+    if not host or not port:
+        raise ValueError(f"invalid TCP address: {value!r}")
+    return host, int(port)
