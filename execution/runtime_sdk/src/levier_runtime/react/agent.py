@@ -102,8 +102,15 @@ class ReactAgent:
                 )
                 return "failed"
             if resume.messages:
-                messages = list(resume.messages)
-            start_step = max(1, resume.step + 1)
+                if resume.run_id == ctx.run_id:
+                    # Retrying this run: the input is the one already recorded,
+                    # so replaying history replaces it rather than appending.
+                    messages = list(resume.messages)
+                    start_step = max(1, resume.step + 1)
+                else:
+                    # A later run in the same session: keep the conversation and
+                    # add this run's input, and give it its own step budget.
+                    messages = list(resume.messages) + messages
 
         try:
             tools = [_tool_from_context(tool) for tool in ctx.tools]

@@ -12,10 +12,13 @@ import unittest
 from middleware.runtime.v1 import runtime_pb2
 
 from levier_runtime.channel.envelope import new_envelope, response_envelope
+from levier_runtime.context import RunContext
 from levier_runtime.llm.base import LLMResponse, Message, ModelConfig, ToolCall, ToolSpec
 from levier_runtime.manager import ManagerConfig, RunManager
 from levier_runtime.react import ReactAgent
+from levier_runtime.react.checkpoint import capture
 from levier_runtime.tools.base import ToolResult
+from levier_runtime.types import Timeouts
 
 
 class FakeSender:
@@ -114,6 +117,48 @@ def assign_envelope(
 
 def payload_type(envelope: runtime_pb2.Envelope) -> str:
     return envelope.WhichOneof("payload")
+
+
+class _RecordingEvents:
+    """Minimal EventWriter stand-in for direct RunContext tests."""
+
+    def __init__(self) -> None:
+        self.seq = 0
+        self.emitted: list[tuple[str, dict[str, object]]] = []
+
+    async def emit(self, event_type, data, **kwargs) -> None:
+        self.seq += 1
+        self.emitted.append((event_type, dict(data)))
+
+    async def emit_checkpoint(self, session_id: str, data: bytes, **kwargs) -> int:
+        self.seq += 1
+        return self.seq
+
+
+def _ctx(
+    *,
+    resume_from: bytes | None = None,
+    run_id: str = "run-react",
+    session_id: str | None = "session-1",
+) -> RunContext:
+    return RunContext(
+        runtime_name="react1",
+        run_id=run_id,
+        app_id="app-1",
+        input_messages=[Message(role="user", content="hello")],
+        params={},
+        model=ModelConfig(provider="anthropic", model="claude-test", api_key="k"),
+        tools=[],
+        mcp_bindings=[],
+        timeouts=Timeouts(run_ms=1000, tool_ms=500),
+        session_id=session_id,
+        resume_from=resume_from,
+        trace_id="trace-1",
+        channel=object(),
+        events=_RecordingEvents(),
+        attempt=1,
+        lease_epoch=1,
+    )
 
 
 class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
@@ -398,3 +443,59 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
 
         events = self.events(sender)
         self.assertEqual(events[-1].event.data.fields["status"].string_value, "cancelled")
+
+    async def test_session_resume_appends_the_new_run_input(self) -> None:
+        """A new run in a session continues the conversation.
+
+        Replacing the history instead of appending would silently drop the new
+        question, which is what a session-scoped checkpoint used to do.
+        """
+        history = capture(
+            session_id="session-1",
+            run_id="run-earlier",
+            attempt=1,
+            runtime_name="react1",
+            step=2,
+            messages=[
+                Message(role="user", content="remember 42"),
+                Message(role="assistant", content="OK"),
+            ],
+            last_event_seq=3,
+        )
+        provider = ScriptedProvider([LLMResponse(content="42")])
+        runner = ReactAgent(provider)
+
+        await runner.run(_ctx(resume_from=history.encode(), run_id="run-react"))
+
+        sent, _tools = provider.calls[0]
+        contents = [(message.role, message.content) for message in sent]
+        self.assertIn(("user", "remember 42"), contents)
+        self.assertIn(("assistant", "OK"), contents)
+        self.assertIn(("user", "hello"), contents)
+        self.assertEqual(
+            contents[-1],
+            ("user", "hello"),
+            "the new run's input must come last",
+        )
+
+    async def test_retry_replays_history_without_duplicating_input(self) -> None:
+        history = capture(
+            session_id="session-1",
+            run_id="run-react",
+            attempt=1,
+            runtime_name="react1",
+            step=1,
+            messages=[
+                Message(role="system", content="be brief"),
+                Message(role="user", content="hello"),
+            ],
+            last_event_seq=2,
+        )
+        provider = ScriptedProvider([LLMResponse(content="hi")])
+        runner = ReactAgent(provider)
+
+        await runner.run(_ctx(resume_from=history.encode(), run_id="run-react"))
+
+        sent, _tools = provider.calls[0]
+        contents = [(message.role, message.content) for message in sent]
+        self.assertEqual(contents.count(("user", "hello")), 1)
