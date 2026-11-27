@@ -228,6 +228,22 @@ class ContextTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeUsageError):
             ctx.register_tool("search", lambda arguments: arguments)
 
+    async def test_runtime_tool_reaches_toolbox_specs(self) -> None:
+        ctx = make_context(FakeChannel())
+
+        async def lookup_order(arguments):
+            return {"order_id": arguments["order_id"]}
+
+        ctx.register_tool("lookup_order", lookup_order, description="Look up an order.")
+        toolbox = await ctx.toolbox()
+        names = [spec.name for spec in toolbox.specs()]
+        self.assertIn("lookup_order", names)
+        self.assertEqual(toolbox.find("lookup_order").scope, "runtime")
+        result = await toolbox.call("lookup_order", {"order_id": "o-1"})
+        self.assertTrue(result.ok)
+        self.assertIn("o-1", result.result_json)
+        await ctx.close_toolbox()
+
     async def test_wait_saves_checkpoint_and_returns_waiting(self) -> None:
         channel = FakeChannel()
         ctx = make_context(channel, session_id="session-1")
