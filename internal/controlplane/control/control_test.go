@@ -1128,7 +1128,8 @@ func TestWaitingEventTransitionsAndReleasesCapacity(t *testing.T) {
 	runs.run.AssignedDaemonID = "d1"
 	hub := &fakeHub{}
 	tasks := &fakeTaskCanceller{}
-	ctrl := New(runs, hub, Config{Tasks: tasks})
+	checkpoints := &fakeCheckpointStore{get: runstore.Checkpoint{State: []byte(`{}`)}}
+	ctrl := New(runs, hub, Config{Tasks: tasks, Checkpoints: checkpoints})
 	ctrl.Start(context.Background())
 	defer ctrl.Close()
 
@@ -1156,7 +1157,50 @@ func TestWaitingEventTransitionsAndReleasesCapacity(t *testing.T) {
 	t.Fatal("run did not enter waiting")
 }
 
-func TestWaitingRequiresLongtermSession(t *testing.T) {
+// A run with no session can pause for a human: its checkpoint lives in the run
+// domain, and that is all the resume path needs.
+func TestWaitingWithoutSessionIsAcceptedWithARunCheckpoint(t *testing.T) {
+	runs := &fakeRuns{
+		run:          newRun(),
+		appendResult: runstore.AppendResult{Inserted: true},
+	}
+	runs.run.Status = runstore.StatusRunning
+	runs.run.Attempt = 1
+	runs.run.LeaseEpoch = 1
+	runs.run.AssignedDaemonID = "d1"
+	hub := &fakeHub{}
+	checkpoints := &fakeCheckpointStore{runGet: runstore.Checkpoint{State: []byte(`{}`)}}
+	ctrl := New(runs, hub, Config{Checkpoints: checkpoints})
+	ctrl.Start(context.Background())
+	defer ctrl.Close()
+
+	data, _ := structpb.NewStruct(map[string]any{"status": "waiting"})
+	event := &runtimev1.Event{
+		Seq: 1, Type: runtimev1.EventType_RUN_STATUS, Source: protocol.EventSourceDaemon, Data: data,
+	}
+	env, _ := protocol.NewRun("run-1", 1, 1, event)
+	ctrl.HandleEnvelope("d1", env)
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		current, _ := runs.GetRun(context.Background(), "run-1")
+		if current.Status == runstore.StatusWaiting {
+			hub.mu.Lock()
+			released := hub.releaseCalls
+			hub.mu.Unlock()
+			if released != 1 {
+				t.Fatalf("released capacity = %d, want 1", released)
+			}
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("session-less run with a run checkpoint did not enter waiting")
+}
+
+// Pausing without checkpoint storage would leave a run that no resume could
+// ever continue, so it fails loudly instead of parking forever.
+func TestWaitingRejectedWithoutCheckpointStorage(t *testing.T) {
 	runs := &fakeRuns{
 		run:          newRun(),
 		appendResult: runstore.AppendResult{Inserted: true},
@@ -1195,7 +1239,7 @@ func TestWaitingRequiresLongtermSession(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatal("invalid waiting status did not fail the run")
+	t.Fatal("waiting without checkpoint storage did not fail the run")
 }
 
 func TestWaitingRequiresCheckpoint(t *testing.T) {

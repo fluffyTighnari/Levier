@@ -285,12 +285,16 @@ func (c *Control) handleEvent(env *runtimev1.Envelope) {
 		c.waitingMu.Lock()
 		defer c.waitingMu.Unlock()
 	}
-	rejectedWaiting := status == runstore.StatusWaiting &&
-		(run.Runtime != "longterm" || run.SessionID == "")
-	rejectedReason := "waiting requires a longterm session"
-	if status == runstore.StatusWaiting && !rejectedWaiting && c.cfg.Checkpoints != nil {
-		checkpoint, err := c.resumeCheckpoint(ctx, run)
-		if err != nil || checkpoint == nil {
+	// A waiting run must be resumable, and what makes it resumable is a saved
+	// checkpoint — not a session. Both storage domains qualify, so a single run
+	// with no session at all can pause for a human and continue.
+	rejectedWaiting := false
+	rejectedReason := ""
+	if status == runstore.StatusWaiting {
+		if c.cfg.Checkpoints == nil {
+			rejectedWaiting = true
+			rejectedReason = "waiting requires checkpoint storage"
+		} else if checkpoint, err := c.resumeCheckpoint(ctx, run); err != nil || checkpoint == nil {
 			rejectedWaiting = true
 			rejectedReason = "waiting requires a saved checkpoint"
 		}
