@@ -8,6 +8,7 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
+import json
 from typing import Any, Sequence
 
 from levier_runtime import RunContext
@@ -94,7 +95,7 @@ class ReactAgent:
                     f"checkpoint runtime {resume.runtime_name!r} does not match {ctx.runtime_name!r}",
                 )
                 return "failed"
-            if resume.session_id != ctx.session_id:
+            if (resume.session_id or "") != (ctx.session_id or ""):
                 await self._emit_error(
                     ctx,
                     "CHECKPOINT_SESSION_MISMATCH",
@@ -111,6 +112,28 @@ class ReactAgent:
                     # A later run in the same session: keep the conversation and
                     # add this run's input, and give it its own step budget.
                     messages = list(resume.messages) + messages
+
+            if resume.pending_call:
+                if not ctx.resume_value_set:
+                    await self._emit_error(
+                        ctx,
+                        "RESUME_VALUE_REQUIRED",
+                        "run is paused waiting for an answer; resume it with one",
+                    )
+                    return "failed"
+                # The answer completes the tool call the run stopped on.
+                pending = resume.pending_call
+                messages.append(
+                    Message(
+                        role="tool",
+                        name=str(pending.get("name", "")),
+                        tool_call_id=str(pending.get("call_id", "")),
+                        content=json.dumps(
+                            {"answer": ctx.resume_value}, ensure_ascii=False
+                        ),
+                    )
+                )
+                start_step = max(1, resume.step + 1)
 
         try:
             tools = [_tool_from_context(tool) for tool in ctx.tools]
@@ -180,17 +203,33 @@ class ReactAgent:
                 on_cancel=on_cancel,
             )
         finally:
+            # Save when the state outlives the attempt: a session run continues
+            # in a later run, and a paused or cancelled run may be resumed. A
+            # plain run that finished has nothing left to continue.
+            outlives_attempt = result is not None and result.status in {
+                "waiting",
+                "cancelled",
+            }
             if (
                 not saved_on_cancel
-                and ctx.session_id
                 and result is not None
                 and result.steps > 0
+                and (ctx.session_id or outlives_attempt)
             ):
+                pending = None
+                if result.status == "waiting" and result.pending_call is not None:
+                    pending = {
+                        "call_id": result.pending_call.call_id,
+                        "name": result.pending_call.name,
+                        "arguments_json": result.pending_call.arguments_json,
+                        "step": result.pending_call.step,
+                    }
                 try:
                     await self._save_checkpoint(
                         ctx,
                         [_to_react_message(message) for message in result.messages],
                         result.steps,
+                        pending_call=pending,
                     )
                 except Exception:
                     pass
@@ -205,16 +244,17 @@ class ReactAgent:
         ctx: RunContext,
         messages: Sequence[Message],
         step: int,
+        *,
+        pending_call: dict[str, Any] | None = None,
     ) -> None:
-        if not ctx.session_id:
-            return
         state = capture(
-            session_id=ctx.session_id,
+            session_id=ctx.session_id or "",
             run_id=ctx.run_id,
             attempt=ctx.attempt,
             runtime_name=ctx.runtime_name,
             step=step,
             messages=list(messages),
+            pending_call=pending_call,
             last_event_seq=0,
         )
         await ctx.checkpoint(state.encode())

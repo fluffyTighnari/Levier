@@ -15,10 +15,12 @@ runtime:
   # excludes another; a run is only placed here when it asks for a subset.
   # Available: checkpoint, custom_events, runtime_tools, providers, waiting,
   # sandbox, session. "waiting" also implies "checkpoint".
-  # The React agent checkpoints per session and resumes a conversation from it.
+  # The React agent checkpoints per session, resumes a conversation from it, and
+  # can pause for a person through the ask-human tool.
   capabilities:
     - checkpoint
     - session
+    - waiting
   max_concurrent_runs: 4
   labels:
     pool: "local"

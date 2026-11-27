@@ -32,6 +32,8 @@ class CheckpointState:
     runtime_name: str
     step: int = 0
     messages: list[Message] = field(default_factory=list)
+    # The tool call the run is paused on, so the reply can be routed back to it.
+    pending_call: dict[str, Any] | None = None
     last_event_attempt: int = 0
     last_event_seq: int = 0
     created_at: str = ""
@@ -47,6 +49,7 @@ class CheckpointState:
             "runtime_name": self.runtime_name,
             "step": self.step,
             "messages": [_message_to_dict(message) for message in self.messages],
+            "pending_call": self.pending_call,
             "last_event_attempt": self.last_event_attempt,
             "last_event_seq": self.last_event_seq,
             "created_at": self.created_at or _now(),
@@ -68,7 +71,9 @@ class CheckpointState:
         if version != CHECKPOINT_VERSION:
             raise CheckpointError(f"unsupported checkpoint version {version}")
 
-        session_id = _str(payload.get("session_id"), "session_id", allow_empty=False)
+        # A run without a session keeps its checkpoint in the run domain, so an
+        # empty session is valid here; the platform decides which domain wins.
+        session_id = _str(payload.get("session_id"), "session_id", allow_empty=True)
         run_id = _str(payload.get("run_id"), "run_id", allow_empty=False)
         runtime_name = _str(payload.get("runtime_name"), "runtime_name", allow_empty=False)
         attempt = _int(payload.get("attempt"), "attempt", minimum=1)
@@ -81,6 +86,9 @@ class CheckpointState:
         if not isinstance(raw_messages, list):
             raise CheckpointError("messages must be a list")
         messages = [_message_from_dict(item) for item in raw_messages]
+        pending_call = payload.get("pending_call")
+        if pending_call is not None and not isinstance(pending_call, dict):
+            raise CheckpointError("pending_call must be an object")
         return cls(
             session_id=session_id,
             run_id=run_id,
@@ -88,6 +96,7 @@ class CheckpointState:
             runtime_name=runtime_name,
             step=step,
             messages=messages,
+            pending_call=pending_call,
             last_event_attempt=last_event_attempt,
             last_event_seq=last_event_seq,
             created_at=created_at,
@@ -105,6 +114,7 @@ def capture(
     messages: list[Message],
     last_event_seq: int,
     last_event_attempt: int | None = None,
+    pending_call: dict[str, Any] | None = None,
 ) -> CheckpointState:
     """Capture a checkpoint at a safe point."""
     return CheckpointState(
@@ -114,6 +124,7 @@ def capture(
         runtime_name=runtime_name,
         step=step,
         messages=list(messages),
+        pending_call=pending_call,
         last_event_attempt=attempt if last_event_attempt is None else last_event_attempt,
         last_event_seq=last_event_seq,
         created_at=_now(),

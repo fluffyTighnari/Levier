@@ -15,8 +15,9 @@ from levier_runtime.channel.envelope import new_envelope, response_envelope
 from levier_runtime.context import RunContext
 from levier_runtime.llm.base import LLMResponse, Message, ModelConfig, ToolCall, ToolSpec
 from levier_runtime.manager import ManagerConfig, RunManager
+from levier_runtime.human import register_ask_human
 from levier_runtime.react import ReactAgent
-from levier_runtime.react.checkpoint import capture
+from levier_runtime.react.checkpoint import CheckpointState, capture
 from levier_runtime.tools.base import ToolResult
 from levier_runtime.types import Timeouts
 
@@ -125,6 +126,7 @@ class _RecordingEvents:
     def __init__(self) -> None:
         self.seq = 0
         self.emitted: list[tuple[str, dict[str, object]]] = []
+        self.checkpoint_data: bytes | None = None
 
     async def emit(self, event_type, data, **kwargs) -> None:
         self.seq += 1
@@ -132,16 +134,26 @@ class _RecordingEvents:
 
     async def emit_checkpoint(self, session_id: str, data: bytes, **kwargs) -> int:
         self.seq += 1
+        self.checkpoint_data = bytes(data)
         return self.seq
+
+    @property
+    def errors(self) -> list[tuple[str, str]]:
+        return [
+            (str(data.get("code", "")), str(data.get("message", "")))
+            for event_type, data in self.emitted
+            if event_type == "ERROR"
+        ]
 
 
 def _ctx(
     *,
     resume_from: bytes | None = None,
+    resume_value: object = None,
     run_id: str = "run-react",
     session_id: str | None = "session-1",
 ) -> RunContext:
-    return RunContext(
+    ctx = RunContext(
         runtime_name="react1",
         run_id=run_id,
         app_id="app-1",
@@ -158,7 +170,12 @@ def _ctx(
         events=_RecordingEvents(),
         attempt=1,
         lease_epoch=1,
+        resume_value=resume_value,
+        resume_value_set=resume_value is not None,
     )
+    # Test-only handle on the writer so assertions can read what was emitted.
+    ctx.events = ctx._events
+    return ctx
 
 
 class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
@@ -420,6 +437,61 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
             ),
         )
 
+    async def test_ask_human_pauses_and_resumes_with_the_answer(self) -> None:
+        # First attempt: the model asks a question instead of answering.
+        provider = ScriptedProvider([
+            LLMResponse(tool_calls=[
+                ToolCall(
+                    call_id="c1",
+                    name="ask_human",
+                    arguments_json='{"question":"delete the records?"}',
+                ),
+            ]),
+        ])
+        runner = ReactAgent(provider)
+        ctx = _ctx(session_id=None)
+        register_ask_human(ctx)
+
+        status = await runner.run(ctx)
+
+        self.assertEqual(status, "waiting")
+        self.assertIsNotNone(ctx.events.checkpoint_data)
+        state = CheckpointState.decode(ctx.events.checkpoint_data)
+        self.assertEqual(state.pending_call["call_id"], "c1")
+        self.assertEqual(state.pending_call["name"], "ask_human")
+
+        # Second attempt: the answer completes the pending call.
+        resumed_provider = ScriptedProvider([LLMResponse(content="noted")])
+        resumed = ReactAgent(resumed_provider)
+        next_ctx = _ctx(
+            session_id=None,
+            resume_from=ctx.events.checkpoint_data,
+            resume_value="no, keep them",
+        )
+        status = await resumed.run(next_ctx)
+
+        self.assertEqual(status, "completed")
+        sent, _tools = resumed_provider.calls[0]
+        answer = sent[-1]
+        self.assertEqual(answer.role, "tool")
+        self.assertEqual(answer.tool_call_id, "c1")
+        self.assertIn("no, keep them", answer.content)
+
+    async def test_resume_without_an_answer_fails_loudly(self) -> None:
+        provider = ScriptedProvider([
+            LLMResponse(tool_calls=[
+                ToolCall(call_id="c1", name="ask_human", arguments_json="{}"),
+            ]),
+        ])
+        ctx = _ctx(session_id=None)
+        register_ask_human(ctx)
+        await ReactAgent(provider).run(ctx)
+
+        resumed = _ctx(session_id=None, resume_from=ctx.events.checkpoint_data)
+        status = await ReactAgent(ScriptedProvider([])).run(resumed)
+
+        self.assertEqual(status, "failed")
+        self.assertEqual(resumed.events.errors[0][0], "RESUME_VALUE_REQUIRED")
     async def test_react_cancel_interrupts(self) -> None:
         provider = BlockingProvider()
         sender = FakeSender()
