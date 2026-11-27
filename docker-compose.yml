@@ -3,10 +3,13 @@
 # Core services:
 #   postgres      PostgreSQL 16
 #   levier        Go control plane
-#   mcp-runtime   independent MCP runtime (runtime 1)
-#   react-runtime React runtime (runtime 2)
-#   echo-runtime  minimal Echo runtime (runtime 3)
+#   mcp-runtime   independent MCP server shared by the runtimes
+#   react-runtime the built-in daemon: checkpoint / session / waiting / tools
+#   echo-runtime  zero-capability fixture, so the smoke gate needs no model key
 #   agent         counter_agent App
+#
+# react-runtime and echo-runtime share one image; only the entry module differs.
+# echo-runtime is not an alternative product runtime — see execution/README.md.
 #
 # Smoke profile:
 #   docker compose --profile smoke run --rm smoke

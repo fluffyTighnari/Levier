@@ -1,17 +1,29 @@
 # React Runtime
 
-React is the built-in ReAct Runtime and the reference composition layer for
-runtime authors. The package is intentionally thin: it loads configuration,
-wires the optional `levier_runtime.react` helper, and serves `run(ctx)` through
-the Runtime SDK. Tool access, including MCP, comes from `ctx.toolbox()`.
+React 是唯一内置的常驻 Runtime，也是运行时作者可直接组合的参考实现。包本身很薄：
+读配置，组合可选的 `levier_runtime.react`，然后把 `run(ctx)` 交给 Runtime SDK。
+工具（含 MCP）来自 `ctx.toolbox()`。
 
 ```text
 execution/react_runtime/
   react.example.yaml
   src/levier_react_runtime/
     __init__.py
-    __main__.py       # common CLI shell + ReactAgent composition
+    __main__.py       # 公共 CLI 外壳 + ReactAgent 组合 + ask_human 注册
 ```
+
+## 它提供什么能力
+
+| 能力 | 怎么来的 |
+| --- | --- |
+| `checkpoint` | 每一步和暂停时把对话快照写到 `ctx.checkpoint` |
+| `session` | 同一 session 的后续 run 带着历史继续对话 |
+| `waiting` | 模型调用 `ask_human` 时暂停；人的回答作为该次工具调用的结果返回 |
+| 工具 | App / global / MCP 来自 `ctx.toolbox()`，本地工具来自 `ctx.register_tool` |
+| 子 agent | `ctx.agent(name)`，共享同一个事件流 |
+
+它**不声明** `custom_events`（只发标准事件）、`providers`（默认用平台下发的 key）、
+`sandbox`（那是部署形态，不是 runtime 代码）。这三项按需在配置里加。
 
 ## What lives where
 
@@ -19,6 +31,7 @@ execution/react_runtime/
 |---|---|
 | RuntimeChannel, lifecycle, events, cancellation, tool transport | `levier-runtime` |
 | ReAct loop, provider router, checkpoint codec | optional `levier_runtime.react` / `.llm` |
+| ask-human 工具与挂起信号 | `levier_runtime.human` + `levier-agent-core` |
 | Toolbox, local tool bridge, MCP client | Runtime SDK (`ctx.toolbox()`) |
 | Shared MCP process | `execution/mcp_runtime` |
 | Configuration and process entry point | this package |
@@ -28,7 +41,7 @@ The ReAct helper is optional. A custom runtime can use the SDK alone, or import
 
 ## Configuration
 
-`react.example.yaml` uses the standard Runtime SDK shape:
+`react.example.yaml` 使用标准 Runtime SDK 结构，能力用列表声明：
 
 ```yaml
 middleware:
@@ -38,12 +51,18 @@ middleware:
 runtime:
   name: "react1"
   instance_id: "daemon-local-1"
-  type: "normal"
+  capabilities:
+    - checkpoint
+    - session
+    - waiting
   max_concurrent_runs: 4
 
 logging:
   level: "info"
 ```
+
+能力可任意叠加、互不排斥；旧的 `type: normal|sandbox|longterm` 仍可用，会被翻译成对应集合
+（`longterm` → `session`）。`waiting` 隐含 `checkpoint`。
 
 The SDK reads `middleware`, `runtime`, and `logging`. MCP is resolved per run by
 `ctx.toolbox()` from the profile or `LEVIER_MCP_RUNTIME_SOCKET`; there is no
@@ -60,10 +79,26 @@ LEVIER_RUNTIME_TOKEN_FILE
 LEVIER_RUNTIME_NAME
 LEVIER_RUNTIME_INSTANCE_ID
 LEVIER_RUNTIME_TYPE
+LEVIER_RUNTIME_CAPABILITIES
 LEVIER_RUNTIME_MAX_CONCURRENT_RUNS
 LEVIER_RUNTIME_LABELS
 LEVIER_RUNTIME_LOG_LEVEL
 ```
+
+## 人在回路
+
+`__main__.py` 在每次 run 里注册 `ask_human`，所以模型可以主动要求人工介入：
+
+```text
+模型调用 ask_human(question="要不要删除这 3 条记录？")
+  → run 变成 waiting，快照（含待回答的调用）写入 checkpoint
+App: POST /api/v1/runs/{id}/resume  {"resume": "不要"}
+  → run 重新派发，回答成为该次工具调用的结果，模型继续
+```
+
+没有 session 也可以暂停：这种 run 的快照落在 run 域。等待有上限
+（`workflow.waiting_timeout`，默认 24h），超时会以 `timeout` 结束而不是无限挂着。
+
 
 ## Install
 

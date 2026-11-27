@@ -93,7 +93,7 @@ export const DOC_META = {
   },
   "runtime-builtin": {
     title: "Built-in runtimes",
-    description: "react1, echo1 and conformance."
+    description: "react1 is the built-in daemon; echo1 is a fixture."
   },
   "runtime-context": {
     title: "Context",
