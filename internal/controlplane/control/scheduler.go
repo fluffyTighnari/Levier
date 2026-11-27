@@ -10,16 +10,21 @@ import (
 	"sort"
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
 )
 
 // PlacementRequest describes one scheduling decision.
+//
+// RequiredCapabilities are additive: a daemon is eligible when it advertises
+// every one of them, and any combination is valid.
 type PlacementRequest struct {
-	Runtime          runtimev1.RuntimeType
-	RuntimeName      string
-	Labels           map[string]string
-	StickyDaemonID   string
-	ExcludeDaemonIDs map[string]struct{}
+	Runtime              runtimev1.RuntimeType
+	RuntimeName          string
+	RequiredCapabilities []string
+	Labels               map[string]string
+	StickyDaemonID       string
+	ExcludeDaemonIDs     map[string]struct{}
 }
 
 // Candidate is one schedulable daemon snapshot.
@@ -27,6 +32,7 @@ type Candidate struct {
 	DaemonID          string
 	RuntimeName       string
 	RuntimeType       runtimev1.RuntimeType
+	Capabilities      map[string]string
 	Labels            map[string]string
 	MaxConcurrentRuns int32
 	RunningCount      int32
@@ -88,6 +94,7 @@ func (s *HubScheduler) Pick(request PlacementRequest) (string, bool) {
 			DaemonID:          info.DaemonID,
 			RuntimeName:       info.RuntimeName,
 			RuntimeType:       info.RuntimeType,
+			Capabilities:      info.Capabilities,
 			Labels:            info.Labels,
 			MaxConcurrentRuns: info.MaxConcurrentRuns,
 			RunningCount:      maxInt32(info.RunningCount, info.Reserved),
@@ -106,6 +113,9 @@ func candidateEligible(candidate Candidate, request PlacementRequest) bool {
 	}
 	if request.Runtime != runtimev1.RuntimeType_RUNTIME_TYPE_UNSPECIFIED &&
 		candidate.RuntimeType != request.Runtime {
+		return false
+	}
+	if capability.Missing(candidate.Capabilities, request.RequiredCapabilities) != "" {
 		return false
 	}
 	if request.RuntimeName != "" && candidate.RuntimeName != request.RuntimeName {

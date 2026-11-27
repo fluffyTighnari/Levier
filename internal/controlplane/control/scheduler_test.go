@@ -6,6 +6,7 @@
 package control
 
 import (
+	"slices"
 	"testing"
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
@@ -16,6 +17,84 @@ func candidate(id string, runtimeType runtimev1.RuntimeType, running, max int32,
 		DaemonID: id, RuntimeName: runtimeName, RuntimeType: runtimeType, Healthy: true,
 		RunningCount: running, MaxConcurrentRuns: max,
 		Labels: labels,
+	}
+}
+
+func capped(id, runtimeName string, capabilities map[string]string) Candidate {
+	return Candidate{
+		DaemonID: id, RuntimeName: runtimeName, Healthy: true,
+		MaxConcurrentRuns: 4,
+		Capabilities:      capabilities,
+	}
+}
+
+// TestSelectMatchesAdditiveCapabilities covers the reason capabilities replaced
+// the single-value runtime type: session, sandbox, and the rest must be able to
+// coexist on one daemon and be requested in any combination.
+func TestSelectMatchesAdditiveCapabilities(t *testing.T) {
+	candidates := []Candidate{
+		capped("plain", "echo1", nil),
+		capped("session-only", "echo1", map[string]string{"session": "true", "checkpoint": "true"}),
+		capped("everything", "echo1", map[string]string{
+			"session": "true", "sandbox": "true", "checkpoint": "true",
+			"waiting": "true", "runtime_tools": "true",
+		}),
+	}
+
+	tests := []struct {
+		name     string
+		required []string
+		allowed  []string
+		ok       bool
+	}{
+		{
+			name:    "no requirement can use any daemon",
+			allowed: []string{"plain", "session-only", "everything"},
+			ok:      true,
+		},
+		{
+			name:     "session request",
+			required: []string{"session"},
+			allowed:  []string{"session-only", "everything"},
+			ok:       true,
+		},
+		{
+			name:     "sandbox request",
+			required: []string{"sandbox"},
+			allowed:  []string{"everything"},
+			ok:       true,
+		},
+		{
+			// The whole point: two abilities that used to be mutually exclusive
+			// can be requested together.
+			name:     "session plus sandbox",
+			required: []string{"sandbox", "session"},
+			allowed:  []string{"everything"},
+			ok:       true,
+		},
+		{
+			name:     "unsatisfiable",
+			required: []string{"providers"},
+			ok:       false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, ok := Select(candidates, PlacementRequest{
+				RuntimeName:          "echo1",
+				RequiredCapabilities: tt.required,
+			})
+			if ok != tt.ok {
+				t.Fatalf("Select() ok = %v, want %v (id %q)", ok, tt.ok, id)
+			}
+			if !ok {
+				return
+			}
+			if !slices.Contains(tt.allowed, id) {
+				t.Fatalf("Select() = %q, want one of %v", id, tt.allowed)
+			}
+		})
 	}
 }
 

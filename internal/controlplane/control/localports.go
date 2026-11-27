@@ -33,8 +33,9 @@ func (p hubPlacement) PickHealthy(
 	runtimeType runtimev1.RuntimeType,
 	runtimeName string,
 	labels map[string]string,
+	requiredCapabilities []string,
 ) (string, bool) {
-	return p.hub.PickHealthy(runtimeType, runtimeName, labels)
+	return p.hub.PickHealthy(runtimeType, runtimeName, labels, requiredCapabilities)
 }
 
 func (p hubPlacement) Reserve(daemonID, _ string, _ time.Duration) bool {

@@ -11,7 +11,7 @@ import (
 
 // RuntimePlacement selects and reserves a Runtime connection.
 type RuntimePlacement interface {
-	PickHealthy(runtimeType runtimev1.RuntimeType, runtimeName string, labels map[string]string) (string, bool)
+	PickHealthy(runtimeType runtimev1.RuntimeType, runtimeName string, labels map[string]string, requiredCapabilities []string) (string, bool)
 	Reserve(daemonID, reservationID string, ttl time.Duration) bool
 	Release(daemonID, reservationID string)
 	Disconnect(daemonID string)

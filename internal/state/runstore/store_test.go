@@ -123,6 +123,51 @@ func TestCreateRunAndGetRun(t *testing.T) {
 	}
 }
 
+func TestCreateRunStoresRequiredCapabilities(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	app := createApp(t, store)
+
+	run, err := store.CreateRun(ctx, Run{
+		RunID:        "run-" + id.New(),
+		AppID:        app.AppID,
+		Runtime:      "sandbox",
+		RuntimeName:  "echo1",
+		RequiredCaps: []string{"sandbox", "session"},
+		Model:        json.RawMessage(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateRun() error = %v", err)
+	}
+
+	got, err := store.GetRun(ctx, run.RunID)
+	if err != nil {
+		t.Fatalf("GetRun() error = %v", err)
+	}
+	if !reflect.DeepEqual(got.RequiredCaps, []string{"sandbox", "session"}) {
+		t.Fatalf("required caps = %v, want [sandbox session]", got.RequiredCaps)
+	}
+
+	// A run without requirements reads back as empty, not as a NULL error.
+	plain, err := store.CreateRun(ctx, Run{
+		RunID:       "run-" + id.New(),
+		AppID:       app.AppID,
+		Runtime:     "normal",
+		RuntimeName: "echo1",
+		Model:       json.RawMessage(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateRun(plain) error = %v", err)
+	}
+	gotPlain, err := store.GetRun(ctx, plain.RunID)
+	if err != nil {
+		t.Fatalf("GetRun(plain) error = %v", err)
+	}
+	if len(gotPlain.RequiredCaps) != 0 {
+		t.Fatalf("required caps = %v, want empty", gotPlain.RequiredCaps)
+	}
+}
+
 func TestCreateRunIdempotency(t *testing.T) {
 	store := New(testPool(t))
 	ctx := context.Background()

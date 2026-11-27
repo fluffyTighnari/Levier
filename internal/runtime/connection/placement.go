@@ -9,6 +9,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 )
 
 // Reserve reserves one run slot on a daemon.
@@ -78,10 +79,15 @@ func (h *Hub) Count() int {
 }
 
 // PickHealthy returns the least-loaded matching daemon.
+//
+// A daemon matches when it is healthy, carries the requested name and labels,
+// and advertises every required capability. Capabilities are additive, so a
+// daemon that supports several of them can serve any request for a subset.
 func (h *Hub) PickHealthy(
 	runtimeType runtimev1.RuntimeType,
 	runtimeName string,
 	labels map[string]string,
+	requiredCapabilities []string,
 ) (string, bool) {
 	now := h.cfg.Now()
 	h.mu.RLock()
@@ -99,6 +105,9 @@ func (h *Hub) PickHealthy(
 			continue
 		}
 		if runtimeName != "" && info.RuntimeName != runtimeName {
+			continue
+		}
+		if capability.Missing(info.Capabilities, requiredCapabilities) != "" {
 			continue
 		}
 		if !labelsMatch(info.Labels, labels) {

@@ -13,10 +13,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 )
 
 const runColumns = `
 	run_id, app_id, tenant_id, idempotency_key, request_hash, runtime, runtime_name,
+	required_caps,
 	params_json, input_json, status, attempt, session_id, resume_json, model_json, run_timeout_ms,
 	tool_timeout_ms, trace_id, assigned_daemon_id, lease_epoch, assigned_at,
 	last_event_attempt, last_event_seq, created_at, updated_at`
@@ -24,14 +27,16 @@ const runColumns = `
 const insertRunSQL = `
 	INSERT INTO runs (
 		run_id, app_id, tenant_id, idempotency_key, request_hash, runtime, runtime_name,
+		required_caps,
 		params_json, input_json, status, attempt, session_id, resume_json, model_json, run_timeout_ms,
 		tool_timeout_ms, trace_id, assigned_daemon_id, lease_epoch, assigned_at,
 		last_event_attempt, last_event_seq, created_at, updated_at
 	) VALUES (
 		$1, $2, $3, $4, $5, $6, $7,
-		$8, $9, $10, $11, NULLIF($12, ''), $13, $14,
-		$15, $16, $17, NULLIF($18, ''), $19, $20,
-		$21, $22, $23, $24
+		$8,
+		$9, $10, $11, $12, NULLIF($13, ''), $14, $15,
+		$16, $17, $18, NULLIF($19, ''), $20, $21,
+		$22, $23, $24, $25
 	)
 	ON CONFLICT (app_id, idempotency_key)
 		WHERE idempotency_key <> ''
@@ -98,6 +103,7 @@ func createRun(ctx context.Context, q querier, normalized Run) (Run, error) {
 			normalized.RequestHash,
 			normalized.Runtime,
 			normalized.RuntimeName,
+			capability.Encode(normalized.RequiredCaps),
 			normalized.Params,
 			normalized.Input,
 			normalized.Status,
@@ -383,6 +389,7 @@ func normalizeRun(run Run) (Run, error) {
 func scanRun(row pgx.Row) (Run, error) {
 	var run Run
 	var params, resume, model []byte
+	var requiredCaps string
 	var sessionID, assignedDaemon pgtype.Text
 	var assignedAt pgtype.Timestamptz
 	if err := row.Scan(
@@ -393,6 +400,7 @@ func scanRun(row pgx.Row) (Run, error) {
 		&run.RequestHash,
 		&run.Runtime,
 		&run.RuntimeName,
+		&requiredCaps,
 		&params,
 		&run.Input,
 		&run.Status,
@@ -416,6 +424,7 @@ func scanRun(row pgx.Row) (Run, error) {
 	run.Params = json.RawMessage(params)
 	run.ResumeJSON = json.RawMessage(resume)
 	run.Model = json.RawMessage(model)
+	run.RequiredCaps = capability.Decode(requiredCaps)
 	if sessionID.Valid {
 		run.SessionID = sessionID.String
 	}

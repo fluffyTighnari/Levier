@@ -184,9 +184,13 @@ func (p *Plane) PickHealthy(
 	runtimeType runtimev1.RuntimeType,
 	runtimeName string,
 	labels map[string]string,
+	requiredCapabilities []string,
 ) (string, bool) {
 	return p.Pick(control.PlacementRequest{
-		Runtime: runtimeType, RuntimeName: runtimeName, Labels: labels,
+		Runtime:              runtimeType,
+		RuntimeName:          runtimeName,
+		Labels:               labels,
+		RequiredCapabilities: requiredCapabilities,
 	})
 }
 

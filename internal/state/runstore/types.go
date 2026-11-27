@@ -34,6 +34,7 @@ type Run struct {
 	RequestHash      string          `json:"-"`
 	Runtime          string          `json:"runtime"`
 	RuntimeName      string          `json:"runtime_name"`
+	RequiredCaps     []string        `json:"required_caps,omitempty"`
 	Params           json.RawMessage `json:"params"`
 	Input            json.RawMessage `json:"input"`
 	Status           string          `json:"status"`

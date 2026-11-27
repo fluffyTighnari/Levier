@@ -4,6 +4,7 @@
 package selfdesc
 
 import (
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 	"runtime"
 	"time"
 )
@@ -55,14 +56,14 @@ type API struct {
 	WSProtocol   int    `json:"ws_protocol"`
 }
 
-// Capabilities lists implemented capabilities. It intentionally does not
-// advertise sandbox/longterm runtimes or session features that are not part
-// of the current MVP.
+// Capabilities lists implemented capabilities.
 type Capabilities struct {
-	RuntimeTypes  []string `json:"runtime_types"`
-	ToolScopes    []string `json:"tool_scopes"`
-	MCPTransports []string `json:"mcp_transports"`
-	Features      []string `json:"features"`
+	// RuntimeTypes is retained for older clients; CapabilityNames supersedes it.
+	RuntimeTypes    []string `json:"runtime_types"`
+	CapabilityNames []string `json:"capability_names"`
+	ToolScopes      []string `json:"tool_scopes"`
+	MCPTransports   []string `json:"mcp_transports"`
+	Features        []string `json:"features"`
 }
 
 // Limits exposes effective public request limits, never secret values.
@@ -172,9 +173,10 @@ func New(opts Options) Document {
 			WSProtocol:   1,
 		},
 		Capabilities: Capabilities{
-			RuntimeTypes:  []string{"normal"},
-			ToolScopes:    []string{"local", "global"},
-			MCPTransports: []string{"stdio", "sse", "streamable_http"},
+			RuntimeTypes:    []string{"normal"},
+			CapabilityNames: append([]string(nil), capability.All...),
+			ToolScopes:      []string{"local", "global"},
+			MCPTransports:   []string{"stdio", "sse", "streamable_http"},
 			Features: []string{
 				"run_submit",
 				"run_cancel",

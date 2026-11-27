@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 	"github.com/fluffyTighnari/levier/internal/contract/protocol"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
@@ -94,11 +96,22 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 		assign.ResumeFrom = resume
 	}
 
-	placement := PlacementRequest{
-		Runtime:     runtimeType(run.Runtime),
-		RuntimeName: run.RuntimeName,
+	requiredCaps := run.RequiredCaps
+	if len(requiredCaps) == 0 {
+		// Runs created before capabilities existed stored a single placement
+		// type. Translate it so old queued runs keep dispatching.
+		if legacy, ok := capability.FromLegacyType(run.Runtime); ok {
+			requiredCaps = legacy
+		}
 	}
-	if run.Runtime == "longterm" {
+	placement := PlacementRequest{
+		Runtime:              runtimeType(run.Runtime),
+		RuntimeName:          run.RuntimeName,
+		RequiredCapabilities: requiredCaps,
+	}
+	// A run that needs cross-run state should return to the daemon that holds
+	// it, when that daemon is still eligible.
+	if slices.Contains(requiredCaps, capability.Session) {
 		placement.StickyDaemonID = run.AssignedDaemonID
 	}
 	excluded := make(map[string]struct{})
@@ -241,7 +254,12 @@ func (c *Control) pick(placement PlacementRequest) (string, bool) {
 	if c.cfg.Scheduler != nil {
 		return c.cfg.Scheduler.Pick(placement)
 	}
-	return c.placement.PickHealthy(placement.Runtime, placement.RuntimeName, placement.Labels)
+	return c.placement.PickHealthy(
+		placement.Runtime,
+		placement.RuntimeName,
+		placement.Labels,
+		placement.RequiredCapabilities,
+	)
 }
 
 func (c *Control) removePending(msgID string) {

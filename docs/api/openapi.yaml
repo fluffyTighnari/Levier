@@ -840,6 +840,22 @@ components:
         runtime_name:
           type: string
           description: App-facing runtime routing name such as react1.
+        capabilities:
+          type: array
+          description: >-
+            Abilities this run needs. A runtime is only eligible when it
+            advertises every one of them. Any combination is valid and no
+            capability excludes another; "waiting" also implies "checkpoint".
+          items:
+            type: string
+            enum:
+              - checkpoint
+              - custom_events
+              - runtime_tools
+              - providers
+              - waiting
+              - sandbox
+              - session
         params:
           type: object
           additionalProperties: true

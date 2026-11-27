@@ -576,16 +576,16 @@ func TestPickHealthyLabelsAndRuntimes(t *testing.T) {
 		t.Fatal("daemons were not registered")
 	}
 
-	if id, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "echo1", map[string]string{"pool": "a"}); !ok || id != "daemon-a" {
+	if id, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "echo1", map[string]string{"pool": "a"}, nil); !ok || id != "daemon-a" {
 		t.Fatalf("pool a = %q, %v", id, ok)
 	}
-	if id, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "echo1", map[string]string{"pool": "b"}); !ok || id != "daemon-b" {
+	if id, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "echo1", map[string]string{"pool": "b"}, nil); !ok || id != "daemon-b" {
 		t.Fatalf("pool b = %q, %v", id, ok)
 	}
-	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "react1", nil); ok {
+	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "react1", nil, nil); ok {
 		t.Fatal("unknown runtime name matched")
 	}
-	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "echo1", map[string]string{"pool": "missing"}); ok {
+	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "echo1", map[string]string{"pool": "missing"}, nil); ok {
 		t.Fatal("missing label matched")
 	}
 }
@@ -608,14 +608,60 @@ func TestPickHealthy(t *testing.T) {
 		t.Fatal("daemon was not registered")
 	}
 
-	if id, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "fake1", map[string]string{"pool": "a"}); !ok || id != "daemon-1" {
+	if id, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "fake1", map[string]string{"pool": "a"}, nil); !ok || id != "daemon-1" {
 		t.Fatalf("PickHealthy() = %q, %v", id, ok)
 	}
-	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_LONGTERM, "fake1", nil); ok {
+	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_LONGTERM, "fake1", nil, nil); ok {
 		t.Fatal("PickHealthy() matched wrong runtime type")
 	}
-	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "unknown", nil); ok {
+	if _, ok := hub.PickHealthy(runtimev1.RuntimeType_NORMAL, "unknown", nil, nil); ok {
 		t.Fatal("PickHealthy() matched unknown runtime name")
+	}
+}
+
+func TestPickHealthyRequiresEveryCapability(t *testing.T) {
+	hub, addr := startHub(t, Config{
+		HelloTimeout: time.Second,
+		Authenticate: func(daemonID, token string) bool { return true },
+	})
+	plain := fakedaemon.DefaultConfig()
+	plain.DaemonID = "daemon-plain"
+	plain.AuthToken = "token"
+	plain.RuntimeName = "cap1"
+	first, err := fakedaemon.Dial(context.Background(), addr, plain)
+	if err != nil {
+		t.Fatalf("Dial(plain) error = %v", err)
+	}
+	defer first.Close()
+
+	// session and sandbox used to be mutually exclusive placement types.
+	full := fakedaemon.DefaultConfig()
+	full.DaemonID = "daemon-full"
+	full.AuthToken = "token"
+	full.RuntimeName = "cap1"
+	full.Capabilities = map[string]string{"session": "true", "sandbox": "true"}
+	second, err := fakedaemon.Dial(context.Background(), addr, full)
+	if err != nil {
+		t.Fatalf("Dial(full) error = %v", err)
+	}
+	defer second.Close()
+
+	if !waitFor(t, time.Second, func() bool { return hub.Count() == 2 }) {
+		t.Fatal("daemons were not registered")
+	}
+
+	if _, ok := hub.PickHealthy(0, "cap1", nil, []string{"session", "sandbox"}); !ok {
+		t.Fatal("combined session+sandbox request matched no daemon")
+	}
+	id, ok := hub.PickHealthy(0, "cap1", nil, []string{"session", "sandbox"})
+	if !ok || id != "daemon-full" {
+		t.Fatalf("combined request = %q, %v, want daemon-full", id, ok)
+	}
+	if _, ok := hub.PickHealthy(0, "cap1", nil, []string{"session", "providers"}); ok {
+		t.Fatal("missing capability still matched")
+	}
+	if _, ok := hub.PickHealthy(0, "cap1", nil, []string{"session"}); !ok {
+		t.Fatal("single capability request matched no daemon")
 	}
 }
 

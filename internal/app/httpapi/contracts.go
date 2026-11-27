@@ -75,14 +75,18 @@ type TimeoutRequest struct {
 type CreateRunRequest struct {
 	AppID       string `json:"app_id,omitempty"`
 	RuntimeName string `json:"runtime_name"`
-	// Runtime is an optional compatibility field. New App callers should only
-	// choose RuntimeName; the control plane defaults to normal.
-	Runtime   RuntimeType    `json:"runtime,omitempty"`
-	Params    map[string]any `json:"params,omitempty"`
-	Input     []ChatMessage  `json:"input"`
-	SessionID string         `json:"session_id,omitempty"`
-	Model     *ModelRequest  `json:"model,omitempty"`
-	Timeouts  TimeoutRequest `json:"timeouts,omitempty"`
+	// Runtime is an optional compatibility field. New App callers should use
+	// Capabilities instead; runtime is translated to the equivalent set.
+	Runtime RuntimeType `json:"runtime,omitempty"`
+	// Capabilities are the abilities this run needs, such as "session" or
+	// "waiting". Any combination is valid and a runtime must advertise all of
+	// them to be eligible.
+	Capabilities []string       `json:"capabilities,omitempty"`
+	Params       map[string]any `json:"params,omitempty"`
+	Input        []ChatMessage  `json:"input"`
+	SessionID    string         `json:"session_id,omitempty"`
+	Model        *ModelRequest  `json:"model,omitempty"`
+	Timeouts     TimeoutRequest `json:"timeouts,omitempty"`
 }
 
 // CreateRunResponse is returned after accepting a run.

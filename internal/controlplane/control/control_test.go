@@ -146,7 +146,7 @@ type fakeHub struct {
 	released        []string
 }
 
-func (f *fakeHub) PickHealthy(runtimev1.RuntimeType, string, map[string]string) (string, bool) {
+func (f *fakeHub) PickHealthy(runtimev1.RuntimeType, string, map[string]string, []string) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pickCalls++

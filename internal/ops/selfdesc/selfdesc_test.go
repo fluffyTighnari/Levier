@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 )
 
 func TestNewDefaults(t *testing.T) {
@@ -24,6 +26,9 @@ func TestNewDefaults(t *testing.T) {
 	}
 	if len(doc.Capabilities.RuntimeTypes) != 1 || doc.Capabilities.RuntimeTypes[0] != "normal" {
 		t.Fatalf("runtime types = %v", doc.Capabilities.RuntimeTypes)
+	}
+	if len(doc.Capabilities.CapabilityNames) != len(capability.All) {
+		t.Fatalf("capability names = %v, want %v", doc.Capabilities.CapabilityNames, capability.All)
 	}
 	if doc.Limits.MaxBodyBytes != DefaultMaxBodyBytes {
 		t.Fatalf("max body = %d", doc.Limits.MaxBodyBytes)

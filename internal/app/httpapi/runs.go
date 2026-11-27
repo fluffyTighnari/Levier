@@ -10,11 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/id"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
@@ -55,12 +57,13 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	if s.apps != nil {
 		setResponseTenant(w, tenantID)
 	}
-	runtimeType := request.Runtime
-	if runtimeType == "" {
-		runtimeType = RuntimeNormal
+	requiredCaps, err := resolveCapabilities(request)
+	if err != nil {
+		writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
+		return
 	}
 	sessionID := strings.TrimSpace(request.SessionID)
-	if runtimeType == RuntimeLongterm {
+	if slices.Contains(requiredCaps, capability.Session) {
 		if sessionID == "" {
 			sessionID = id.New()
 		}
@@ -115,8 +118,9 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		TenantID:       tenantID,
 		IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
 		RequestHash:    requestHash(body),
-		Runtime:        string(runtimeType),
+		Runtime:        capability.LegacyTypeFor(requiredCaps),
 		RuntimeName:    request.RuntimeName,
+		RequiredCaps:   requiredCaps,
 		Params:         params,
 		Input:          input,
 		Model:          model,
@@ -173,6 +177,29 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		WSURL:     s.wsURL(),
 		WSToken:   s.wsTokens.Issue(appID),
 	})
+}
+
+// resolveCapabilities merges the explicit capability request with the legacy
+// single-value runtime field and returns the validated, normalized set.
+func resolveCapabilities(request CreateRunRequest) ([]string, error) {
+	names := append([]string(nil), request.Capabilities...)
+	if request.Runtime != "" {
+		legacy, ok := capability.FromLegacyType(string(request.Runtime))
+		if !ok {
+			return nil, fmt.Errorf(
+				"runtime %q is not one of normal, sandbox, longterm; use capabilities instead",
+				string(request.Runtime),
+			)
+		}
+		if len(names) == 0 {
+			names = legacy
+		}
+	}
+	normalized, err := capability.Normalize(names)
+	if err != nil {
+		return nil, err
+	}
+	return normalized, nil
 }
 
 func (s *Server) createRun(
