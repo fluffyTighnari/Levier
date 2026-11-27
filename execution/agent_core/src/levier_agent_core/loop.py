@@ -194,6 +194,7 @@ class AgentCore:
                             name=call.name,
                             arguments_json=call.arguments_json,
                             step=step,
+                            invocation_id=call.invocation_id,
                         )
                         status = "waiting"
                         break

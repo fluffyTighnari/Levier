@@ -123,17 +123,31 @@ class ReactAgent:
                     return "failed"
                 # The answer completes the tool call the run stopped on.
                 pending = resume.pending_call
+                answer = json.dumps({"answer": ctx.resume_value}, ensure_ascii=False)
                 messages.append(
                     Message(
                         role="tool",
                         name=str(pending.get("name", "")),
                         tool_call_id=str(pending.get("call_id", "")),
-                        content=json.dumps(
-                            {"answer": ctx.resume_value}, ensure_ascii=False
-                        ),
+                        content=answer,
                     )
                 )
                 start_step = max(1, resume.step + 1)
+                # Close the tool-start event the paused attempt left open, so an
+                # observer does not see a call that never finishes.
+                if pending.get("invocation_id"):
+                    await ctx.emit(
+                        "TOOL_CALL_END",
+                        {
+                            "invocation_id": str(pending["invocation_id"]),
+                            "tool_name": str(pending.get("name", "")),
+                            "tool_scope": "runtime",
+                            "ok": True,
+                            "result_json": answer,
+                            "duration_ms": 0,
+                            "resumed": True,
+                        },
+                    )
 
         try:
             tools = [_tool_from_context(tool) for tool in ctx.tools]
@@ -223,6 +237,7 @@ class ReactAgent:
                         "name": result.pending_call.name,
                         "arguments_json": result.pending_call.arguments_json,
                         "step": result.pending_call.step,
+                        "invocation_id": result.pending_call.invocation_id,
                     }
                 try:
                     await self._save_checkpoint(

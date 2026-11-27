@@ -476,6 +476,15 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer.role, "tool")
         self.assertEqual(answer.tool_call_id, "c1")
         self.assertIn("no, keep them", answer.content)
+        # The tool-start from the paused attempt is closed, not left hanging.
+        closed = [
+            data
+            for event_type, data in next_ctx.events.emitted
+            if event_type == "TOOL_CALL_END"
+        ]
+        self.assertEqual(len(closed), 1)
+        self.assertTrue(closed[0]["ok"])
+        self.assertEqual(closed[0]["tool_name"], "ask_human")
 
     async def test_resume_without_an_answer_fails_loudly(self) -> None:
         provider = ScriptedProvider([

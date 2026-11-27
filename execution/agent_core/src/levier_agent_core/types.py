@@ -118,6 +118,9 @@ class PendingCall:
     name: str
     arguments_json: str = ""
     step: int = 0
+    # The Levier invocation id the tool-start event was emitted with, so the
+    # resumed attempt can close that event pair.
+    invocation_id: str = ""
 
 
 @dataclass
