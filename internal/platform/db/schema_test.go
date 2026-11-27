@@ -7,7 +7,10 @@ package db
 
 import (
 	"context"
+	"strings"
 	"testing"
+
+	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
 
 func TestSchemaTablesIndexesAndConstraints(t *testing.T) {
@@ -141,5 +144,44 @@ func TestSchemaTablesIndexesAndConstraints(t *testing.T) {
 		appID,
 	); err == nil {
 		t.Fatal("invalid run status was accepted")
+	}
+}
+
+// TestTaskTypeConstraintMatchesGoVocabulary keeps the two definitions of the
+// task vocabulary in step. A new Go task type that the constraint rejects fails
+// silently at runtime: the enqueue error only reaches a log line.
+func TestTaskTypeConstraintMatchesGoVocabulary(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	var definition string
+	if err := pool.QueryRow(ctx, `
+		SELECT pg_get_constraintdef(oid)
+		FROM pg_constraint
+		WHERE conrelid = 'run_tasks'::regclass
+		  AND conname = 'run_tasks_task_type_check'
+	`).Scan(&definition); err != nil {
+		t.Fatalf("read task type constraint: %v", err)
+	}
+
+	for _, taskType := range []workflow.TaskType{
+		workflow.TaskDispatch,
+		workflow.TaskRetry,
+		workflow.TaskTimeout,
+		workflow.TaskWaitTimeout,
+		workflow.TaskReconcile,
+	} {
+		if !taskType.Valid() {
+			t.Fatalf("task type %q reports itself invalid", taskType)
+		}
+		if !strings.Contains(definition, "'"+string(taskType)+"'") {
+			t.Fatalf(
+				"task type %q is missing from %s; add a migration that extends it",
+				taskType, definition,
+			)
+		}
 	}
 }

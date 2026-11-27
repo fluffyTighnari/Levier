@@ -302,6 +302,9 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if err := intOverride(lookup, "LEVIER_WORKFLOW_EVENT_BUFFER", &cfg.Workflow.EventBuffer); err != nil {
 		return err
 	}
+	if err := durationOverride(lookup, "LEVIER_WORKFLOW_WAITING_TIMEOUT", &cfg.Workflow.WaitingTimeout); err != nil {
+		return err
+	}
 	if err := boolOverride(lookup, "LEVIER_RETENTION_ENABLED", &cfg.Retention.Enabled); err != nil {
 		return err
 	}
