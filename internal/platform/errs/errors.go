@@ -27,6 +27,7 @@ const (
 	CodeRunNotResumable              Code = "RUN_NOT_RESUMABLE"
 	CodeDaemonLost                   Code = "DAEMON_LOST"
 	CodeMaxAttemptsExceeded          Code = "MAX_ATTEMPTS_EXCEEDED"
+	CodeLeaseStale                   Code = "LEASE_STALE"
 	CodeBadEnvelope                  Code = "BAD_ENVELOPE"
 	CodeSeqGap                       Code = "SEQ_GAP"
 	CodeAuthFailed                   Code = "AUTH_FAILED"
@@ -158,6 +159,7 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeRunNotResumable:              {retryable: false, status: 409},
 	CodeDaemonLost:                   {retryable: false, status: 503},
 	CodeMaxAttemptsExceeded:          {retryable: false, status: 500},
+	CodeLeaseStale:                   {retryable: false, status: 409},
 	CodeBadEnvelope:                  {retryable: false, status: 400},
 	CodeSeqGap:                       {retryable: false, status: 500},
 	CodeAuthFailed:                   {retryable: false, status: 401},

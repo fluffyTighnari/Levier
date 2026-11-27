@@ -20,6 +20,7 @@ import (
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
 	"github.com/fluffyTighnari/levier/internal/contract/protocol"
+	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/id"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
@@ -289,6 +290,17 @@ func testTask() workflow.Task {
 	return workflow.Task{RunID: "run-1", Type: workflow.TaskDispatch, Attempt: 1}
 }
 
+// newToolRun returns a run that owns the lease carried by
+// protocol.NewRun("run-1", 1, 1, request) for daemon "d1".
+func newToolRun() runstore.Run {
+	run := newRun()
+	run.Status = runstore.StatusRunning
+	run.Attempt = 1
+	run.LeaseEpoch = 1
+	run.AssignedDaemonID = "d1"
+	return run
+}
+
 func TestHandleDispatchAndAcceptedAck(t *testing.T) {
 	runs := &fakeRuns{run: newRun()}
 	hub := &fakeHub{daemonID: "daemon-1"}
@@ -487,7 +499,7 @@ func TestHandleRetriesNextCandidateOnAckTimeout(t *testing.T) {
 }
 
 func TestHandleToolCallRoutesAndResponds(t *testing.T) {
-	runs := &fakeRuns{run: newRun()}
+	runs := &fakeRuns{run: newToolRun()}
 	hub := &fakeHub{}
 	invocationID := id.New()
 	invoker := &fakeInvoker{result: &runtimev1.ToolCallResult{
@@ -509,6 +521,75 @@ func TestHandleToolCallRoutesAndResponds(t *testing.T) {
 	}
 	if hub.sent[0].GetToolCallResult().GetResultJson() != "3" || hub.sent[0].GetCorrelationId() != env.GetMsgId() {
 		t.Fatalf("response = %+v", hub.sent[0])
+	}
+}
+
+func TestHandleToolCallFencesStaleOwner(t *testing.T) {
+	cases := []struct {
+		name   string
+		daemon string
+		mutate func(run *runstore.Run)
+	}{
+		{
+			name:   "stale attempt",
+			daemon: "d1",
+			mutate: func(run *runstore.Run) { run.Attempt = 2 },
+		},
+		{
+			name:   "stale lease epoch",
+			daemon: "d1",
+			mutate: func(run *runstore.Run) { run.LeaseEpoch = 2 },
+		},
+		{
+			name:   "terminal run",
+			daemon: "d1",
+			mutate: func(run *runstore.Run) { run.Status = runstore.StatusCompleted },
+		},
+		{
+			name:   "other connection",
+			daemon: "d2",
+			mutate: func(*runstore.Run) {},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			run := newToolRun()
+			tc.mutate(&run)
+			runs := &fakeRuns{run: run}
+			hub := &fakeHub{}
+			invoker := &fakeInvoker{}
+			ctrl := New(runs, hub, Config{Tools: invoker})
+			request := &runtimev1.ToolCallRequest{
+				InvocationId: id.New(), ToolName: "search", ArgumentsJson: "{}", TimeoutMs: 1000,
+			}
+			env, err := protocol.NewRun("run-1", 1, 1, request)
+			if err != nil {
+				t.Fatalf("NewRun() error = %v", err)
+			}
+
+			if err := ctrl.HandleToolCall(tc.daemon, env); err != nil {
+				t.Fatalf("HandleToolCall() error = %v", err)
+			}
+			if invoker.called {
+				t.Fatal("fenced tool call still invoked the tool")
+			}
+			if len(hub.sent) != 1 {
+				t.Fatalf("sent = %d, want 1 fenced response", len(hub.sent))
+			}
+			result := hub.sent[0].GetToolCallResult()
+			if result.GetOk() {
+				t.Fatalf("fenced result = %+v, want ok=false", result)
+			}
+			if result.GetError().GetCode() != string(errs.CodeLeaseStale) {
+				t.Fatalf("error code = %q, want %q", result.GetError().GetCode(), errs.CodeLeaseStale)
+			}
+			if result.GetError().GetRetryable() {
+				t.Fatal("fenced tool call must not be retryable")
+			}
+			if result.GetInvocationId() != request.GetInvocationId() {
+				t.Fatalf("invocation id = %q, want %q", result.GetInvocationId(), request.GetInvocationId())
+			}
+		})
 	}
 }
 
@@ -1490,7 +1571,7 @@ func (b *blockingInvoker) Invoke(_ context.Context, _ string, _ string, request 
 }
 
 func TestDispatchToolCallDoesNotBlockAndRejectsWhenFull(t *testing.T) {
-	runs := &fakeRuns{run: newRun()}
+	runs := &fakeRuns{run: newToolRun()}
 	hub := &fakeHub{}
 	invoker := &blockingInvoker{started: make(chan struct{}), release: make(chan struct{})}
 	ctrl := New(runs, hub, Config{Tools: invoker, ToolConcurrency: 1})
