@@ -345,6 +345,49 @@ func TestCreateRunRejectsUnknownCapability(t *testing.T) {
 	}
 }
 
+func TestCreateRunSessionIDImpliesTheSessionCapability(t *testing.T) {
+	store, _, server := newTestServer(t)
+	body := []byte(`{
+		"app_id": "app-1",
+		"runtime_name": "react1",
+		"capabilities": ["session"],
+		"session_id": "session-1",
+		"input": [{"role": "user", "content": "hi"}]
+	}`)
+	resp := request(t, http.MethodPost, server.URL+"/api/v1/runs", "token-1", body)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("POST status = %d, want 202: %s", resp.StatusCode, readBody(resp))
+	}
+	var created CreateRunResponse
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	resp.Body.Close()
+	if created.SessionID != "session-1" {
+		t.Fatalf("session id = %q, want session-1", created.SessionID)
+	}
+	if !slices.Contains(store.runs[created.RunID].RequiredCaps, "session") {
+		t.Fatalf("required caps = %v, want session", store.runs[created.RunID].RequiredCaps)
+	}
+}
+
+func TestCreateRunRejectsSessionIDWithoutTheCapability(t *testing.T) {
+	_, _, server := newTestServer(t)
+	body := []byte(`{
+		"app_id": "app-1",
+		"runtime_name": "echo1",
+		"session_id": "session-1",
+		"input": [{"role": "user", "content": "hi"}]
+	}`)
+	resp := request(t, http.MethodPost, server.URL+"/api/v1/runs", "token-1", body)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("POST status = %d, want 400", resp.StatusCode)
+	}
+	if message := readBody(resp); !strings.Contains(message, "session") {
+		t.Fatalf("error = %q, want a session capability message", message)
+	}
+}
+
 func TestCreateRunTranslatesLegacyRuntimeField(t *testing.T) {
 	store, _, server := newTestServer(t)
 	body := []byte(`{

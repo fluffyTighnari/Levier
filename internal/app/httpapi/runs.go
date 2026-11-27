@@ -181,6 +181,10 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 
 // resolveCapabilities merges the explicit capability request with the legacy
 // single-value runtime field and returns the validated, normalized set.
+//
+// A request that carries a session id needs session state, so the capability is
+// implied: leaving it out would place the run on a runtime that cannot keep the
+// session and lose that state without saying so.
 func resolveCapabilities(request CreateRunRequest) ([]string, error) {
 	names := append([]string(nil), request.Capabilities...)
 	if request.Runtime != "" {
@@ -194,6 +198,9 @@ func resolveCapabilities(request CreateRunRequest) ([]string, error) {
 		if len(names) == 0 {
 			names = legacy
 		}
+	}
+	if strings.TrimSpace(request.SessionID) != "" {
+		names = append(names, capability.Session)
 	}
 	normalized, err := capability.Normalize(names)
 	if err != nil {

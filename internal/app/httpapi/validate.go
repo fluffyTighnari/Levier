@@ -8,7 +8,10 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
 )
 
 const maxToolTimeoutMS = 240_000
@@ -36,8 +39,11 @@ func (r CreateRunRequest) Validate() error {
 			return fmt.Errorf("input[%d].role and content are required", i)
 		}
 	}
-	if r.Runtime != RuntimeLongterm && r.SessionID != "" {
-		return fmt.Errorf("session_id is only valid for longterm runs")
+	if r.SessionID != "" && r.Runtime != RuntimeLongterm &&
+		!slices.Contains(r.Capabilities, capability.Session) {
+		return fmt.Errorf(
+			"session_id requires the %q capability", capability.Session,
+		)
 	}
 	return nil
 }
