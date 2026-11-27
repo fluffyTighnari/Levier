@@ -8,6 +8,7 @@ package control
 import (
 	"slices"
 	"sort"
+	"strings"
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
 	"github.com/fluffyTighnari/levier/internal/contract/capability"
@@ -111,11 +112,7 @@ func candidateEligible(candidate Candidate, request PlacementRequest) bool {
 	if _, excluded := request.ExcludeDaemonIDs[candidate.DaemonID]; excluded {
 		return false
 	}
-	if request.Runtime != runtimev1.RuntimeType_RUNTIME_TYPE_UNSPECIFIED &&
-		candidate.RuntimeType != request.Runtime {
-		return false
-	}
-	if capability.Missing(candidate.Capabilities, request.RequiredCapabilities) != "" {
+	if !matchesCapabilities(candidate, request) {
 		return false
 	}
 	if request.RuntimeName != "" && candidate.RuntimeName != request.RuntimeName {
@@ -131,6 +128,61 @@ func candidateEligible(candidate Candidate, request PlacementRequest) bool {
 		maxRuns = 1
 	}
 	return candidate.RunningCount < maxRuns
+}
+
+// matchesCapabilities decides eligibility from the advertised capability set.
+//
+// Capabilities are the only hard filter: the runtime type is a label derived
+// from them, so comparing it as well would exclude a capability-rich daemon
+// from a plain run it can obviously serve.
+func matchesCapabilities(candidate Candidate, request PlacementRequest) bool {
+	return capability.Missing(
+		advertisedCapabilities(candidate),
+		requiredCapabilities(request),
+	) == ""
+}
+
+// advertisedCapabilities reads what a daemon can serve. Daemons older than
+// capabilities only declare a single placement type, which stands for the same
+// thing, so it is translated rather than special-cased.
+func advertisedCapabilities(candidate Candidate) map[string]string {
+	if len(candidate.Capabilities) > 0 {
+		return candidate.Capabilities
+	}
+	return capabilitySet(legacyTypeName(candidate.RuntimeType))
+}
+
+// requiredCapabilities reads what a run needs. A request that names no
+// capability but does name a legacy type is asking for that type's set.
+func requiredCapabilities(request PlacementRequest) []string {
+	if len(request.RequiredCapabilities) > 0 {
+		return request.RequiredCapabilities
+	}
+	if request.Runtime == runtimev1.RuntimeType_RUNTIME_TYPE_UNSPECIFIED {
+		return nil
+	}
+	names, ok := capability.FromLegacyType(legacyTypeName(request.Runtime))
+	if !ok {
+		return nil
+	}
+	return names
+}
+
+// legacyTypeName turns RUNTIME_TYPE_LONGTERM into "longterm".
+func legacyTypeName(value runtimev1.RuntimeType) string {
+	return strings.ToLower(strings.TrimPrefix(value.String(), "RUNTIME_TYPE_"))
+}
+
+func capabilitySet(legacyType string) map[string]string {
+	names, ok := capability.FromLegacyType(legacyType)
+	if !ok || len(names) == 0 {
+		return nil
+	}
+	advertised := make(map[string]string, len(names))
+	for _, name := range names {
+		advertised[name] = "true"
+	}
+	return advertised
 }
 
 func maxInt32(left, right int32) int32 {

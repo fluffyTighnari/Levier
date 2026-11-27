@@ -28,6 +28,59 @@ func capped(id, runtimeName string, capabilities map[string]string) Candidate {
 	}
 }
 
+// typedCapped builds a daemon with a real runtime type. The type is derived
+// from the capabilities, so a session-capable daemon reports LONGTERM — the
+// case that a type comparison would wrongly exclude from a plain run.
+func typedCapped(
+	id, runtimeName string,
+	runtimeType runtimev1.RuntimeType,
+	capabilities map[string]string,
+) Candidate {
+	candidate := capped(id, runtimeName, capabilities)
+	candidate.RuntimeType = runtimeType
+	return candidate
+}
+
+func TestSelectIgnoresDerivedRuntimeTypeWhenCapabilitiesAreAdvertised(t *testing.T) {
+	candidates := []Candidate{
+		typedCapped("echo", "echo1", runtimev1.RuntimeType_NORMAL, nil),
+		typedCapped("react", "react1", runtimev1.RuntimeType_LONGTERM, map[string]string{
+			"checkpoint": "true", "session": "true",
+		}),
+	}
+
+	// A plain run derives the NORMAL type but asks for no capability. The
+	// session-capable daemon must still be eligible: its LONGTERM label is a
+	// consequence of the capabilities, not a restriction.
+	id, ok := Select(candidates, PlacementRequest{
+		Runtime:              runtimev1.RuntimeType_NORMAL,
+		RuntimeName:          "react1",
+		RequiredCapabilities: nil,
+	})
+	if !ok || id != "react" {
+		t.Fatalf("plain run on a capability-rich daemon = %q, %v, want react", id, ok)
+	}
+
+	// A session run asks for the capability and lands there too.
+	id, ok = Select(candidates, PlacementRequest{
+		Runtime:              runtimev1.RuntimeType_LONGTERM,
+		RuntimeName:          "react1",
+		RequiredCapabilities: []string{"session"},
+	})
+	if !ok || id != "react" {
+		t.Fatalf("session run = %q, %v, want react", id, ok)
+	}
+
+	// A daemon that advertises nothing keeps the legacy type comparison, so a
+	// sandbox run never lands on the plain normal daemon.
+	if _, ok := Select(candidates, PlacementRequest{
+		Runtime:     runtimev1.RuntimeType_SANDBOX,
+		RuntimeName: "echo1",
+	}); ok {
+		t.Fatal("legacy sandbox run matched a normal daemon")
+	}
+}
+
 // TestSelectMatchesAdditiveCapabilities covers the reason capabilities replaced
 // the single-value runtime type: session, sandbox, and the rest must be able to
 // coexist on one daemon and be requested in any combination.
@@ -128,8 +181,15 @@ func TestSelectFiltersAndLeastLoaded(t *testing.T) {
 			wantID:  "d4", wantOK: true,
 		},
 		{
-			name:    "labels filter",
+			// A plain run requires nothing, and capabilities never exclude one
+			// another, so a daemon that *can* sandbox may still run it.
+			name:    "plain request may use a sandbox daemon",
 			request: PlacementRequest{Runtime: runtimev1.RuntimeType_NORMAL, RuntimeName: "echo1", Labels: map[string]string{"pool": "b"}},
+			wantID:  "d3", wantOK: true,
+		},
+		{
+			name:    "no daemon matches the labels",
+			request: PlacementRequest{Runtime: runtimev1.RuntimeType_NORMAL, RuntimeName: "echo1", Labels: map[string]string{"pool": "missing"}},
 			wantID:  "", wantOK: false,
 		},
 	}

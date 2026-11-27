@@ -6,6 +6,7 @@ package connection
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
@@ -100,14 +101,16 @@ func (h *Hub) PickHealthy(
 		if !h.healthy(info, now) {
 			continue
 		}
-		if runtimeType != runtimev1.RuntimeType_RUNTIME_TYPE_UNSPECIFIED &&
-			info.RuntimeType != runtimeType {
+		// Capabilities are the hard filter; the runtime type stands for a
+		// capability set on daemons and requests that predate them. Keep this
+		// in step with control.matchesCapabilities.
+		if capability.Missing(
+			advertisedCapabilities(info),
+			requiredCapabilityNames(runtimeType, requiredCapabilities),
+		) != "" {
 			continue
 		}
 		if runtimeName != "" && info.RuntimeName != runtimeName {
-			continue
-		}
-		if capability.Missing(info.Capabilities, requiredCapabilities) != "" {
 			continue
 		}
 		if !labelsMatch(info.Labels, labels) {
@@ -176,6 +179,60 @@ func (h *Hub) reaper() {
 			h.Sweep(h.cfg.Now())
 		}
 	}
+}
+
+// advertisedCapabilities reads what a daemon can serve. Daemons older than
+// capabilities only declare a single placement type, which stands for the same
+// thing, so it is translated rather than special-cased.
+func advertisedCapabilities(info DaemonInfo) map[string]string {
+	if len(info.Capabilities) > 0 {
+		return info.Capabilities
+	}
+	return capabilitySet(legacyTypeName(info.RuntimeType))
+}
+
+// requiredCapabilityNames reads what a run needs. A request that names no
+// capability but does name a legacy type is asking for that type's set.
+func requiredCapabilityNames(
+	runtimeType runtimev1.RuntimeType,
+	required []string,
+) []string {
+	if len(required) > 0 {
+		return required
+	}
+	if runtimeType == runtimev1.RuntimeType_RUNTIME_TYPE_UNSPECIFIED {
+		return nil
+	}
+	return nilIfEmpty(capabilitySet(legacyTypeName(runtimeType)))
+}
+
+// nilIfEmpty keeps the "no requirement" signal a nil slice, not an empty map.
+func nilIfEmpty(advertised map[string]string) []string {
+	if len(advertised) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(advertised))
+	for name := range advertised {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func legacyTypeName(value runtimev1.RuntimeType) string {
+	return strings.ToLower(strings.TrimPrefix(value.String(), "RUNTIME_TYPE_"))
+}
+
+func capabilitySet(legacyType string) map[string]string {
+	names, ok := capability.FromLegacyType(legacyType)
+	if !ok || len(names) == 0 {
+		return nil
+	}
+	advertised := make(map[string]string, len(names))
+	for _, name := range names {
+		advertised[name] = "true"
+	}
+	return advertised
 }
 
 func cloneInfo(info DaemonInfo) DaemonInfo {
