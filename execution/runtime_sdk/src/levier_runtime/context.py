@@ -18,15 +18,23 @@ import inspect
 import json
 import logging
 import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Mapping
+from typing import Any, AsyncIterator, Callable, Mapping
 
 from middleware.runtime.v1 import runtime_pb2
 
 from .channel.client import ChannelClient
 from .events import EventWriter
 from .ids import new_ulid
+from .subagents import (
+    STATUS_CANCELLED,
+    STATUS_COMPLETED,
+    STATUS_FAILED,
+    SubagentInfo,
+    SubagentRegistry,
+)
 from .types import (
     McpBinding,
     Message,
@@ -106,6 +114,8 @@ class RunContext:
         self._toolbox = None
         self._checkpoint_saved = False
         self._runtime_tools: dict[str, _RuntimeTool] = {}
+        # Subagents live only in this process and only for this run.
+        self.subagents = SubagentRegistry()
         self.logger = logging.LoggerAdapter(
             logging.getLogger("levier_runtime.run"),
             {
@@ -590,6 +600,146 @@ class RunContext:
             return
         await self._toolbox.close()
         self._toolbox = None
+
+    @asynccontextmanager
+    async def agent(self, name: str, *, agent_id: str | None = None) -> AsyncIterator["SubagentContext"]:
+        """Run one subagent inside this run.
+
+        The child shares the channel, event writer, cancel event, toolbox, and
+        model of the parent, so it emits into the same run stream with an
+        ``agent`` marker instead of opening a second stream::
+
+            async with ctx.agent("researcher") as sub:
+                await sub.reply("looking it up")
+
+        Subagents are flat: they live in memory for this run, cannot resume on
+        their own, and a parent checkpoint has to capture whatever the parent
+        wants back from them.
+        """
+        info = self.subagents.start(name, agent_id=agent_id)
+        await self.emit_custom(
+            "AGENT_STARTED",
+            _agent_payload(info),
+            schema_version="1",
+        )
+        status = STATUS_COMPLETED
+        error = ""
+        try:
+            yield SubagentContext(self, info)
+        except asyncio.CancelledError:
+            status = STATUS_CANCELLED
+            raise
+        except Exception as exc:
+            status = STATUS_FAILED
+            error = str(exc)
+            raise
+        finally:
+            finished = self.subagents.finish(info.agent_id, status=status, error=error)
+            await self._emit_agent_finished(finished or info)
+
+    async def _emit_agent_finished(self, info: SubagentInfo) -> None:
+        try:
+            await self.emit_custom(
+                "AGENT_FINISHED",
+                _agent_payload(info),
+                schema_version="1",
+            )
+        except (Exception, asyncio.CancelledError):  # pragma: no cover - never mask the agent outcome
+            self.logger.warning(
+                "subagent finish event failed",
+                extra={"agent_id": info.agent_id, "status": info.status},
+            )
+
+
+class SubagentContext:
+    """A view of one run context scoped to a subagent.
+
+    Everything not overridden here delegates to the parent, so a subagent uses
+    the same channel, event writer, cancel event, toolbox, and model.
+    """
+
+    def __init__(self, parent: RunContext, info: SubagentInfo) -> None:
+        self._parent = parent
+        self.info = info
+
+    @property
+    def agent_id(self) -> str:
+        """The identity of this subagent within the run."""
+        return self.info.agent_id
+
+    @property
+    def name(self) -> str:
+        """The human-readable subagent name."""
+        return self.info.name
+
+    @property
+    def cancelled(self) -> bool:
+        """Cancellation follows the parent run."""
+        return self._parent.cancelled
+
+    async def reply(self, text: str, *, role: str = "assistant") -> None:
+        """Emit one completed assistant message tagged with this subagent."""
+        await self.emit(
+            "MESSAGE_COMPLETED",
+            {"message_id": new_ulid(), "role": role, "content": text},
+        )
+
+    async def error(
+        self,
+        code: str,
+        message: str,
+        *,
+        retryable: bool = False,
+        data: dict[str, Any] | None = None,
+    ) -> None:
+        """Emit one normalized ERROR event tagged with this subagent."""
+        payload: dict[str, Any] = {
+            "code": code,
+            "message": message,
+            "retryable": retryable,
+        }
+        if data:
+            payload.update(data)
+        await self.emit("ERROR", payload)
+
+    async def emit(
+        self,
+        event_type: str,
+        data: dict[str, Any],
+        **kwargs: Any,
+    ) -> None:
+        """Emit an event tagged with this subagent."""
+        await self._parent.emit(event_type, _tag_agent(data, self.info), **kwargs)
+
+    async def emit_custom(
+        self,
+        name: str,
+        data: dict[str, Any],
+        **kwargs: Any,
+    ) -> None:
+        """Emit a custom event tagged with this subagent."""
+        await self._parent.emit_custom(name, _tag_agent(data, self.info), **kwargs)
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self._parent, item)
+
+
+def _tag_agent(data: Mapping[str, Any], info: SubagentInfo) -> dict[str, Any]:
+    tagged = dict(data)
+    tagged["agent"] = info.name
+    tagged["agent_id"] = info.agent_id
+    return tagged
+
+
+def _agent_payload(info: SubagentInfo) -> dict[str, Any]:
+    return {
+        "agent": info.name,
+        "agent_id": info.agent_id,
+        "status": info.status,
+        "started_at": info.started_at.isoformat(),
+        "finished_at": info.finished_at.isoformat() if info.finished_at else "",
+        "error": info.error,
+    }
 
 
 def _runtime_tool_result(value: Any) -> ToolResult:

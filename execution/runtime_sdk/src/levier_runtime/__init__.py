@@ -21,9 +21,10 @@ from __future__ import annotations
 __version__ = "0.1.0"
 
 from .config import ConfigError, MiddlewareConfig, RuntimeConfig, load_runtime_config
-from .context import RunContext, RuntimeUsageError
+from .context import RunContext, RuntimeUsageError, SubagentContext
 from .driver import RuntimeCapabilities, RuntimeDriver
 from .runtime import Runtime, RunFunction
+from .subagents import SubagentInfo, SubagentRegistry
 from .toolbox import Tool, Toolbox
 from .types import (
     McpBinding,
@@ -51,6 +52,9 @@ __all__ = [
     "RuntimeConfig",
     "RuntimeDriver",
     "RuntimeUsageError",
+    "SubagentContext",
+    "SubagentInfo",
+    "SubagentRegistry",
     "Timeouts",
     "Tool",
     "ToolResult",

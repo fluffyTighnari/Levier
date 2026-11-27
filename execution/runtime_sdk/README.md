@@ -38,6 +38,31 @@ the same tool observability events.
 - `ctx.call_tool` automatically emits `TOOL_CALL_BEGIN` / `TOOL_CALL_END`
 - uncaught `run(ctx)` exceptions become `ERROR` + a failed terminal run
 
+## Subagents
+
+`ctx.agent(name)` runs a second agent inside the same run. The child shares the
+channel, event writer, cancel event, toolbox, and model, so it emits into the
+same event stream with an `agent` marker instead of opening a second stream:
+
+```python
+async def run(ctx):
+    async with ctx.agent("researcher") as sub:
+        await sub.reply("looking it up")
+        found = await sub.call_tool("search", {"query": "levier"})
+
+    async with ctx.agent("writer") as sub:
+        await sub.reply(f"summary: {found.result_json}")
+    return "completed"
+```
+
+Entering emits `AGENT_STARTED`, leaving emits `AGENT_FINISHED`, both as custom
+events, so declare `custom_events`. `ctx.subagents` is an in-memory
+`SubagentRegistry` (`all()`, `running()`, `get(id)`, `as_dicts()`).
+
+Subagents are flat and live only for this run: they cannot be resumed on their
+own, and a parent checkpoint only contains what the parent chose to save. A
+retried run starts its subagents from scratch.
+
 ## Runtime-local tools
 
 A Runtime can register tools that live and execute inside its own process.
