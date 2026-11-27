@@ -43,7 +43,7 @@ func TestCrashRecoveryAfterLeaseExpiry(t *testing.T) {
 	insertRunForTest(t, pool, "run-crash")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-crash", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-crash", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 	oldTask, oldLease, err := store.Claim(ctx, "crashed-worker", 100*time.Millisecond)
@@ -83,7 +83,7 @@ func TestPoolProcessesEachTaskOnce(t *testing.T) {
 	for i := 0; i < n; i++ {
 		runID := fmt.Sprintf("run-once-%d", i)
 		insertRunForTest(t, pool, runID)
-		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Now().UTC(), 0)); err != nil {
+		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Time{}, 0)); err != nil {
 			t.Fatalf("Enqueue(%s) error = %v", runID, err)
 		}
 	}
@@ -134,7 +134,7 @@ func TestCancelledTaskIsNotExecuted(t *testing.T) {
 	ctx := context.Background()
 	insertRunForTest(t, pool, "run-cancel-before-exec")
 	store := NewPostgres(pool)
-	if _, err := store.Enqueue(ctx, NewTask("run-cancel-before-exec", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-cancel-before-exec", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 	if _, err := store.CancelRun(ctx, "run-cancel-before-exec", "user"); err != nil {
@@ -163,7 +163,7 @@ func TestCancelNackRace(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		runID := fmt.Sprintf("run-cancel-nack-%d", i)
 		insertRunForTest(t, pool, runID)
-		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Now().UTC(), 0)); err != nil {
+		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Time{}, 0)); err != nil {
 			t.Fatalf("Enqueue() error = %v", err)
 		}
 		task, lease, err := store.Claim(ctx, fmt.Sprintf("worker-%d", i), 30*time.Second)

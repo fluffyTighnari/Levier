@@ -25,7 +25,7 @@ func BenchmarkEnqueue(b *testing.B) {
 		_, err := store.Enqueue(ctx, NewTask(
 			fmt.Sprintf("bench-enqueue-%d", i),
 			TaskDispatch,
-			time.Now().UTC(),
+			time.Time{},
 			0,
 		))
 		if err != nil {
@@ -42,7 +42,7 @@ func BenchmarkClaimAck(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		runID := fmt.Sprintf("bench-claim-%d", i)
 		insertRunForTest(b, pool, runID)
-		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Now().UTC(), 0)); err != nil {
+		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Time{}, 0)); err != nil {
 			b.Fatalf("Enqueue() error = %v", err)
 		}
 	}

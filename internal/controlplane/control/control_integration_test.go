@@ -134,7 +134,7 @@ func TestDispatchEchoRunEndToEnd(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = daemon.Close() })
 
-	if _, err := queue.Enqueue(ctx, workflow.NewTask(run.RunID, workflow.TaskDispatch, time.Now(), 0)); err != nil {
+	if _, err := queue.Enqueue(ctx, workflow.NewTask(run.RunID, workflow.TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 

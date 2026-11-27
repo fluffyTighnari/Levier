@@ -63,7 +63,7 @@ func TestEnqueueIdempotent(t *testing.T) {
 	}
 
 	store := NewPostgres(pool)
-	first := NewTask("run-1", TaskDispatch, time.Now().UTC(), 0)
+	first := NewTask("run-1", TaskDispatch, time.Time{}, 0)
 	first.Payload = map[string]any{"reason": "initial"}
 
 	gotFirst, err := store.Enqueue(ctx, first)
@@ -77,7 +77,7 @@ func TestEnqueueIdempotent(t *testing.T) {
 		t.Fatalf("payload = %+v", gotFirst.Payload)
 	}
 
-	second := NewTask("run-1", TaskDispatch, time.Now().UTC(), 0)
+	second := NewTask("run-1", TaskDispatch, time.Time{}, 0)
 	gotSecond, err := store.Enqueue(ctx, second)
 	if err != nil {
 		t.Fatalf("second Enqueue() error = %v", err)
@@ -97,7 +97,7 @@ func TestEnqueueIdempotent(t *testing.T) {
 	`, first.ID); err != nil {
 		t.Fatalf("mark first done: %v", err)
 	}
-	third := NewTask("run-1", TaskDispatch, time.Now().UTC(), 0)
+	third := NewTask("run-1", TaskDispatch, time.Time{}, 0)
 	gotThird, err := store.Enqueue(ctx, third)
 	if err != nil {
 		t.Fatalf("third Enqueue() error = %v", err)
@@ -124,7 +124,7 @@ func TestEnqueueWithRunTx(t *testing.T) {
 	if _, err := tx.Exec(ctx, "INSERT INTO runs (run_id, app_id, status) VALUES ('run-tx', 'app-1', 'queued')"); err != nil {
 		t.Fatalf("insert run in tx: %v", err)
 	}
-	task, err := store.EnqueueTx(ctx, tx, NewTask("run-tx", TaskTimeout, time.Now().UTC(), 0))
+	task, err := store.EnqueueTx(ctx, tx, NewTask("run-tx", TaskTimeout, time.Time{}, 0))
 	if err != nil {
 		t.Fatalf("EnqueueTx() error = %v", err)
 	}
@@ -151,7 +151,7 @@ func TestEnqueueTxRollback(t *testing.T) {
 	if _, err := tx.Exec(ctx, "INSERT INTO runs (run_id, app_id, status) VALUES ('run-rollback', 'app-1', 'queued')"); err != nil {
 		t.Fatalf("insert run in tx: %v", err)
 	}
-	if _, err := store.EnqueueTx(ctx, tx, NewTask("run-rollback", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.EnqueueTx(ctx, tx, NewTask("run-rollback", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("EnqueueTx() error = %v", err)
 	}
 	if err := tx.Rollback(ctx); err != nil {
@@ -171,7 +171,7 @@ func TestEnqueueTxRollback(t *testing.T) {
 }
 
 func TestNormalizeForEnqueue(t *testing.T) {
-	valid := NewTask("run-1", TaskRetry, time.Now().UTC(), 0)
+	valid := NewTask("run-1", TaskRetry, time.Time{}, 0)
 	normalized, err := normalizeForEnqueue(valid)
 	if err != nil {
 		t.Fatalf("normalizeForEnqueue() error = %v", err)
@@ -193,7 +193,7 @@ func TestNormalizeForEnqueue(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			task := NewTask("run-1", TaskRetry, time.Now().UTC(), 0)
+			task := NewTask("run-1", TaskRetry, time.Time{}, 0)
 			tt.mutate(&task)
 			if _, err := normalizeForEnqueue(task); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("normalizeForEnqueue() error = %v, want substring %q", err, tt.want)

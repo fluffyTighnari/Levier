@@ -30,7 +30,8 @@ const insertTaskSQL = `
 		lease_owner, lease_token, lease_expires_at, last_error, payload,
 		created_at, updated_at
 	) VALUES (
-		$1, $2, $3, 'PENDING', $4, 0, $5,
+		$1, $2, $3, 'PENDING',
+		CASE WHEN $4::timestamptz IS NULL THEN now() ELSE $4::timestamptz END, 0, $5,
 		'', 0, NULL, '', $6,
 		$7, $8
 	)
@@ -93,6 +94,13 @@ func enqueue(ctx context.Context, q querier, task Task) (Task, error) {
 		return Task{}, fmt.Errorf("%w: encode payload: %v", ErrInvalidTask, err)
 	}
 
+	// A zero AvailableAt means "immediately": send NULL so the insert uses the
+	// database clock instead of this process's clock.
+	var availableAt any
+	if !normalized.AvailableAt.IsZero() {
+		availableAt = normalized.AvailableAt
+	}
+
 	// A conflict means another active task already exists. Retry once if
 	// that task disappears between the insert and the follow-up select.
 	for attempt := 0; attempt < 2; attempt++ {
@@ -101,7 +109,7 @@ func enqueue(ctx context.Context, q querier, task Task) (Task, error) {
 			normalized.ID,
 			normalized.RunID,
 			string(normalized.Type),
-			normalized.AvailableAt,
+			availableAt,
 			normalized.MaxAttempts,
 			payloadJSON,
 			normalized.CreatedAt,
@@ -195,9 +203,6 @@ func normalizeForEnqueue(task Task) (Task, error) {
 	}
 	if task.MaxAttempts <= 0 {
 		task.MaxAttempts = task.Type.DefaultMaxAttempts()
-	}
-	if task.AvailableAt.IsZero() {
-		task.AvailableAt = now
 	}
 	if task.CreatedAt.IsZero() {
 		task.CreatedAt = now

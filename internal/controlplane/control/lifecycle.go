@@ -90,7 +90,7 @@ func (c *Control) ensureRunTasks(ctx context.Context, run runstore.Run) error {
 	if c.cfg.Tasks == nil {
 		return nil
 	}
-	if _, err := c.cfg.Tasks.Enqueue(ctx, workflow.NewTask(run.RunID, workflow.TaskDispatch, time.Now(), 0)); err != nil {
+	if _, err := c.cfg.Tasks.Enqueue(ctx, workflow.NewTask(run.RunID, workflow.TaskDispatch, time.Time{}, 0)); err != nil {
 		return err
 	}
 	timeoutAt := run.CreatedAt
@@ -270,7 +270,7 @@ func (c *Control) scheduleQueuedRuns(ctx context.Context, info connection.Daemon
 			continue
 		}
 		if _, err := c.cfg.Tasks.Enqueue(ctx, workflow.NewTask(
-			run.RunID, workflow.TaskRetry, time.Now(), 0,
+			run.RunID, workflow.TaskRetry, time.Time{}, 0,
 		)); err != nil {
 			c.log.Warn("control enqueue queued run failed", "run_id", run.RunID, "err", err)
 			continue
@@ -298,7 +298,7 @@ func (c *Control) requeueRun(ctx context.Context, run runstore.Run, reason strin
 	c.cancelLocalTools(run.AppID, run.RunID, string(errs.CodeDaemonLost), reason)
 	if c.cfg.Tasks != nil {
 		if _, err := c.cfg.Tasks.Enqueue(ctx, workflow.NewTask(
-			requeued.RunID, workflow.TaskRetry, time.Now(), 0,
+			requeued.RunID, workflow.TaskRetry, time.Time{}, 0,
 		)); err != nil {
 			c.log.Warn("control enqueue retry failed", "run_id", run.RunID, "err", err)
 		}

@@ -19,7 +19,7 @@ func TestReapExpiredReturnsToPending(t *testing.T) {
 	insertRunForTest(t, pool, "run-reap")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-reap", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-reap", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 	task, lease, err := store.Claim(ctx, "worker-1", 30*time.Second)
@@ -56,7 +56,7 @@ func TestReapExpiredAtMaxGoesDead(t *testing.T) {
 	insertRunForTest(t, pool, "run-reap-dead")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-reap-dead", TaskTimeout, time.Now().UTC(), 1)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-reap-dead", TaskTimeout, time.Time{}, 1)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 	task, _, err := store.Claim(ctx, "worker-1", 30*time.Second)
@@ -83,7 +83,7 @@ func TestReapExpiredLimit(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		runID := fmt.Sprintf("run-reap-limit-%d", i)
 		insertRunForTest(t, pool, runID)
-		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Now().Add(-time.Second), 0)); err != nil {
+		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Time{}, 0)); err != nil {
 			t.Fatalf("Enqueue() error = %v", err)
 		}
 		if _, _, err := store.Claim(ctx, fmt.Sprintf("worker-%d", i), 30*time.Second); err != nil {
@@ -112,13 +112,13 @@ func TestStatsAndListDead(t *testing.T) {
 	insertRunForTest(t, pool, "run-stats-dispatch")
 	insertRunForTest(t, pool, "run-stats-retry")
 	insertRunForTest(t, pool, "run-stats-timeout")
-	if _, err := store.Enqueue(ctx, NewTask("run-stats-dispatch", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-stats-dispatch", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue dispatch: %v", err)
 	}
-	if _, err := store.Enqueue(ctx, NewTask("run-stats-retry", TaskRetry, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-stats-retry", TaskRetry, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue retry: %v", err)
 	}
-	if _, err := store.Enqueue(ctx, NewTask("run-stats-timeout", TaskTimeout, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-stats-timeout", TaskTimeout, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue timeout: %v", err)
 	}
 	task, lease, err := store.Claim(ctx, "worker-1", 30*time.Second)

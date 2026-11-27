@@ -21,7 +21,7 @@ func TestClaimExtendAck(t *testing.T) {
 	insertRunForTest(t, pool, "run-lease")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-lease", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-lease", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 
@@ -72,7 +72,7 @@ func TestNackRetryAndDead(t *testing.T) {
 	insertRunForTest(t, pool, "run-nack")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-nack", TaskTimeout, time.Now().UTC(), 2)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-nack", TaskTimeout, time.Time{}, 2)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 
@@ -104,7 +104,7 @@ func TestFail(t *testing.T) {
 	insertRunForTest(t, pool, "run-fail")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-fail", TaskReconcile, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-fail", TaskReconcile, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 	task, lease, err := store.Claim(ctx, "worker-1", 30*time.Second)
@@ -126,7 +126,7 @@ func TestConcurrentClaimsAreUnique(t *testing.T) {
 	for i := 0; i < n; i++ {
 		runID := "run-concurrent-" + idSuffix(i)
 		insertRunForTest(t, pool, runID)
-		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Now().UTC(), 0)); err != nil {
+		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Time{}, 0)); err != nil {
 			t.Fatalf("Enqueue(%s) error = %v", runID, err)
 		}
 	}

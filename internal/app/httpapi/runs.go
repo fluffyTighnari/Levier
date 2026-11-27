@@ -148,7 +148,7 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 			writeErrorCode(w, errs.CodeQueueUnavailable, "dispatch queue is not configured", true)
 			return
 		}
-		if _, err := s.queue.Enqueue(r.Context(), workflow.NewTask(run.RunID, workflow.TaskDispatch, time.Now(), 0)); err != nil {
+		if _, err := s.queue.Enqueue(r.Context(), workflow.NewTask(run.RunID, workflow.TaskDispatch, time.Time{}, 0)); err != nil {
 			writeErrorCode(w, errs.CodeQueueUnavailable, "enqueue run task failed", true)
 			return
 		}

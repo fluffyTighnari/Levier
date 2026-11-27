@@ -103,11 +103,12 @@ type Task struct {
 }
 
 // NewTask builds a pending task with a generated ULID.
+//
+// A zero availableAt means "immediately": the timestamp is left zero and the
+// insert stamps it with the database clock, so a caller whose clock runs ahead
+// of PostgreSQL cannot park the task in the future.
 func NewTask(runID string, taskType TaskType, availableAt time.Time, maxAttempts int) Task {
 	now := time.Now().UTC()
-	if availableAt.IsZero() {
-		availableAt = now
-	}
 	if maxAttempts <= 0 {
 		maxAttempts = taskType.DefaultMaxAttempts()
 	}

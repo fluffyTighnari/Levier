@@ -20,7 +20,7 @@ func TestCancelRunPending(t *testing.T) {
 	insertRunForTest(t, pool, "run-cancel-pending")
 	store := NewPostgres(pool)
 
-	first, err := store.Enqueue(ctx, NewTask("run-cancel-pending", TaskDispatch, time.Now().UTC(), 0))
+	first, err := store.Enqueue(ctx, NewTask("run-cancel-pending", TaskDispatch, time.Time{}, 0))
 	if err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
@@ -34,7 +34,7 @@ func TestCancelRunPending(t *testing.T) {
 	assertTaskStatus(t, pool, first.ID, StatusCancelled, 0, "user")
 
 	// CANCELLED is terminal, so a fresh active task is allowed.
-	second, err := store.Enqueue(ctx, NewTask("run-cancel-pending", TaskDispatch, time.Now().UTC(), 0))
+	second, err := store.Enqueue(ctx, NewTask("run-cancel-pending", TaskDispatch, time.Time{}, 0))
 	if err != nil {
 		t.Fatalf("Enqueue after cancel error = %v", err)
 	}
@@ -52,7 +52,7 @@ func TestCancelRunLeasedInvalidatesLease(t *testing.T) {
 	insertRunForTest(t, pool, "run-cancel-leased")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-cancel-leased", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-cancel-leased", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 	task, lease, err := store.Claim(ctx, "worker-1", 30*time.Second)
@@ -88,10 +88,10 @@ func TestCancelTaskScoped(t *testing.T) {
 	insertRunForTest(t, pool, "run-cancel-scoped")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-cancel-scoped", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-cancel-scoped", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue dispatch error = %v", err)
 	}
-	if _, err := store.Enqueue(ctx, NewTask("run-cancel-scoped", TaskTimeout, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-cancel-scoped", TaskTimeout, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue timeout error = %v", err)
 	}
 
@@ -114,7 +114,7 @@ func TestCancelTaskScoped(t *testing.T) {
 		t.Fatalf("timeout status = %s, want PENDING", status)
 	}
 
-	if _, err := store.Enqueue(ctx, NewTask("run-cancel-scoped", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-cancel-scoped", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue dispatch after cancel error = %v", err)
 	}
 }
@@ -125,7 +125,7 @@ func TestAckBeforeCancel(t *testing.T) {
 	insertRunForTest(t, pool, "run-ack-before")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-ack-before", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-ack-before", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 	task, lease, err := store.Claim(ctx, "worker-1", 30*time.Second)
@@ -153,7 +153,7 @@ func TestCancelAckRace(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		runID := fmt.Sprintf("run-race-%d", i)
 		insertRunForTest(t, pool, runID)
-		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Now().Add(-time.Second), 0)); err != nil {
+		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Time{}, 0)); err != nil {
 			t.Fatalf("Enqueue() error = %v", err)
 		}
 		task, lease, err := store.Claim(ctx, fmt.Sprintf("worker-%d", i), 30*time.Second)

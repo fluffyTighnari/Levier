@@ -21,7 +21,7 @@ func TestWorkerProcessOneAck(t *testing.T) {
 	pool := testStorePool(t)
 	ctx := context.Background()
 	insertRunForTest(t, pool, "run-worker-ack")
-	if _, err := NewPostgres(pool).Enqueue(ctx, NewTask("run-worker-ack", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := NewPostgres(pool).Enqueue(ctx, NewTask("run-worker-ack", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 
@@ -74,10 +74,10 @@ func TestWorkerRetryAndPermanent(t *testing.T) {
 	insertRunForTest(t, pool, "run-worker-dead")
 	store := NewPostgres(pool)
 
-	if _, err := store.Enqueue(ctx, NewTask("run-worker-retry", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-worker-retry", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue retry: %v", err)
 	}
-	if _, err := store.Enqueue(ctx, NewTask("run-worker-dead", TaskTimeout, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-worker-dead", TaskTimeout, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue dead: %v", err)
 	}
 
@@ -117,7 +117,7 @@ func TestWorkerPanicIsRecovered(t *testing.T) {
 	ctx := context.Background()
 	insertRunForTest(t, pool, "run-worker-panic")
 	store := NewPostgres(pool)
-	if _, err := store.Enqueue(ctx, NewTask("run-worker-panic", TaskReconcile, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-worker-panic", TaskReconcile, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 
@@ -145,7 +145,7 @@ func TestWorkerHeartbeatKeepsLease(t *testing.T) {
 	ctx := context.Background()
 	insertRunForTest(t, pool, "run-worker-heartbeat")
 	store := NewPostgres(pool)
-	if _, err := store.Enqueue(ctx, NewTask("run-worker-heartbeat", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-worker-heartbeat", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 
@@ -190,7 +190,7 @@ func TestWorkerStopGraceful(t *testing.T) {
 	ctx := context.Background()
 	insertRunForTest(t, pool, "run-worker-stop")
 	store := NewPostgres(pool)
-	if _, err := store.Enqueue(ctx, NewTask("run-worker-stop", TaskDispatch, time.Now().UTC(), 0)); err != nil {
+	if _, err := store.Enqueue(ctx, NewTask("run-worker-stop", TaskDispatch, time.Time{}, 0)); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
 
@@ -237,7 +237,7 @@ func TestPoolRunsConcurrently(t *testing.T) {
 	for i := 0; i < n; i++ {
 		runID := fmt.Sprintf("run-pool-%d", i)
 		insertRunForTest(t, pool, runID)
-		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Now().UTC(), 0)); err != nil {
+		if _, err := store.Enqueue(ctx, NewTask(runID, TaskDispatch, time.Time{}, 0)); err != nil {
 			t.Fatalf("Enqueue(%s) error = %v", runID, err)
 		}
 	}
@@ -260,12 +260,22 @@ func TestPoolRunsConcurrently(t *testing.T) {
 		}
 	}
 
+	// The handler increments the counter before the worker commits its ack, so
+	// poll for DONE instead of asserting immediately after the last handler
+	// returned.
 	var done int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM run_tasks WHERE status = 'DONE'").Scan(&done); err != nil {
-		t.Fatalf("count done: %v", err)
-	}
-	if done != n {
-		t.Fatalf("done = %d, want %d", done, n)
+	doneDeadline := time.Now().Add(3 * time.Second)
+	for {
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM run_tasks WHERE status = 'DONE'").Scan(&done); err != nil {
+			t.Fatalf("count done: %v", err)
+		}
+		if done == n {
+			break
+		}
+		if time.Now().After(doneDeadline) {
+			t.Fatalf("done = %d, want %d", done, n)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	stats, err := workerPool.Stats(ctx)
 	if err != nil {

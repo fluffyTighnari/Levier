@@ -44,7 +44,7 @@ func (c *Control) ResumeRun(ctx context.Context, runID string, resume json.RawMe
 	}
 	if c.cfg.Tasks != nil {
 		if _, err := c.cfg.Tasks.Enqueue(ctx, workflow.NewTask(
-			requeued.RunID, workflow.TaskDispatch, time.Now(), 0,
+			requeued.RunID, workflow.TaskDispatch, time.Time{}, 0,
 		)); err != nil {
 			return runstore.Run{}, fmt.Errorf("enqueue resumed run: %w", err)
 		}
