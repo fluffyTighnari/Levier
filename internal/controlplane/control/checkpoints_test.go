@@ -74,11 +74,15 @@ func TestHandleCheckpointPersistsState(t *testing.T) {
 	}
 	ctrl.HandleEnvelope("daemon-1", env)
 
-	if checkpoints.saved.SessionID != "session-1" ||
-		checkpoints.saved.RunID != run.RunID ||
-		checkpoints.saved.EventWatermark != 7 ||
-		string(checkpoints.saved.State) != `{"step":3}` {
-		t.Fatalf("saved checkpoint = %+v", checkpoints.saved)
+	// A session run keeps its state on the run: the conversation lives on the
+	// runtime, and what the platform resumes is this run's own attempt.
+	if checkpoints.runSaved.RunID != run.RunID ||
+		checkpoints.runSaved.EventWatermark != 7 ||
+		string(checkpoints.runSaved.State) != `{"step":3}` {
+		t.Fatalf("saved checkpoint = %+v", checkpoints.runSaved)
+	}
+	if checkpoints.saved.RunID != "" {
+		t.Fatalf("session-domain checkpoint was written: %+v", checkpoints.saved)
 	}
 	var metrics bytes.Buffer
 	if err := registry.WritePrometheus(&metrics); err != nil {
@@ -97,8 +101,8 @@ func TestHandleCheckpointPersistsState(t *testing.T) {
 func TestResumeCheckpointLoadsState(t *testing.T) {
 	run := newRun()
 	run.SessionID = "session-1"
-	checkpoints := &fakeCheckpointStore{get: runstore.Checkpoint{
-		SessionID:      "session-1",
+	checkpoints := &fakeCheckpointStore{runGet: runstore.Checkpoint{
+		RunID:          run.RunID,
 		State:          []byte(`{"step":8}`),
 		EventWatermark: 9,
 	}}
@@ -108,8 +112,7 @@ func TestResumeCheckpointLoadsState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resumeCheckpoint() error = %v", err)
 	}
-	if resume == nil || resume.GetSessionId() != "session-1" ||
-		resume.GetEventSeqWatermark() != 9 || string(resume.GetState()) != `{"step":8}` {
+	if resume == nil || resume.GetEventSeqWatermark() != 9 || string(resume.GetState()) != `{"step":8}` {
 		t.Fatalf("resume = %+v", resume)
 	}
 }

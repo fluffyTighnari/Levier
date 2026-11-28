@@ -49,6 +49,8 @@ type Config struct {
 	LocalTools           LocalToolCanceller
 	ModelProviders       ModelProviderResolver
 	Checkpoints          CheckpointStore
+	// Sessions locates the daemon that holds a session's conversation.
+	Sessions             SessionDirectory
 	// Approvals records the decision when a person answers a tool approval.
 	Approvals            ApprovalDecider
 	DaemonAvailable      func(daemonID string) bool
@@ -103,6 +105,15 @@ type RunStore interface {
 	ListActiveRunsForDaemon(ctx context.Context, daemonID string) ([]runstore.Run, error)
 	RequeueRun(ctx context.Context, runID string) (runstore.Run, error)
 	RequeueRunWithResume(ctx context.Context, runID string, resume json.RawMessage) (runstore.Run, error)
+}
+
+// SessionDirectory tracks which daemon holds a session's conversation.
+//
+// Session content lives on the runtime, so placement has to send the next run of
+// a session back to the daemon that has it.
+type SessionDirectory interface {
+	GetSession(ctx context.Context, sessionID string) (runstore.Session, error)
+	SetSessionDaemon(ctx context.Context, sessionID, daemonID string) error
 }
 
 // MaterialAssembler supplies TaskAssign tools and MCP bindings.

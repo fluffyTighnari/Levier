@@ -56,11 +56,13 @@ type Run struct {
 
 // Session is the App-visible longterm session state.
 type Session struct {
-	SessionID      string     `json:"session_id"`
-	AppID          string     `json:"app_id"`
-	TenantID       string     `json:"tenant_id"`
-	Status         string     `json:"status"`
-	CurrentRunID   string     `json:"current_run_id,omitempty"`
+	SessionID    string `json:"session_id"`
+	AppID        string `json:"app_id"`
+	TenantID     string `json:"tenant_id"`
+	Status       string `json:"status"`
+	CurrentRunID string `json:"current_run_id,omitempty"`
+	// LastDaemonID is the daemon that holds this session's conversation.
+	LastDaemonID   string     `json:"last_daemon_id,omitempty"`
 	EventAttempt   int        `json:"event_attempt"`
 	EventWatermark int64      `json:"event_watermark"`
 	CreatedAt      time.Time  `json:"created_at"`

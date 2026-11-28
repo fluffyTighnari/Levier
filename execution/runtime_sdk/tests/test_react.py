@@ -560,6 +560,45 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent[-1].role, "tool")
         self.assertIn("ran", sent[-1].content)
 
+    async def test_session_turn_continues_from_the_runtime_store(self) -> None:
+        """A later run continues the conversation without a platform checkpoint.
+
+        This is the real requirement: the platform only says which session it
+        is; the history lives on the runtime.
+        """
+        from levier_runtime.session import MemorySessionStore
+
+        store = MemorySessionStore()
+        first = _ctx(session_id="session-1")
+        first.input = [Message(role="user", content="remember 42")]
+        await ReactAgent(ScriptedProvider([LLMResponse(content="OK")]), session_store=store).run(first)
+
+        provider = ScriptedProvider([LLMResponse(content="42")])
+        second = _ctx(session_id="session-1")
+        second.run_id = "run-2"
+        second.input = [Message(role="user", content="what number?")]
+
+        status = await ReactAgent(provider, session_store=store).run(second)
+
+        self.assertEqual(status, "completed")
+        sent, _tools = provider.calls[0]
+        contents = [(message.role, message.content) for message in sent]
+        self.assertIn(("user", "remember 42"), contents)
+        self.assertIn(("assistant", "OK"), contents)
+        self.assertEqual(contents[-1], ("user", "what number?"))
+
+    async def test_unreadable_session_state_fails_the_run(self) -> None:
+        from levier_runtime.session import MemorySessionStore
+
+        store = MemorySessionStore()
+        await store.save("session-1", b"not json")
+        ctx = _ctx(session_id="session-1")
+
+        status = await ReactAgent(ScriptedProvider([]), session_store=store).run(ctx)
+
+        self.assertEqual(status, "failed")
+        self.assertEqual(ctx.events.errors[0][0], "INVALID_SESSION_STATE")
+
     async def test_react_cancel_interrupts(self) -> None:
         provider = BlockingProvider()
         sender = FakeSender()

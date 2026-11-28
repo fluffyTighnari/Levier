@@ -66,12 +66,16 @@ class ReactAgent:
         *,
         default_step_timeout_ms: int = _DEFAULT_STEP_TIMEOUT_MS,
         default_tool_timeout_ms: int = _DEFAULT_TOOL_TIMEOUT_MS,
+        session_store: Any | None = None,
     ) -> None:
         self.provider = provider
         self._uses_context_tools = tools is None
         self.tools = _ContextToolProvider() if tools is None else as_tool_provider(tools)
         self.default_step_timeout_ms = default_step_timeout_ms
         self.default_tool_timeout_ms = default_tool_timeout_ms
+        # Where the conversation lives between runs. The control plane only
+        # passes a session id; it never stores the conversation.
+        self.session_store = session_store
 
     async def run(self, ctx: RunContext) -> str:
         """Adapt one RunContext to the agent core loop."""
@@ -86,6 +90,15 @@ class ReactAgent:
         messages = [_message_from_context(message) for message in ctx.input]
         start_step = 1
         resume: CheckpointState | None = None
+        store = self.session_store
+        # A session run continues the conversation the store holds. This is a new
+        # turn, not a resume: the platform only told us which session it is.
+        if ctx.session_id and store is not None and not ctx.resume_from:
+            history, ok = await self._load_session(ctx, store)
+            if not ok:
+                return "failed"
+            if history:
+                messages = list(history) + messages
         if ctx.resume_from:
             try:
                 resume = CheckpointState.decode(ctx.resume_from)
@@ -286,6 +299,34 @@ class ReactAgent:
                 pass
         return result.status if result is not None else "failed"
 
+    async def _load_session(self, ctx: RunContext, store: Any) -> tuple[list[Message], bool]:
+        """Read this session's conversation from the runtime-side store.
+
+        Returns (messages, ok). A store failure or an unreadable state fails the
+        run: starting from an empty history would look like a successful answer
+        to a conversation the model never saw.
+        """
+        try:
+            raw = await store.load(ctx.session_id)
+        except Exception as exc:  # store boundary
+            await self._emit_error(ctx, "SESSION_STORE_ERROR", str(exc))
+            return [], False
+        if not raw:
+            return [], True
+        try:
+            state = CheckpointState.decode(raw)
+        except CheckpointError as exc:
+            await self._emit_error(ctx, "INVALID_SESSION_STATE", str(exc))
+            return [], False
+        if (state.session_id or "") != (ctx.session_id or ""):
+            await self._emit_error(
+                ctx,
+                "SESSION_STATE_MISMATCH",
+                "stored conversation belongs to another session",
+            )
+            return [], False
+        return list(state.messages), True
+
     async def _save_checkpoint(
         self,
         ctx: RunContext,
@@ -304,7 +345,12 @@ class ReactAgent:
             pending_call=pending_call,
             last_event_seq=0,
         )
-        await ctx.checkpoint(state.encode())
+        encoded = state.encode()
+        await ctx.checkpoint(encoded)
+        # The same state is what the next run of this session continues from, so
+        # it lives on the runtime instead of in the control plane.
+        if ctx.session_id and self.session_store is not None:
+            await self.session_store.save(ctx.session_id, encoded)
 
     async def __call__(self, ctx: RunContext) -> str:
         """Allow the agent to be used as a RunManager runner."""

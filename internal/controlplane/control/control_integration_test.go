@@ -204,12 +204,11 @@ func TestWaitingResumeUsesPersistedCheckpoint(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Transition(running) error = %v", err)
 	}
-	if err := runs.SaveCheckpoint(ctx, runstore.Checkpoint{
-		SessionID: sessionID,
-		AppID:     app.AppID,
-		TenantID:  app.TenantID,
-		RunID:     run.RunID,
-		State:     []byte(`{"step":7}`),
+	if err := runs.SaveRunCheckpoint(ctx, runstore.Checkpoint{
+		AppID:    app.AppID,
+		TenantID: app.TenantID,
+		RunID:    run.RunID,
+		State:    []byte(`{"step":7}`),
 	}); err != nil {
 		t.Fatalf("SaveCheckpoint() error = %v", err)
 	}

@@ -48,6 +48,27 @@ const sessionColumns = `
 	session_id, app_id, tenant_id, status, current_run_id, event_attempt,
 	event_watermark, created_at, updated_at, expires_at`
 
+// SetSessionDaemon records which daemon currently holds a session's state.
+//
+// Session content lives on the runtime, so this is what makes the next run land
+// on the daemon that has the conversation instead of an empty one.
+func (s *Store) SetSessionDaemon(ctx context.Context, sessionID, daemonID string) error {
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("runstore: postgres pool is nil")
+	}
+	if sessionID == "" || daemonID == "" {
+		return fmt.Errorf("%w: session_id and daemon_id are required", ErrInvalidRun)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE sessions
+		SET last_daemon_id = $2, updated_at = now()
+		WHERE session_id = $1
+	`, sessionID, daemonID); err != nil {
+		return fmt.Errorf("set session daemon: %w", err)
+	}
+	return nil
+}
+
 // GetSession returns one longterm session.
 func (s *Store) GetSession(ctx context.Context, sessionID string) (Session, error) {
 	if s == nil || s.pool == nil {

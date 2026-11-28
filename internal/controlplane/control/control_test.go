@@ -214,6 +214,24 @@ type fakeScheduler struct {
 	ok      bool
 }
 
+// fakeSessions answers the session directory used for stickiness.
+type fakeSessions struct {
+	session runstore.Session
+	err     error
+	updated string
+	daemon  string
+}
+
+func (f *fakeSessions) GetSession(_ context.Context, _ string) (runstore.Session, error) {
+	return f.session, f.err
+}
+
+func (f *fakeSessions) SetSessionDaemon(_ context.Context, sessionID, daemonID string) error {
+	f.updated = sessionID
+	f.daemon = daemonID
+	return nil
+}
+
 func (f *fakeScheduler) Pick(request PlacementRequest) (string, bool) {
 	f.request = request
 	return f.id, f.ok
@@ -422,8 +440,8 @@ func TestHandleIncludesResumeCheckpoint(t *testing.T) {
 	runs.run.Runtime = "longterm"
 	runs.run.SessionID = "session-1"
 	hub := &fakeHub{daemonID: "daemon-1"}
-	checkpoints := &fakeCheckpointStore{get: runstore.Checkpoint{
-		SessionID:      "session-1",
+	checkpoints := &fakeCheckpointStore{runGet: runstore.Checkpoint{
+		RunID:          runs.run.RunID,
 		State:          []byte(`{"step":8}`),
 		EventWatermark: 9,
 	}}
@@ -441,8 +459,7 @@ func TestHandleIncludesResumeCheckpoint(t *testing.T) {
 	}
 	assign := hub.sent[0].GetTaskAssign()
 	resume := assign.GetResumeFrom()
-	if resume == nil || resume.GetSessionId() != "session-1" ||
-		resume.GetEventSeqWatermark() != 9 || string(resume.GetState()) != `{"step":8}` {
+	if resume == nil || resume.GetEventSeqWatermark() != 9 || string(resume.GetState()) != `{"step":8}` {
 		t.Fatalf("resume = %+v", resume)
 	}
 }
@@ -471,13 +488,17 @@ func TestHandleIncludesAssembledMaterials(t *testing.T) {
 	}
 }
 
-func TestHandleUsesLongtermStickyScheduler(t *testing.T) {
+func TestHandleUsesSessionStickyScheduler(t *testing.T) {
 	runs := &fakeRuns{run: newRun()}
 	runs.run.Runtime = "longterm"
-	runs.run.AssignedDaemonID = "daemon-old"
+	runs.run.RequiredCaps = []string{"session"}
+	runs.run.SessionID = "session-1"
+	// The session's conversation is on daemon-old, which is what placement must
+	// follow — not this run's own (empty) assignment.
+	sessions := &fakeSessions{session: runstore.Session{SessionID: "session-1", LastDaemonID: "daemon-old"}}
 	hub := &fakeHub{daemonID: "daemon-old"}
 	scheduler := &fakeScheduler{id: "daemon-old", ok: true}
-	ctrl := New(runs, hub, Config{AckTimeout: time.Second, Scheduler: scheduler})
+	ctrl := New(runs, hub, Config{AckTimeout: time.Second, Scheduler: scheduler, Sessions: sessions})
 	hub.onSend = func(env *runtimev1.Envelope) {
 		go ctrl.HandleEnvelope("daemon-old", &runtimev1.Envelope{
 			CorrelationId: env.GetMsgId(),
@@ -1128,7 +1149,7 @@ func TestWaitingEventTransitionsAndReleasesCapacity(t *testing.T) {
 	runs.run.AssignedDaemonID = "d1"
 	hub := &fakeHub{}
 	tasks := &fakeTaskCanceller{}
-	checkpoints := &fakeCheckpointStore{get: runstore.Checkpoint{State: []byte(`{}`)}}
+	checkpoints := &fakeCheckpointStore{runGet: runstore.Checkpoint{State: []byte(`{}`)}}
 	ctrl := New(runs, hub, Config{Tasks: tasks, Checkpoints: checkpoints})
 	ctrl.Start(context.Background())
 	defer ctrl.Close()
@@ -1339,7 +1360,7 @@ func TestResumeWaitingRunRequeuesAndRehydrates(t *testing.T) {
 	hub := &fakeHub{daemonID: "daemon-1"}
 	tasks := &fakeTaskCanceller{}
 	registry := observe.NewRegistry()
-	checkpoints := &fakeCheckpointStore{get: runstore.Checkpoint{
+	checkpoints := &fakeCheckpointStore{runGet: runstore.Checkpoint{
 		SessionID:      "session-1",
 		State:          []byte(`{"step":9}`),
 		EventWatermark: 10,

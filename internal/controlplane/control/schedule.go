@@ -112,10 +112,11 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 		RuntimeName:          run.RuntimeName,
 		RequiredCapabilities: requiredCaps,
 	}
-	// A run that needs cross-run state should return to the daemon that holds
-	// it, when that daemon is still eligible.
-	if slices.Contains(requiredCaps, capability.Session) {
-		placement.StickyDaemonID = run.AssignedDaemonID
+	// A run that needs cross-run state must return to the daemon that holds it.
+	// The state lives on the runtime now, so the session's last daemon is the
+	// only correct target; without it the run would start from empty history.
+	if slices.Contains(requiredCaps, capability.Session) && run.SessionID != "" {
+		placement.StickyDaemonID = c.sessionDaemon(ctx, run)
 	}
 	excluded := make(map[string]struct{})
 	// Remembered so the gate above can restore it when an attempt moves to a
@@ -159,6 +160,17 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 		status = assigned.Status
 		currentAttempt = assigned.Attempt
 		currentEpoch = assigned.LeaseEpoch
+		// Remember where this session's conversation now lives, so the next run
+		// of the session is placed on the same daemon.
+		if run.SessionID != "" && c.cfg.Sessions != nil {
+			if err := c.cfg.Sessions.SetSessionDaemon(ctx, run.SessionID, daemonID); err != nil {
+				c.log.Warn("control record session daemon failed",
+					observe.FieldRunID, run.RunID,
+					observe.FieldSessionID, run.SessionID,
+					"err", err,
+				)
+			}
+		}
 		if c.metrics != nil && assigned.AssignedAt != nil && !assigned.CreatedAt.IsZero() {
 			c.metrics.Observe(observe.MetricRunQueueDuration, "Run queue duration in seconds.", map[string]string{
 				"runtime": run.Runtime, "tenant": run.TenantID,
@@ -269,6 +281,28 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 		}
 	}
 	return lastErr
+}
+
+// sessionDaemon returns the daemon that holds this session's conversation.
+// It falls back to the run's own daemon so a retry still prefers the daemon it
+// was assigned to before.
+func (c *Control) sessionDaemon(ctx context.Context, run runstore.Run) string {
+	if c.cfg.Sessions == nil {
+		return run.AssignedDaemonID
+	}
+	session, err := c.cfg.Sessions.GetSession(ctx, run.SessionID)
+	if err != nil {
+		c.log.Warn("control load session for placement failed",
+			observe.FieldRunID, run.RunID,
+			observe.FieldSessionID, run.SessionID,
+			"err", err,
+		)
+		return run.AssignedDaemonID
+	}
+	if session.LastDaemonID != "" {
+		return session.LastDaemonID
+	}
+	return run.AssignedDaemonID
 }
 
 func (c *Control) pick(placement PlacementRequest) (string, bool) {

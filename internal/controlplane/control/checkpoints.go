@@ -32,39 +32,10 @@ func (c *Control) handleCheckpoint(env *runtimev1.Envelope) {
 	if int(env.GetAttempt()) != run.Attempt || env.GetLeaseEpoch() != run.LeaseEpoch {
 		return
 	}
-	if checkpoint.GetSessionId() == "" {
-		c.saveRunCheckpoint(ctx, run, checkpoint, int(env.GetAttempt()))
-		return
-	}
-	if run.SessionID != "" && run.SessionID != checkpoint.GetSessionId() {
-		c.log.Warn("control checkpoint session mismatch",
-			observe.FieldRunID, run.RunID,
-			observe.FieldTenantID, run.TenantID,
-			"session_id", checkpoint.GetSessionId(),
-			"run_session_id", run.SessionID,
-		)
-		return
-	}
-	err = c.cfg.Checkpoints.SaveCheckpoint(ctx, runstore.Checkpoint{
-		SessionID:      checkpoint.GetSessionId(),
-		AppID:          run.AppID,
-		TenantID:       run.TenantID,
-		RunID:          run.RunID,
-		State:          checkpoint.GetState(),
-		EventAttempt:   int(env.GetAttempt()),
-		EventWatermark: checkpoint.GetEventSeqWatermark(),
-	})
-	if err != nil {
-		if !errors.Is(err, runstore.ErrCheckpointConflict) {
-			c.log.Warn("control save checkpoint failed",
-				observe.FieldRunID, run.RunID,
-				observe.FieldTenantID, run.TenantID,
-				"err", err,
-			)
-		}
-		return
-	}
-	c.recordCheckpointSaved(run, len(checkpoint.GetState()))
+	// Every checkpoint belongs to the run, session or not. A session's
+	// conversation lives on the runtime now, so what the platform keeps is the
+	// state needed to retry or resume *this* run — never the conversation.
+	c.saveRunCheckpoint(ctx, run, checkpoint, int(env.GetAttempt()))
 }
 
 // saveRunCheckpoint stores state on the run row when the checkpoint carries no
@@ -108,15 +79,10 @@ func (c *Control) resumeCheckpoint(ctx context.Context, run runstore.Run) (*runt
 	if c == nil || c.cfg.Checkpoints == nil {
 		return nil, nil
 	}
-	var checkpoint runstore.Checkpoint
-	var err error
-	if run.SessionID == "" {
-		// Run-scoped domain: only this run can read it, so it is how a retried
-		// run continues without a session.
-		checkpoint, err = c.cfg.Checkpoints.GetRunCheckpoint(ctx, run.RunID)
-	} else {
-		checkpoint, err = c.cfg.Checkpoints.GetCheckpoint(ctx, run.SessionID, run.AppID, run.TenantID)
-	}
+	// Only the run's own checkpoint is a resume source. A session's conversation
+	// belongs to the runtime, so handing it back would resurrect the old
+	// "is this a retry or a new turn" ambiguity.
+	checkpoint, err := c.cfg.Checkpoints.GetRunCheckpoint(ctx, run.RunID)
 	if errors.Is(err, runstore.ErrCheckpointNotFound) {
 		return nil, nil
 	}
