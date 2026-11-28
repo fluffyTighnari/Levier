@@ -99,3 +99,37 @@
 - **分布式脑裂**（多副本真实接入）：多副本目前是模具，不在本轮范围；
 - **沙箱逃逸**：sandbox 未实现；
 - **供应链**（依赖投毒、镜像签名）：属于发布流程，不属于运行时验收。
+
+---
+
+## 核对结果（2026-11-28）
+
+把 `待确认` 项对着测试代码核了一遍。结论分三类，**只写我真正看到的**。
+
+### 已有测试，不必再跑端到端
+
+| 用例 | 证据 |
+| --- | --- |
+| 1.3 过期 ws token | `ws_token_test.go:76`（被拒）、`:88`（连接没留下） |
+| 1.7 会话跨 app | `sessions_test.go:52`（404）、`server_test.go:447` |
+| 1.8 非法状态转移 | `server_test.go:595`、`control_test.go:1454` |
+| 2.3 重复 daemon_id | `daemonhub_test.go` `TestDuplicateDaemonIDIsRejected` |
+| 2.6/2.7 seq 缺口 | `control_test.go:1590` 断言 `GapEvents()` |
+| 2.13 心跳缺失判死 | `daemonhub_test.go` `TestHelloAuthHeartbeatAndCleanup` |
+| 3.5 慢消费者 | `daemonhub_test.go` `TestControlBackpressureMarksSlowAndCloses` |
+| 4.1/4.2 管理面凭据 | `server_auth_test.go:320` `TestAdminTokenHasNoBearerFallback` |
+
+### 确认没有测试（真缺口）
+
+| 用例 | 依据 |
+| --- | --- |
+| **1.15 超大请求体** | 全仓没有 `MaxBytesReader`，HTTP 入口**没有体积上限**——这不只是缺测试，是缺实现 |
+| 1.4 / 1.5 / 1.6 run 跨 app | 只有 session 的跨 app 测试，run 的三个接口没有 |
+
+### 仍然未知（需要人跑或读更多代码）
+
+1.16 未知 runtime、1.17 不存在的会话、1.18 分页越界、1.19 路径穿越、2.8 重复 seq、2.9 未分配的 run、2.12 事件洪泛、3.1–3.4/3.6/3.7 桥接层、5.1–5.5 并发一致性。
+
+### 本轮最值得先处理的一条
+
+**1.15**：HTTP 入口没有请求体上限。一个 20 MB 的 `POST /api/v1/runs` 会被完整读进内存再校验。修法很小（`http.MaxBytesReader`），但它属于"缺实现"而不是"缺测试"，所以优先级高于其他待确认项。
