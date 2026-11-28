@@ -408,7 +408,9 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
         ]
         self.assertEqual(
             [event.event.data.fields["delta"].string_value for event in deltas],
-            ["Hel", "lo"],
+            # Two provider chunks, coalesced into one message: the whole point of
+            # batching is that a UI gets a few messages instead of one per chunk.
+            ["Hello"],
         )
         self.assertTrue(all(event.event.ephemeral for event in deltas))
         self.assertTrue(all(event.event.seq == 0 for event in deltas))
