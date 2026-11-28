@@ -221,6 +221,7 @@ class LevierApp:
         run_ms: int = 60000,
         tool_ms: int = 10000,
         idempotency_key: str = "",
+        params: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Submit a Run and subscribe this connection to its live events.
 
@@ -239,6 +240,7 @@ class LevierApp:
             run_ms=run_ms,
             tool_ms=tool_ms,
             idempotency_key=idempotency_key,
+            params=params,
         )
         run_id = str(submitted.get("run_id") or "")
         if run_id:

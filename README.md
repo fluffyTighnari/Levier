@@ -132,3 +132,7 @@ Python App SDK, Python Runtime SDK and the local CLI control plane.
 ## Documentation
 
 [Five-minute setup and full reference](https://fluffytighnari.github.io/Levier/docs/)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

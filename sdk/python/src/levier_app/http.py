@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Protocol, Sequence
+from typing import Any, Mapping, Protocol, Sequence
 
 from .credentials import Secret
 from .errors import HTTPError, TransportError
@@ -240,6 +240,7 @@ class LevierClient:
         run_ms: int = 60000,
         tool_ms: int = 10000,
         idempotency_key: str = "",
+        params: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Submit one user prompt and return the queued Run view."""
         if not prompt.strip():
@@ -248,7 +249,7 @@ class LevierClient:
             raise ValueError("runtime is required")
         payload: dict[str, Any] = {
             "runtime_name": runtime,
-            "params": {"max_steps": max_steps},
+            "params": {"max_steps": max_steps, **(params or {})},
             "input": [{"role": "user", "content": prompt}],
             "timeouts": {"run_ms": run_ms, "tool_ms": tool_ms},
         }
