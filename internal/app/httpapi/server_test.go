@@ -296,55 +296,6 @@ func readBody(resp *http.Response) string {
 	return strings.TrimSpace(string(raw))
 }
 
-func TestCreateRunStoresAdditiveCapabilities(t *testing.T) {
-	store, _, server := newTestServer(t)
-	body := []byte(`{
-		"app_id": "app-1",
-		"runtime_name": "echo1",
-		"capabilities": ["session", "sandbox"],
-		"input": [{"role": "user", "content": "hi"}]
-	}`)
-	resp := request(t, http.MethodPost, server.URL+"/api/v1/runs", "token-1", body)
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("POST status = %d: %s", resp.StatusCode, readBody(resp))
-	}
-	var created CreateRunResponse
-	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
-		t.Fatalf("decode create: %v", err)
-	}
-	resp.Body.Close()
-
-	stored := store.runs[created.RunID]
-	if !slices.Equal(stored.RequiredCaps, []string{"sandbox", "session"}) {
-		t.Fatalf("required caps = %v, want [sandbox session]", stored.RequiredCaps)
-	}
-	// A session capability opens a session even though no session_id was sent.
-	if created.SessionID == "" {
-		t.Fatal("session id = empty, want a generated session")
-	}
-	// The compatibility field names the closest legacy shape.
-	if stored.Runtime != "sandbox" {
-		t.Fatalf("runtime = %q, want sandbox", stored.Runtime)
-	}
-}
-
-func TestCreateRunRejectsUnknownCapability(t *testing.T) {
-	_, _, server := newTestServer(t)
-	body := []byte(`{
-		"app_id": "app-1",
-		"runtime_name": "echo1",
-		"capabilities": ["longterm"],
-		"input": [{"role": "user", "content": "hi"}]
-	}`)
-	resp := request(t, http.MethodPost, server.URL+"/api/v1/runs", "token-1", body)
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("POST status = %d, want 400", resp.StatusCode)
-	}
-	if message := readBody(resp); !strings.Contains(message, "capability") {
-		t.Fatalf("error = %q, want an unknown-capability message", message)
-	}
-}
-
 func TestCreateRunSessionIDImpliesTheSessionCapability(t *testing.T) {
 	store, _, server := newTestServer(t)
 	body := []byte(`{

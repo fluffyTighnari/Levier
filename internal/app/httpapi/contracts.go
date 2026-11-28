@@ -75,13 +75,10 @@ type TimeoutRequest struct {
 type CreateRunRequest struct {
 	AppID       string `json:"app_id,omitempty"`
 	RuntimeName string `json:"runtime_name"`
-	// Runtime is an optional compatibility field. New App callers should use
-	// Capabilities instead; runtime is translated to the equivalent set.
-	Runtime RuntimeType `json:"runtime,omitempty"`
-	// Capabilities are the abilities this run needs, such as "session" or
-	// "waiting". Any combination is valid and a runtime must advertise all of
-	// them to be eligible.
-	Capabilities []string       `json:"capabilities,omitempty"`
+	// Runtime is an optional compatibility field: normal, sandbox, or longterm.
+	// Everything else a run needs is derived from the request, so an App never
+	// has to know which abilities a runtime advertises.
+	Runtime      RuntimeType    `json:"runtime,omitempty"`
 	Params       map[string]any `json:"params,omitempty"`
 	Input        []ChatMessage  `json:"input"`
 	SessionID    string         `json:"session_id,omitempty"`

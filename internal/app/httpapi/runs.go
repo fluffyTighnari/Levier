@@ -179,25 +179,23 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// resolveCapabilities merges the explicit capability request with the legacy
-// single-value runtime field and returns the validated, normalized set.
+// resolveCapabilities derives the capability set a run needs from the request
+// itself, so an App never has to know what a runtime can do.
 //
-// A request that carries a session id needs session state, so the capability is
-// implied: leaving it out would place the run on a runtime that cannot keep the
-// session and lose that state without saying so.
+// A session id needs session state, so that capability is implied: placing the
+// run on a runtime without it would lose the conversation without saying so. The
+// legacy single-value runtime field is translated for old clients.
 func resolveCapabilities(request CreateRunRequest) ([]string, error) {
-	names := append([]string(nil), request.Capabilities...)
+	var names []string
 	if request.Runtime != "" {
 		legacy, ok := capability.FromLegacyType(string(request.Runtime))
 		if !ok {
 			return nil, fmt.Errorf(
-				"runtime %q is not one of normal, sandbox, longterm; use capabilities instead",
+				"runtime %q is not one of normal, sandbox, longterm",
 				string(request.Runtime),
 			)
 		}
-		if len(names) == 0 {
-			names = legacy
-		}
+		names = legacy
 	}
 	if strings.TrimSpace(request.SessionID) != "" {
 		names = append(names, capability.Session)
