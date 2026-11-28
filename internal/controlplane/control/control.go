@@ -76,13 +76,9 @@ type TaskStore interface {
 
 // CheckpointStore persists and loads run- and session-scoped state.
 type CheckpointStore interface {
-	// SaveCheckpoint stores a session-scoped checkpoint, readable by every run
-	// in that session.
-	SaveCheckpoint(ctx context.Context, checkpoint runstore.Checkpoint) error
-	// GetCheckpoint loads the latest session-scoped checkpoint.
-	GetCheckpoint(ctx context.Context, sessionID, appID, tenantID string) (runstore.Checkpoint, error)
-	// SaveRunCheckpoint stores a checkpoint on the run itself, for runs that
-	// have no session.
+	// SaveRunCheckpoint stores a checkpoint on the run itself: what a retry or a
+	// resumed pause of that run continues from. A session's conversation lives
+	// on the runtime, so there is no session-scoped domain.
 	SaveRunCheckpoint(ctx context.Context, checkpoint runstore.Checkpoint) error
 	// GetRunCheckpoint loads the run-scoped checkpoint for one run.
 	GetRunCheckpoint(ctx context.Context, runID string) (runstore.Checkpoint, error)

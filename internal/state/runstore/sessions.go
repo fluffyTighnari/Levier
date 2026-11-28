@@ -45,8 +45,8 @@ func (s *Store) EnsureSession(ctx context.Context, sessionID, appID, tenantID st
 }
 
 const sessionColumns = `
-	session_id, app_id, tenant_id, status, current_run_id, event_attempt,
-	event_watermark, created_at, updated_at, expires_at`
+	session_id, app_id, tenant_id, status, current_run_id, last_daemon_id,
+	created_at, updated_at, expires_at`
 
 // SetSessionDaemon records which daemon currently holds a session's state.
 //
@@ -209,8 +209,7 @@ func scanSession(row pgx.Row) (Session, error) {
 		&session.TenantID,
 		&session.Status,
 		&currentRunID,
-		&session.EventAttempt,
-		&session.EventWatermark,
+		&session.LastDaemonID,
 		&session.CreatedAt,
 		&session.UpdatedAt,
 		&expiresAt,

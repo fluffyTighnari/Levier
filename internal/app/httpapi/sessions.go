@@ -163,15 +163,16 @@ func eventListResponse(events []runstore.Event, limit int) EventListResponse {
 
 func sessionView(session runstore.Session) SessionView {
 	return SessionView{
-		SessionID:      session.SessionID,
-		AppID:          session.AppID,
-		TenantID:       session.TenantID,
-		Status:         session.Status,
-		CurrentRunID:   session.CurrentRunID,
-		EventAttempt:   int32(session.EventAttempt),
-		EventWatermark: session.EventWatermark,
-		CreatedAt:      session.CreatedAt,
-		UpdatedAt:      session.UpdatedAt,
-		ExpiresAt:      session.ExpiresAt,
+		SessionID:    session.SessionID,
+		AppID:        session.AppID,
+		TenantID:     session.TenantID,
+		Status:       session.Status,
+		CurrentRunID: session.CurrentRunID,
+		// The daemon that holds this session's conversation. A later run can only
+		// continue there.
+		DaemonID:  session.LastDaemonID,
+		CreatedAt: session.CreatedAt,
+		UpdatedAt: session.UpdatedAt,
+		ExpiresAt: session.ExpiresAt,
 	}
 }

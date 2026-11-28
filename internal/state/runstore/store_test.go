@@ -941,9 +941,8 @@ func TestGetSession(t *testing.T) {
 
 	if _, err := store.pool.Exec(ctx, `
 		INSERT INTO sessions (
-			session_id, app_id, status, current_run_id, event_attempt,
-			event_watermark, expires_at
-		) VALUES ('session-1', $1, 'active', 'run-9', 2, 11, now() + interval '1 hour')
+			session_id, app_id, status, current_run_id, last_daemon_id, expires_at
+		) VALUES ('session-1', $1, 'active', 'run-9', 'daemon-9', now() + interval '1 hour')
 	`, app.AppID); err != nil {
 		t.Fatalf("insert session: %v", err)
 	}
@@ -954,7 +953,7 @@ func TestGetSession(t *testing.T) {
 	}
 	if session.SessionID != "session-1" || session.AppID != app.AppID ||
 		session.Status != "active" || session.CurrentRunID != "run-9" ||
-		session.EventAttempt != 2 || session.EventWatermark != 11 || session.ExpiresAt == nil {
+		session.LastDaemonID != "daemon-9" || session.ExpiresAt == nil {
 		t.Fatalf("session = %+v", session)
 	}
 

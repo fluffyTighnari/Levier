@@ -62,11 +62,9 @@ type Session struct {
 	Status       string `json:"status"`
 	CurrentRunID string `json:"current_run_id,omitempty"`
 	// LastDaemonID is the daemon that holds this session's conversation.
-	LastDaemonID   string     `json:"last_daemon_id,omitempty"`
-	EventAttempt   int        `json:"event_attempt"`
-	EventWatermark int64      `json:"event_watermark"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	LastDaemonID string     `json:"last_daemon_id,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
 }
 

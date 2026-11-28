@@ -169,16 +169,17 @@ type SessionListResponse struct {
 
 // SessionView is the App-visible longterm session.
 type SessionView struct {
-	SessionID      string     `json:"session_id"`
-	AppID          string     `json:"app_id"`
-	TenantID       string     `json:"tenant_id"`
-	Status         string     `json:"status"`
-	CurrentRunID   string     `json:"current_run_id,omitempty"`
-	EventAttempt   int32      `json:"event_attempt"`
-	EventWatermark int64      `json:"event_watermark"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	SessionID    string `json:"session_id"`
+	AppID        string `json:"app_id"`
+	TenantID     string `json:"tenant_id"`
+	Status       string `json:"status"`
+	CurrentRunID string `json:"current_run_id,omitempty"`
+	// DaemonID is the runtime that holds this session's conversation. Only that
+	// daemon can continue it.
+	DaemonID  string     `json:"daemon_id,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 // AppView is the App registration projection.

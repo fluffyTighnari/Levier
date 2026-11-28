@@ -23,15 +23,14 @@ func TestSessionRESTAndAppScope(t *testing.T) {
 
 	expires := time.Now().Add(time.Hour)
 	store.sessions["session-1"] = runstore.Session{
-		SessionID:      "session-1",
-		AppID:          app.AppID,
-		Status:         "active",
-		CurrentRunID:   "run-9",
-		EventAttempt:   2,
-		EventWatermark: 11,
-		CreatedAt:      time.Now(),
-		UpdatedAt:      time.Now(),
-		ExpiresAt:      &expires,
+		SessionID:    "session-1",
+		AppID:        app.AppID,
+		Status:       "active",
+		CurrentRunID: "run-9",
+		LastDaemonID: "daemon-9",
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
+		ExpiresAt:    &expires,
 	}
 
 	resp := request(t, http.MethodGet, server.URL+"/api/v1/sessions/session-1", key, nil)
@@ -44,7 +43,7 @@ func TestSessionRESTAndAppScope(t *testing.T) {
 	}
 	resp.Body.Close()
 	if session.SessionID != "session-1" || session.AppID != app.AppID ||
-		session.EventAttempt != 2 || session.EventWatermark != 11 || session.ExpiresAt == nil {
+		session.DaemonID != "daemon-9" || session.ExpiresAt == nil {
 		t.Fatalf("session = %+v", session)
 	}
 

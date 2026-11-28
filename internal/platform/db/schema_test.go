@@ -58,18 +58,22 @@ func TestSchemaTablesIndexesAndConstraints(t *testing.T) {
 		}
 	}
 
-	var hasEventAttempt bool
-	if err := pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM information_schema.columns
-			WHERE table_schema = current_schema()
-			  AND table_name = 'sessions'
-			  AND column_name = 'event_attempt'
-		)`).Scan(&hasEventAttempt); err != nil {
-		t.Fatalf("check sessions.event_attempt: %v", err)
-	}
-	if !hasEventAttempt {
-		t.Fatal("sessions.event_attempt is missing")
+	// Session content moved to the runtime, so the platform must no longer have
+	// anywhere to put it.
+	for _, column := range []string{"checkpoint_blob", "event_attempt", "event_watermark"} {
+		var exists bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema = current_schema()
+				  AND table_name = 'sessions'
+				  AND column_name = $1
+			)`, column).Scan(&exists); err != nil {
+			t.Fatalf("check sessions.%s: %v", column, err)
+		}
+		if exists {
+			t.Fatalf("sessions.%s still exists; the platform no longer stores it", column)
+		}
 	}
 
 	for _, column := range []string{"name", "schema_version"} {
@@ -127,14 +131,14 @@ func TestSchemaTablesIndexesAndConstraints(t *testing.T) {
 	}
 
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO sessions (session_id, app_id, status, event_attempt, event_watermark)
-		VALUES ('session-1', $1, 'bogus', 1, 1)
+		INSERT INTO sessions (session_id, app_id, status)
+		VALUES ('session-1', $1, 'bogus')
 	`, appID); err == nil {
 		t.Fatal("invalid session status was accepted")
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO sessions (session_id, app_id, status, event_attempt, event_watermark)
-		VALUES ('session-1', $1, 'active', 1, 1)
+		INSERT INTO sessions (session_id, app_id, status)
+		VALUES ('session-1', $1, 'active')
 	`, appID); err != nil {
 		t.Fatalf("insert session: %v", err)
 	}
