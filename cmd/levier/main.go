@@ -196,6 +196,11 @@ func runServer(args []string) {
 	if roleSet.IsAll() {
 		hub = connection.New(connection.Config{
 			Authenticate: daemonAuthenticator(cfg.GRPC.DaemonTokens),
+			OnError: func(err error) {
+				// A rejected daemon retries forever; say so once per attempt so an
+				// operator can see a bad token instead of a silent reconnect loop.
+				logger.Warn("runtime connection error", "err", err)
+			},
 		})
 		defer hub.Close()
 		if internalServer != nil {

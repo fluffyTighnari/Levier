@@ -6,6 +6,7 @@ package connection
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -225,6 +226,15 @@ func (h *Hub) Channel(stream runtimev1.RuntimeService_ChannelServer) error {
 		return status.Error(codes.InvalidArgument, "first message must be hello")
 	}
 	if h.cfg.Authenticate == nil || !h.cfg.Authenticate(hello.GetDaemonId(), hello.GetAuthToken()) {
+		// Reported on purpose: a daemon with a stale token retries forever, and the
+		// runtime side only sees "session ended". Without this the operator has no
+		// way to learn the connection was refused rather than dropped.
+		if h.cfg.OnError != nil {
+			h.cfg.OnError(fmt.Errorf(
+				"daemon %q (%s) rejected: invalid credentials",
+				hello.GetDaemonId(), hello.GetRuntimeName(),
+			))
+		}
 		return status.Error(codes.Unauthenticated, "invalid daemon credentials")
 	}
 
