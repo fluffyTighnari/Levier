@@ -135,6 +135,58 @@ func (ToolScope) EnumDescriptor() ([]byte, []int) {
 	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{1}
 }
 
+// ToolApproval says whether a person must approve a call before it runs.
+//
+// It is separate from scope and from any access control list: those answer "may
+// this app use the tool", this answers "must someone confirm this call".
+type ToolApproval int32
+
+const (
+	// TOOL_APPROVAL_AUTO is the default: the call runs immediately.
+	ToolApproval_TOOL_APPROVAL_AUTO ToolApproval = 0
+	// TOOL_APPROVAL_HUMAN pauses the run until a person decides.
+	ToolApproval_TOOL_APPROVAL_HUMAN ToolApproval = 1
+)
+
+// Enum value maps for ToolApproval.
+var (
+	ToolApproval_name = map[int32]string{
+		0: "TOOL_APPROVAL_AUTO",
+		1: "TOOL_APPROVAL_HUMAN",
+	}
+	ToolApproval_value = map[string]int32{
+		"TOOL_APPROVAL_AUTO":  0,
+		"TOOL_APPROVAL_HUMAN": 1,
+	}
+)
+
+func (x ToolApproval) Enum() *ToolApproval {
+	p := new(ToolApproval)
+	*p = x
+	return p
+}
+
+func (x ToolApproval) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ToolApproval) Descriptor() protoreflect.EnumDescriptor {
+	return file_middleware_runtime_v1_runtime_proto_enumTypes[2].Descriptor()
+}
+
+func (ToolApproval) Type() protoreflect.EnumType {
+	return &file_middleware_runtime_v1_runtime_proto_enumTypes[2]
+}
+
+func (x ToolApproval) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ToolApproval.Descriptor instead.
+func (ToolApproval) EnumDescriptor() ([]byte, []int) {
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{2}
+}
+
 // EventType classifies run progress events.
 type EventType int32
 
@@ -200,11 +252,11 @@ func (x EventType) String() string {
 }
 
 func (EventType) Descriptor() protoreflect.EnumDescriptor {
-	return file_middleware_runtime_v1_runtime_proto_enumTypes[2].Descriptor()
+	return file_middleware_runtime_v1_runtime_proto_enumTypes[3].Descriptor()
 }
 
 func (EventType) Type() protoreflect.EnumType {
-	return &file_middleware_runtime_v1_runtime_proto_enumTypes[2]
+	return &file_middleware_runtime_v1_runtime_proto_enumTypes[3]
 }
 
 func (x EventType) Number() protoreflect.EnumNumber {
@@ -213,7 +265,7 @@ func (x EventType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EventType.Descriptor instead.
 func (EventType) EnumDescriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{2}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{3}
 }
 
 // Envelope is the common wrapper for every RuntimeChannel message.
@@ -1095,7 +1147,9 @@ type ToolManifest struct {
 	// input_schema_json is a JSON Schema document.
 	InputSchemaJson string `protobuf:"bytes,3,opt,name=input_schema_json,json=inputSchemaJson,proto3" json:"input_schema_json,omitempty"`
 	// scope is for daemon observability; routing happens in middleware.
-	Scope         ToolScope `protobuf:"varint,4,opt,name=scope,proto3,enum=middleware.runtime.v1.ToolScope" json:"scope,omitempty"`
+	Scope ToolScope `protobuf:"varint,4,opt,name=scope,proto3,enum=middleware.runtime.v1.ToolScope" json:"scope,omitempty"`
+	// approval says whether a person must confirm a call to this tool.
+	Approval      ToolApproval `protobuf:"varint,5,opt,name=approval,proto3,enum=middleware.runtime.v1.ToolApproval" json:"approval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1156,6 +1210,13 @@ func (x *ToolManifest) GetScope() ToolScope {
 		return x.Scope
 	}
 	return ToolScope_TOOL_SCOPE_UNSPECIFIED
+}
+
+func (x *ToolManifest) GetApproval() ToolApproval {
+	if x != nil {
+		return x.Approval
+	}
+	return ToolApproval_TOOL_APPROVAL_AUTO
 }
 
 // McpBinding describes one resolved MCP connection.
@@ -1948,12 +2009,13 @@ const file_middleware_runtime_v1_runtime_proto_rawDesc = "" +
 	"\x06params\x18\x05 \x03(\v2/.middleware.runtime.v1.ModelProfile.ParamsEntryR\x06params\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa8\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe9\x01\n" +
 	"\fToolManifest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
 	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\x126\n" +
-	"\x05scope\x18\x04 \x01(\x0e2 .middleware.runtime.v1.ToolScopeR\x05scope\"\xca\x03\n" +
+	"\x05scope\x18\x04 \x01(\x0e2 .middleware.runtime.v1.ToolScopeR\x05scope\x12?\n" +
+	"\bapproval\x18\x05 \x01(\x0e2#.middleware.runtime.v1.ToolApprovalR\bapproval\"\xca\x03\n" +
 	"\n" +
 	"McpBinding\x12\x1f\n" +
 	"\vserver_name\x18\x01 \x01(\tR\n" +
@@ -2023,7 +2085,10 @@ const file_middleware_runtime_v1_runtime_proto_rawDesc = "" +
 	"\x16TOOL_SCOPE_UNSPECIFIED\x10\x00\x12\t\n" +
 	"\x05LOCAL\x10\x01\x12\n" +
 	"\n" +
-	"\x06GLOBAL\x10\x02*\xc1\x01\n" +
+	"\x06GLOBAL\x10\x02*?\n" +
+	"\fToolApproval\x12\x16\n" +
+	"\x12TOOL_APPROVAL_AUTO\x10\x00\x12\x17\n" +
+	"\x13TOOL_APPROVAL_HUMAN\x10\x01*\xc1\x01\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -2052,75 +2117,77 @@ func file_middleware_runtime_v1_runtime_proto_rawDescGZIP() []byte {
 	return file_middleware_runtime_v1_runtime_proto_rawDescData
 }
 
-var file_middleware_runtime_v1_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_middleware_runtime_v1_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_middleware_runtime_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_middleware_runtime_v1_runtime_proto_goTypes = []any{
 	(RuntimeType)(0),        // 0: middleware.runtime.v1.RuntimeType
 	(ToolScope)(0),          // 1: middleware.runtime.v1.ToolScope
-	(EventType)(0),          // 2: middleware.runtime.v1.EventType
-	(*Envelope)(nil),        // 3: middleware.runtime.v1.Envelope
-	(*Hello)(nil),           // 4: middleware.runtime.v1.Hello
-	(*RunningRun)(nil),      // 5: middleware.runtime.v1.RunningRun
-	(*Reconcile)(nil),       // 6: middleware.runtime.v1.Reconcile
-	(*Heartbeat)(nil),       // 7: middleware.runtime.v1.Heartbeat
-	(*TaskAssign)(nil),      // 8: middleware.runtime.v1.TaskAssign
-	(*ChatMessage)(nil),     // 9: middleware.runtime.v1.ChatMessage
-	(*ModelProfile)(nil),    // 10: middleware.runtime.v1.ModelProfile
-	(*ToolManifest)(nil),    // 11: middleware.runtime.v1.ToolManifest
-	(*McpBinding)(nil),      // 12: middleware.runtime.v1.McpBinding
-	(*TimeoutProfile)(nil),  // 13: middleware.runtime.v1.TimeoutProfile
-	(*TaskAck)(nil),         // 14: middleware.runtime.v1.TaskAck
-	(*Event)(nil),           // 15: middleware.runtime.v1.Event
-	(*ToolCallRequest)(nil), // 16: middleware.runtime.v1.ToolCallRequest
-	(*ToolCallResult)(nil),  // 17: middleware.runtime.v1.ToolCallResult
-	(*ErrorInfo)(nil),       // 18: middleware.runtime.v1.ErrorInfo
-	(*Cancel)(nil),          // 19: middleware.runtime.v1.Cancel
-	(*Checkpoint)(nil),      // 20: middleware.runtime.v1.Checkpoint
-	(*ErrorReport)(nil),     // 21: middleware.runtime.v1.ErrorReport
-	nil,                     // 22: middleware.runtime.v1.Hello.LabelsEntry
-	nil,                     // 23: middleware.runtime.v1.Hello.CapabilitiesEntry
-	nil,                     // 24: middleware.runtime.v1.ModelProfile.ParamsEntry
-	nil,                     // 25: middleware.runtime.v1.McpBinding.EnvEntry
-	nil,                     // 26: middleware.runtime.v1.McpBinding.HeadersEntry
-	(*structpb.Struct)(nil), // 27: google.protobuf.Struct
+	(ToolApproval)(0),       // 2: middleware.runtime.v1.ToolApproval
+	(EventType)(0),          // 3: middleware.runtime.v1.EventType
+	(*Envelope)(nil),        // 4: middleware.runtime.v1.Envelope
+	(*Hello)(nil),           // 5: middleware.runtime.v1.Hello
+	(*RunningRun)(nil),      // 6: middleware.runtime.v1.RunningRun
+	(*Reconcile)(nil),       // 7: middleware.runtime.v1.Reconcile
+	(*Heartbeat)(nil),       // 8: middleware.runtime.v1.Heartbeat
+	(*TaskAssign)(nil),      // 9: middleware.runtime.v1.TaskAssign
+	(*ChatMessage)(nil),     // 10: middleware.runtime.v1.ChatMessage
+	(*ModelProfile)(nil),    // 11: middleware.runtime.v1.ModelProfile
+	(*ToolManifest)(nil),    // 12: middleware.runtime.v1.ToolManifest
+	(*McpBinding)(nil),      // 13: middleware.runtime.v1.McpBinding
+	(*TimeoutProfile)(nil),  // 14: middleware.runtime.v1.TimeoutProfile
+	(*TaskAck)(nil),         // 15: middleware.runtime.v1.TaskAck
+	(*Event)(nil),           // 16: middleware.runtime.v1.Event
+	(*ToolCallRequest)(nil), // 17: middleware.runtime.v1.ToolCallRequest
+	(*ToolCallResult)(nil),  // 18: middleware.runtime.v1.ToolCallResult
+	(*ErrorInfo)(nil),       // 19: middleware.runtime.v1.ErrorInfo
+	(*Cancel)(nil),          // 20: middleware.runtime.v1.Cancel
+	(*Checkpoint)(nil),      // 21: middleware.runtime.v1.Checkpoint
+	(*ErrorReport)(nil),     // 22: middleware.runtime.v1.ErrorReport
+	nil,                     // 23: middleware.runtime.v1.Hello.LabelsEntry
+	nil,                     // 24: middleware.runtime.v1.Hello.CapabilitiesEntry
+	nil,                     // 25: middleware.runtime.v1.ModelProfile.ParamsEntry
+	nil,                     // 26: middleware.runtime.v1.McpBinding.EnvEntry
+	nil,                     // 27: middleware.runtime.v1.McpBinding.HeadersEntry
+	(*structpb.Struct)(nil), // 28: google.protobuf.Struct
 }
 var file_middleware_runtime_v1_runtime_proto_depIdxs = []int32{
-	4,  // 0: middleware.runtime.v1.Envelope.hello:type_name -> middleware.runtime.v1.Hello
-	7,  // 1: middleware.runtime.v1.Envelope.heartbeat:type_name -> middleware.runtime.v1.Heartbeat
-	8,  // 2: middleware.runtime.v1.Envelope.task_assign:type_name -> middleware.runtime.v1.TaskAssign
-	14, // 3: middleware.runtime.v1.Envelope.task_ack:type_name -> middleware.runtime.v1.TaskAck
-	15, // 4: middleware.runtime.v1.Envelope.event:type_name -> middleware.runtime.v1.Event
-	16, // 5: middleware.runtime.v1.Envelope.tool_call_request:type_name -> middleware.runtime.v1.ToolCallRequest
-	17, // 6: middleware.runtime.v1.Envelope.tool_call_result:type_name -> middleware.runtime.v1.ToolCallResult
-	19, // 7: middleware.runtime.v1.Envelope.cancel:type_name -> middleware.runtime.v1.Cancel
-	6,  // 8: middleware.runtime.v1.Envelope.reconcile:type_name -> middleware.runtime.v1.Reconcile
-	20, // 9: middleware.runtime.v1.Envelope.checkpoint:type_name -> middleware.runtime.v1.Checkpoint
-	21, // 10: middleware.runtime.v1.Envelope.error:type_name -> middleware.runtime.v1.ErrorReport
+	5,  // 0: middleware.runtime.v1.Envelope.hello:type_name -> middleware.runtime.v1.Hello
+	8,  // 1: middleware.runtime.v1.Envelope.heartbeat:type_name -> middleware.runtime.v1.Heartbeat
+	9,  // 2: middleware.runtime.v1.Envelope.task_assign:type_name -> middleware.runtime.v1.TaskAssign
+	15, // 3: middleware.runtime.v1.Envelope.task_ack:type_name -> middleware.runtime.v1.TaskAck
+	16, // 4: middleware.runtime.v1.Envelope.event:type_name -> middleware.runtime.v1.Event
+	17, // 5: middleware.runtime.v1.Envelope.tool_call_request:type_name -> middleware.runtime.v1.ToolCallRequest
+	18, // 6: middleware.runtime.v1.Envelope.tool_call_result:type_name -> middleware.runtime.v1.ToolCallResult
+	20, // 7: middleware.runtime.v1.Envelope.cancel:type_name -> middleware.runtime.v1.Cancel
+	7,  // 8: middleware.runtime.v1.Envelope.reconcile:type_name -> middleware.runtime.v1.Reconcile
+	21, // 9: middleware.runtime.v1.Envelope.checkpoint:type_name -> middleware.runtime.v1.Checkpoint
+	22, // 10: middleware.runtime.v1.Envelope.error:type_name -> middleware.runtime.v1.ErrorReport
 	0,  // 11: middleware.runtime.v1.Hello.runtime_type:type_name -> middleware.runtime.v1.RuntimeType
-	22, // 12: middleware.runtime.v1.Hello.labels:type_name -> middleware.runtime.v1.Hello.LabelsEntry
-	5,  // 13: middleware.runtime.v1.Hello.running_runs:type_name -> middleware.runtime.v1.RunningRun
-	23, // 14: middleware.runtime.v1.Hello.capabilities:type_name -> middleware.runtime.v1.Hello.CapabilitiesEntry
-	27, // 15: middleware.runtime.v1.TaskAssign.params:type_name -> google.protobuf.Struct
-	9,  // 16: middleware.runtime.v1.TaskAssign.input:type_name -> middleware.runtime.v1.ChatMessage
-	10, // 17: middleware.runtime.v1.TaskAssign.model:type_name -> middleware.runtime.v1.ModelProfile
-	11, // 18: middleware.runtime.v1.TaskAssign.tools:type_name -> middleware.runtime.v1.ToolManifest
-	12, // 19: middleware.runtime.v1.TaskAssign.mcp_bindings:type_name -> middleware.runtime.v1.McpBinding
-	13, // 20: middleware.runtime.v1.TaskAssign.timeouts:type_name -> middleware.runtime.v1.TimeoutProfile
-	20, // 21: middleware.runtime.v1.TaskAssign.resume_from:type_name -> middleware.runtime.v1.Checkpoint
-	24, // 22: middleware.runtime.v1.ModelProfile.params:type_name -> middleware.runtime.v1.ModelProfile.ParamsEntry
+	23, // 12: middleware.runtime.v1.Hello.labels:type_name -> middleware.runtime.v1.Hello.LabelsEntry
+	6,  // 13: middleware.runtime.v1.Hello.running_runs:type_name -> middleware.runtime.v1.RunningRun
+	24, // 14: middleware.runtime.v1.Hello.capabilities:type_name -> middleware.runtime.v1.Hello.CapabilitiesEntry
+	28, // 15: middleware.runtime.v1.TaskAssign.params:type_name -> google.protobuf.Struct
+	10, // 16: middleware.runtime.v1.TaskAssign.input:type_name -> middleware.runtime.v1.ChatMessage
+	11, // 17: middleware.runtime.v1.TaskAssign.model:type_name -> middleware.runtime.v1.ModelProfile
+	12, // 18: middleware.runtime.v1.TaskAssign.tools:type_name -> middleware.runtime.v1.ToolManifest
+	13, // 19: middleware.runtime.v1.TaskAssign.mcp_bindings:type_name -> middleware.runtime.v1.McpBinding
+	14, // 20: middleware.runtime.v1.TaskAssign.timeouts:type_name -> middleware.runtime.v1.TimeoutProfile
+	21, // 21: middleware.runtime.v1.TaskAssign.resume_from:type_name -> middleware.runtime.v1.Checkpoint
+	25, // 22: middleware.runtime.v1.ModelProfile.params:type_name -> middleware.runtime.v1.ModelProfile.ParamsEntry
 	1,  // 23: middleware.runtime.v1.ToolManifest.scope:type_name -> middleware.runtime.v1.ToolScope
-	25, // 24: middleware.runtime.v1.McpBinding.env:type_name -> middleware.runtime.v1.McpBinding.EnvEntry
-	26, // 25: middleware.runtime.v1.McpBinding.headers:type_name -> middleware.runtime.v1.McpBinding.HeadersEntry
-	2,  // 26: middleware.runtime.v1.Event.type:type_name -> middleware.runtime.v1.EventType
-	27, // 27: middleware.runtime.v1.Event.data:type_name -> google.protobuf.Struct
-	18, // 28: middleware.runtime.v1.ToolCallResult.error:type_name -> middleware.runtime.v1.ErrorInfo
-	3,  // 29: middleware.runtime.v1.RuntimeService.Channel:input_type -> middleware.runtime.v1.Envelope
-	3,  // 30: middleware.runtime.v1.RuntimeService.Channel:output_type -> middleware.runtime.v1.Envelope
-	30, // [30:31] is the sub-list for method output_type
-	29, // [29:30] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	2,  // 24: middleware.runtime.v1.ToolManifest.approval:type_name -> middleware.runtime.v1.ToolApproval
+	26, // 25: middleware.runtime.v1.McpBinding.env:type_name -> middleware.runtime.v1.McpBinding.EnvEntry
+	27, // 26: middleware.runtime.v1.McpBinding.headers:type_name -> middleware.runtime.v1.McpBinding.HeadersEntry
+	3,  // 27: middleware.runtime.v1.Event.type:type_name -> middleware.runtime.v1.EventType
+	28, // 28: middleware.runtime.v1.Event.data:type_name -> google.protobuf.Struct
+	19, // 29: middleware.runtime.v1.ToolCallResult.error:type_name -> middleware.runtime.v1.ErrorInfo
+	4,  // 30: middleware.runtime.v1.RuntimeService.Channel:input_type -> middleware.runtime.v1.Envelope
+	4,  // 31: middleware.runtime.v1.RuntimeService.Channel:output_type -> middleware.runtime.v1.Envelope
+	31, // [31:32] is the sub-list for method output_type
+	30, // [30:31] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_middleware_runtime_v1_runtime_proto_init() }
@@ -2146,7 +2213,7 @@ func file_middleware_runtime_v1_runtime_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_middleware_runtime_v1_runtime_proto_rawDesc), len(file_middleware_runtime_v1_runtime_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      4,
 			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,

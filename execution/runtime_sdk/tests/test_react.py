@@ -501,6 +501,65 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(status, "failed")
         self.assertEqual(resumed.events.errors[0][0], "RESUME_VALUE_REQUIRED")
+    async def test_permission_resume_runs_the_call_once(self) -> None:
+        """A permission reply is a decision, so the call runs after it.
+
+        Treating it like an answer would feed the model a fake tool result and
+        the tool would never run.
+        """
+        history = capture(
+            session_id="",
+            run_id="run-react",
+            attempt=1,
+            runtime_name="react1",
+            step=1,
+            messages=[
+                Message(
+                    role="assistant",
+                    content="",
+                    tool_calls=(
+                        ToolCall(
+                            call_id="c1",
+                            name="danger",
+                            arguments_json="{}",
+                            invocation_id="inv-1",
+                        ),
+                    ),
+                ),
+            ],
+            last_event_seq=1,
+            pending_call={
+                "call_id": "c1",
+                "name": "danger",
+                "arguments_json": "{}",
+                "step": 1,
+                "invocation_id": "inv-1",
+                "kind": "permission",
+            },
+        )
+        provider = ScriptedProvider([LLMResponse(content="done")])
+        calls: list[dict[str, Any]] = []
+
+        runner = ReactAgent(provider)
+        ctx = _ctx(session_id=None, resume_from=history.encode(), resume_value={"approve": True})
+
+        async def fake_call_tool(name, arguments, **kwargs):
+            calls.append({"name": name, **kwargs})
+            return ToolResult(ok=True, result_json='{"ran":true}')
+
+        ctx.call_tool = fake_call_tool  # type: ignore[method-assign]
+
+        status = await runner.run(ctx)
+
+        self.assertEqual(status, "completed")
+        # The call is re-issued with the same invocation id, which is how the
+        # platform knows this is the approved call and not a new one.
+        self.assertEqual(calls[0]["name"], "danger")
+        self.assertEqual(calls[0]["invocation_id"], "inv-1")
+        sent, _tools = provider.calls[0]
+        self.assertEqual(sent[-1].role, "tool")
+        self.assertIn("ran", sent[-1].content)
+
     async def test_react_cancel_interrupts(self) -> None:
         provider = BlockingProvider()
         sender = FakeSender()

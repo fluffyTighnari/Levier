@@ -121,6 +121,9 @@ class PendingCall:
     # The Levier invocation id the tool-start event was emitted with, so the
     # resumed attempt can close that event pair.
     invocation_id: str = ""
+    # "answer" means the reply is the result; "permission" means the reply is a
+    # decision and the call still has to run.
+    kind: str = "answer"
 
 
 @dataclass

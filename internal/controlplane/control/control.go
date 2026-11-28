@@ -49,9 +49,16 @@ type Config struct {
 	LocalTools           LocalToolCanceller
 	ModelProviders       ModelProviderResolver
 	Checkpoints          CheckpointStore
+	// Approvals records the decision when a person answers a tool approval.
+	Approvals            ApprovalDecider
 	DaemonAvailable      func(daemonID string) bool
 	Logger               *slog.Logger
 	Metrics              *observe.Registry
+}
+
+// ApprovalDecider records a person's decision on a pending tool call.
+type ApprovalDecider interface {
+	DecideApproval(ctx context.Context, runID string, approved bool) (string, error)
 }
 
 // ToolInvoker routes one ToolCallRequest.

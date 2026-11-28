@@ -62,7 +62,7 @@ func (r *Registry) AssembleTaskMaterials(ctx context.Context, appID string) (Tas
 	}
 	localRows, err := r.pool.Query(ctx, `
 		SELECT tool_id, scope, app_id, name, description, schema_json,
-		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json
+		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json, approval
 		FROM tool_defs
 		WHERE scope = 'local' AND app_id = $1
 		ORDER BY name
@@ -76,7 +76,7 @@ func (r *Registry) AssembleTaskMaterials(ctx context.Context, appID string) (Tas
 	}
 	globalRows, err := r.pool.Query(ctx, `
 		SELECT tool_id, scope, app_id, name, description, schema_json,
-		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json
+		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json, approval
 		FROM tool_defs
 		WHERE scope = 'global'
 		ORDER BY name

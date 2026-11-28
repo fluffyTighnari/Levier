@@ -20,7 +20,10 @@ const (
 	CodeToolNotFound                 Code = "TOOL_NOT_FOUND"
 	CodeToolTimeout                  Code = "TOOL_TIMEOUT"
 	CodeToolDenied                   Code = "TOOL_DENIED"
-	CodeToolExecError                Code = "TOOL_EXEC_ERROR"
+	// CodeToolApprovalRequired means the call is waiting for a person; the
+	// runtime pauses the run and retries the same invocation once approved.
+	CodeToolApprovalRequired Code = "TOOL_APPROVAL_REQUIRED"
+	CodeToolExecError        Code = "TOOL_EXEC_ERROR"
 	CodeAppUnreachable               Code = "APP_UNREACHABLE"
 	CodeRunTimeout                   Code = "RUN_TIMEOUT"
 	CodeRunCancelled                 Code = "RUN_CANCELLED"
@@ -152,6 +155,7 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeToolNotFound:                 {retryable: false, status: 404},
 	CodeToolTimeout:                  {retryable: true, status: 504},
 	CodeToolDenied:                   {retryable: false, status: 403},
+	CodeToolApprovalRequired:         {retryable: false, status: 409},
 	CodeToolExecError:                {retryable: false, status: 502},
 	CodeAppUnreachable:               {retryable: true, status: 503},
 	CodeRunTimeout:                   {retryable: false, status: 504},

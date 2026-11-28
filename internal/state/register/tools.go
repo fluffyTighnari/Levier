@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -34,6 +35,22 @@ type GlobalToolInput struct {
 	ConfigJSON  string   `json:"config_json"`
 	TimeoutMS   int      `json:"timeout_ms"`
 	ACL         []string `json:"acl,omitempty"`
+	// Approval is "auto" or "human"; empty means auto.
+	Approval string `json:"approval,omitempty"`
+}
+
+// Approval policies a tool may declare.
+const (
+	ApprovalAuto  = "auto"
+	ApprovalHuman = "human"
+)
+
+// NormalizeApproval maps an empty or unknown value onto the safe default.
+func NormalizeApproval(value string) string {
+	if strings.EqualFold(strings.TrimSpace(value), ApprovalHuman) {
+		return ApprovalHuman
+	}
+	return ApprovalAuto
 }
 
 // ToolMaterial is one resolved tool for TaskAssign.
@@ -48,6 +65,8 @@ type ToolMaterial struct {
 	ConfigJSON  string
 	TimeoutMS   int
 	ACL         []string
+	// Approval is the normalized "auto" or "human" policy.
+	Approval string
 }
 
 // ReplaceLocalTools replaces all local tools for an App.
@@ -92,7 +111,7 @@ func (r *Registry) ReplaceLocalTools(ctx context.Context, appID string, tools []
 				version = tool_defs.version + 1,
 				updated_at = now()
 			RETURNING tool_id, scope, app_id, name, description, schema_json,
-			          executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json
+			          executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json, approval
 		`, "tool_"+id.New(), appID, input.Name, input.Description,
 			input.SchemaJSON, defaultTimeout(input.TimeoutMS)))
 		if err != nil {
@@ -132,8 +151,8 @@ func (r *Registry) UpsertGlobalTool(ctx context.Context, input GlobalToolInput) 
 	tool, err := scanToolMaterial(r.pool.QueryRow(ctx, `
 		INSERT INTO tool_defs (
 			tool_id, scope, app_id, name, description, schema_json,
-			executor_ref, config_json, timeout_ms, acl_json, version, created_at, updated_at
-		) VALUES ($1, 'global', NULL, $2, $3, $4, $5, $6, $7, $8, 1, now(), now())
+			executor_ref, config_json, timeout_ms, acl_json, approval, version, created_at, updated_at
+		) VALUES ($1, 'global', NULL, $2, $3, $4, $5, $6, $7, $8, $9, 1, now(), now())
 		ON CONFLICT (name) WHERE scope = 'global'
 		DO UPDATE SET
 			description = EXCLUDED.description,
@@ -142,12 +161,14 @@ func (r *Registry) UpsertGlobalTool(ctx context.Context, input GlobalToolInput) 
 			config_json = EXCLUDED.config_json,
 			timeout_ms = EXCLUDED.timeout_ms,
 			acl_json = EXCLUDED.acl_json,
+			approval = EXCLUDED.approval,
 			version = tool_defs.version + 1,
 			updated_at = now()
 		RETURNING tool_id, scope, app_id, name, description, schema_json,
-		          executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json
+		          executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json, approval
 	`, "tool_"+id.New(), input.Name, input.Description, input.SchemaJSON,
-		input.ExecutorRef, nullString(input.ConfigJSON), defaultTimeout(input.TimeoutMS), aclJSON))
+		input.ExecutorRef, nullString(input.ConfigJSON), defaultTimeout(input.TimeoutMS), aclJSON,
+		NormalizeApproval(input.Approval)))
 	if err != nil {
 		return ToolMaterial{}, fmt.Errorf("register: upsert global tool: %w", err)
 	}
@@ -170,7 +191,7 @@ func (r *Registry) ResolveToolDecision(ctx context.Context, appID, name string) 
 	}
 	local, err := scanToolMaterial(r.pool.QueryRow(ctx, `
 		SELECT tool_id, scope, app_id, name, description, schema_json,
-		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json
+		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json, approval
 		FROM tool_defs
 		WHERE scope = 'local' AND app_id = $1 AND name = $2
 	`, appID, name))
@@ -182,7 +203,7 @@ func (r *Registry) ResolveToolDecision(ctx context.Context, appID, name string) 
 	}
 	global, err := scanToolMaterial(r.pool.QueryRow(ctx, `
 		SELECT tool_id, scope, app_id, name, description, schema_json,
-		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json
+		       executor_ref, COALESCE(config_json, ''), timeout_ms, acl_json, approval
 		FROM tool_defs
 		WHERE scope = 'global' AND name = $1
 	`, name))
@@ -228,6 +249,7 @@ func scanToolMaterial(row pgx.Row) (ToolMaterial, error) {
 	if err := row.Scan(
 		&tool.ToolID, &tool.Scope, &appID, &tool.Name, &tool.Description,
 		&tool.SchemaJSON, &executorRef, &tool.ConfigJSON, &tool.TimeoutMS, &acl,
+		&tool.Approval,
 	); err != nil {
 		return ToolMaterial{}, err
 	}

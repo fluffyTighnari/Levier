@@ -112,12 +112,20 @@ func WithResultCache(ttl time.Duration, maxEntries int) InvokerOption {
 
 // Invoker routes one ToolCallRequest to a local or global executor.
 type Invoker struct {
-	resolver ToolResolver
-	local    LocalToolCaller
-	globals  *ExecutorRegistry
-	store    InvocationStore
-	state    *invocationState
-	metrics  *observe.Registry
+	resolver  ToolResolver
+	local     LocalToolCaller
+	globals   *ExecutorRegistry
+	store     InvocationStore
+	approvals ApprovalStore
+	state     *invocationState
+	metrics   *observe.Registry
+}
+
+// WithApprovalStore enables per-call approval for tools that request it.
+func WithApprovalStore(store ApprovalStore) InvokerOption {
+	return func(invoker *Invoker) {
+		invoker.approvals = store
+	}
 }
 
 // NewInvoker returns a tool invoker.
@@ -211,6 +219,12 @@ func (i *Invoker) execute(
 	request *runtimev1.ToolCallRequest,
 ) *runtimev1.ToolCallResult {
 	invocationID := request.GetInvocationId()
+	// Ask for a person's decision before claiming the invocation. Claiming first
+	// would leave an in-flight row that the retry then mistakes for a concurrent
+	// worker.
+	if early := i.approvalGate(ctx, runID, appID, request); early != nil {
+		return early
+	}
 	if i.store != nil {
 		owner, stored, err := i.store.Begin(ctx, invocationID, runID, request.GetToolName())
 		if err != nil {
@@ -227,6 +241,12 @@ func (i *Invoker) execute(
 	}
 
 	result := i.invokeOnce(ctx, runID, appID, request)
+	// A pending approval is not an outcome: the call has not run yet and the
+	// retry after the answer must be evaluated again. Recording it would make
+	// the retry return this same "ask a person" answer forever.
+	if isApprovalPending(result) {
+		return result
+	}
 	if i.store != nil {
 		var err error
 		if result.GetOk() {
@@ -240,6 +260,52 @@ func (i *Invoker) execute(
 	}
 	i.state.put(invocationID, result)
 	return result
+}
+
+// approvalGate returns a result when the call must not run yet, or nil when it
+// may proceed. It only looks at the tool's declared policy.
+func (i *Invoker) approvalGate(
+	ctx context.Context,
+	runID, appID string,
+	request *runtimev1.ToolCallRequest,
+) *runtimev1.ToolCallResult {
+	if i.approvals == nil {
+		return nil
+	}
+	tool, resolution, err := i.resolver.ResolveToolDecision(ctx, appID, request.GetToolName())
+	if err != nil || resolution != register.ResolutionFound || tool.Approval != register.ApprovalHuman {
+		return nil
+	}
+	decision, err := i.gateApproval(ctx, runID, request.GetInvocationId(), tool.Name)
+	if err != nil {
+		return toolError(request.GetInvocationId(), string(errs.CodeToolExecError), err.Error(), false)
+	}
+	switch decision {
+	case DecisionApproved:
+		return nil
+	case DecisionDenied:
+		return toolError(request.GetInvocationId(), string(errs.CodeToolDenied), "a person denied this tool call", false)
+	default:
+		return toolError(request.GetInvocationId(), string(errs.CodeToolApprovalRequired), "this tool needs a person to approve the call", false)
+	}
+}
+
+// isApprovalPending reports the "a person must decide first" answer, which is
+// transient and must never be cached or stored as a result.
+func isApprovalPending(result *runtimev1.ToolCallResult) bool {
+	return result != nil && result.GetError().GetCode() == string(errs.CodeToolApprovalRequired)
+}
+
+// gateApproval records the waiting call and returns the person's decision, or an
+// empty string while the call is still waiting.
+func (i *Invoker) gateApproval(
+	ctx context.Context,
+	runID, invocationID, toolName string,
+) (string, error) {
+	if i.approvals == nil {
+		return "", errors.New("tool approval storage is not configured")
+	}
+	return i.approvals.RequestApproval(ctx, runID, invocationID, toolName)
 }
 
 // invokeOnce performs routing and execution without idempotency.
@@ -264,6 +330,25 @@ func (i *Invoker) invokeOnce(
 	}
 	if strings.HasPrefix(tool.Name, "mcp__") {
 		return toolError(request.GetInvocationId(), string(errs.CodeToolNotFound), "MCP tools are routed by the MCP runtime", false)
+	}
+
+	// A tool that asks for approval never runs on the first request: the call is
+	// recorded, the runtime turns the answer into a paused run, and the retry
+	// with the same invocation_id is what executes.
+	if tool.Approval == register.ApprovalHuman {
+		decision, err := i.gateApproval(ctx, runID, request.GetInvocationId(), tool.Name)
+		if err != nil {
+			return toolError(request.GetInvocationId(), string(errs.CodeToolExecError), err.Error(), false)
+		}
+		switch decision {
+		case DecisionApproved:
+			// Fall through and execute; the row is keyed by this invocation, so a
+			// later call to the same tool cannot reuse this answer.
+		case DecisionDenied:
+			return toolError(request.GetInvocationId(), string(errs.CodeToolDenied), "a person denied this tool call", false)
+		default:
+			return toolError(request.GetInvocationId(), string(errs.CodeToolApprovalRequired), "this tool needs a person to approve the call", false)
+		}
 	}
 
 	timeout := time.Duration(request.GetTimeoutMs()) * time.Millisecond

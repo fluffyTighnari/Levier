@@ -11,9 +11,24 @@ import (
 	"time"
 
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
+	"github.com/fluffyTighnari/levier/internal/runtime/gateway"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
+
+// approvalDecision reads a permission reply out of a resume payload.
+
+// approvalDecision reads {"approve": true|false} from a resume payload. Anything
+// else (a plain answer, a free-form reply) is not a permission decision.
+func approvalDecision(resume json.RawMessage) (bool, bool) {
+	var payload struct {
+		Approve *bool `json:"approve"`
+	}
+	if err := json.Unmarshal(resume, &payload); err != nil || payload.Approve == nil {
+		return false, false
+	}
+	return *payload.Approve, true
+}
 
 // ResumeRun requeues a waiting run and schedules its next dispatch attempt.
 func (c *Control) ResumeRun(ctx context.Context, runID string, resume json.RawMessage) (runstore.Run, error) {
@@ -26,6 +41,18 @@ func (c *Control) ResumeRun(ctx context.Context, runID string, resume json.RawMe
 	}
 	if run.Status != runstore.StatusWaiting {
 		return run, runstore.ErrRunNotResumable
+	}
+	// A waiting run may be waiting for a tool approval rather than for a plain
+	// answer. Stamp that decision before requeueing, so the retried call finds
+	// it. Nobody decided (the payload is not a permission reply) is not an
+	// error: the runtime treats an absent decision as "still waiting".
+	if c.cfg.Approvals != nil && resume != nil {
+		if approved, ok := approvalDecision(resume); ok {
+			if _, err := c.cfg.Approvals.DecideApproval(ctx, runID, approved); err != nil &&
+				!errors.Is(err, gateway.ErrNoPendingApproval) {
+				return runstore.Run{}, fmt.Errorf("record tool approval: %w", err)
+			}
+		}
 	}
 	requeued, err := c.runs.RequeueRunWithResume(ctx, runID, resume)
 	if err != nil {

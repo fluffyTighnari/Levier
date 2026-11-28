@@ -183,6 +183,17 @@ enum ToolScope {
   GLOBAL = 2;
 }
 
+// ToolApproval says whether a person must approve a call before it runs.
+//
+// It is separate from scope and from any access control list: those answer "may
+// this app use the tool", this answers "must someone confirm this call".
+enum ToolApproval {
+  // TOOL_APPROVAL_AUTO is the default: the call runs immediately.
+  TOOL_APPROVAL_AUTO = 0;
+  // TOOL_APPROVAL_HUMAN pauses the run until a person decides.
+  TOOL_APPROVAL_HUMAN = 1;
+}
+
 // ToolManifest describes one tool exposed to the model.
 message ToolManifest {
   // name is the tool name.
@@ -193,6 +204,8 @@ message ToolManifest {
   string input_schema_json = 3;
   // scope is for daemon observability; routing happens in middleware.
   ToolScope scope = 4;
+  // approval says whether a person must confirm a call to this tool.
+  ToolApproval approval = 5;
 }
 
 // McpBinding describes one resolved MCP connection.

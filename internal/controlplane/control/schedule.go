@@ -386,11 +386,16 @@ func toolManifests(tools []register.ToolMaterial) []*runtimev1.ToolManifest {
 		if tool.Scope == "local" {
 			scope = runtimev1.ToolScope_LOCAL
 		}
+		approval := runtimev1.ToolApproval_TOOL_APPROVAL_AUTO
+		if tool.Approval == register.ApprovalHuman {
+			approval = runtimev1.ToolApproval_TOOL_APPROVAL_HUMAN
+		}
 		result = append(result, &runtimev1.ToolManifest{
 			Name:            tool.Name,
 			Description:     tool.Description,
 			InputSchemaJson: tool.SchemaJSON,
 			Scope:           scope,
+			Approval:        approval,
 		})
 	}
 	return result

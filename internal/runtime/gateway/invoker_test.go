@@ -14,6 +14,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
+	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
 	"github.com/fluffyTighnari/levier/internal/state/register"
@@ -70,6 +71,98 @@ func requestWithID(invocationID, name string) *runtimev1.ToolCallRequest {
 	return &runtimev1.ToolCallRequest{
 		InvocationId: invocationID, ToolName: name, ArgumentsJson: `{"q":"x"}`,
 	}
+}
+
+// fakeApprovals answers with a fixed decision and records the calls.
+type fakeApprovals struct {
+	decision    string
+	requests    int
+	decided     string
+	decideError error
+}
+
+func (f *fakeApprovals) RequestApproval(_ context.Context, _, _, _ string) (string, error) {
+	f.requests++
+	return f.decision, nil
+}
+
+func (f *fakeApprovals) DecideApproval(_ context.Context, runID string, approved bool) (string, error) {
+	if f.decideError != nil {
+		return "", f.decideError
+	}
+	f.decided = runID
+	if approved {
+		return "inv-approval", nil
+	}
+	return "inv-approval", nil
+}
+
+// A human-approved tool must not run on the first request: it asks, and only the
+// retry with the same invocation runs. Otherwise an approval would be an honour
+// system rather than a gate.
+func TestInvokeApprovalGatesExecution(t *testing.T) {
+	resolver := &fakeResolver{tools: map[string]register.ToolMaterial{
+		"danger": {Name: "danger", Scope: "local", TimeoutMS: 1000, Approval: register.ApprovalHuman},
+	}}
+
+	t.Run("pending does not execute", func(t *testing.T) {
+		local := &fakeLocal{result: connection.LocalToolResult{OK: true, ResultJSON: "ran"}}
+		approvals := &fakeApprovals{}
+		invoker := NewInvoker(resolver, local, nil, WithApprovalStore(approvals))
+
+		result := invoker.Invoke(context.Background(), "run-1", "app-1", requestWithID("inv-a", "danger"))
+		if code := result.GetError().GetCode(); code != string(errs.CodeToolApprovalRequired) {
+			t.Fatalf("code = %q, want approval required", code)
+		}
+		if local.request.InvocationID != "" {
+			t.Fatal("the tool ran before a person approved it")
+		}
+		if approvals.requests != 1 {
+			t.Fatalf("approval requests = %d, want 1", approvals.requests)
+		}
+	})
+
+	t.Run("approved executes", func(t *testing.T) {
+		local := &fakeLocal{result: connection.LocalToolResult{OK: true, ResultJSON: "ran"}}
+		approvals := &fakeApprovals{decision: DecisionApproved}
+		invoker := NewInvoker(resolver, local, nil, WithApprovalStore(approvals))
+
+		result := invoker.Invoke(context.Background(), "run-1", "app-1", requestWithID("inv-b", "danger"))
+		if !result.GetOk() || result.GetResultJson() != "ran" {
+			t.Fatalf("result = %+v", result)
+		}
+	})
+
+	t.Run("denied does not execute", func(t *testing.T) {
+		local := &fakeLocal{result: connection.LocalToolResult{OK: true, ResultJSON: "ran"}}
+		approvals := &fakeApprovals{decision: DecisionDenied}
+		invoker := NewInvoker(resolver, local, nil, WithApprovalStore(approvals))
+
+		result := invoker.Invoke(context.Background(), "run-1", "app-1", requestWithID("inv-c", "danger"))
+		if code := result.GetError().GetCode(); code != string(errs.CodeToolDenied) {
+			t.Fatalf("code = %q, want denied", code)
+		}
+		if local.request.InvocationID != "" {
+			t.Fatal("a denied tool still ran")
+		}
+	})
+
+	t.Run("auto tool is unaffected", func(t *testing.T) {
+		autoResolver := &fakeResolver{tools: map[string]register.ToolMaterial{
+			"plain": {Name: "plain", Scope: "local", TimeoutMS: 1000},
+		}}
+		local := &fakeLocal{result: connection.LocalToolResult{OK: true, ResultJSON: "ran"}}
+		approvals := &fakeApprovals{}
+		invoker := NewInvoker(autoResolver, local, nil, WithApprovalStore(approvals))
+
+		result := invoker.Invoke(context.Background(), "run-1", "app-1", requestWithID("inv-d", "plain"))
+		if !result.GetOk() {
+			t.Fatalf("result = %+v", result)
+		}
+		if approvals.requests != 0 {
+			t.Fatalf("approval requests = %d, want 0", approvals.requests)
+		}
+	})
 }
 
 func TestInvokeLocalSuccess(t *testing.T) {

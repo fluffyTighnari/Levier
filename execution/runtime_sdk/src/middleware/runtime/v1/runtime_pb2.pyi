@@ -21,6 +21,11 @@ class ToolScope(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     LOCAL: _ClassVar[ToolScope]
     GLOBAL: _ClassVar[ToolScope]
 
+class ToolApproval(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    TOOL_APPROVAL_AUTO: _ClassVar[ToolApproval]
+    TOOL_APPROVAL_HUMAN: _ClassVar[ToolApproval]
+
 class EventType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     EVENT_TYPE_UNSPECIFIED: _ClassVar[EventType]
@@ -40,6 +45,8 @@ LONGTERM: RuntimeType
 TOOL_SCOPE_UNSPECIFIED: ToolScope
 LOCAL: ToolScope
 GLOBAL: ToolScope
+TOOL_APPROVAL_AUTO: ToolApproval
+TOOL_APPROVAL_HUMAN: ToolApproval
 EVENT_TYPE_UNSPECIFIED: EventType
 RUN_STATUS: EventType
 MESSAGE_DELTA: EventType
@@ -209,16 +216,18 @@ class ModelProfile(_message.Message):
     def __init__(self, provider: _Optional[str] = ..., model: _Optional[str] = ..., api_key: _Optional[str] = ..., base_url: _Optional[str] = ..., params: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
 class ToolManifest(_message.Message):
-    __slots__ = ("name", "description", "input_schema_json", "scope")
+    __slots__ = ("name", "description", "input_schema_json", "scope", "approval")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     INPUT_SCHEMA_JSON_FIELD_NUMBER: _ClassVar[int]
     SCOPE_FIELD_NUMBER: _ClassVar[int]
+    APPROVAL_FIELD_NUMBER: _ClassVar[int]
     name: str
     description: str
     input_schema_json: str
     scope: ToolScope
-    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., input_schema_json: _Optional[str] = ..., scope: _Optional[_Union[ToolScope, str]] = ...) -> None: ...
+    approval: ToolApproval
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., input_schema_json: _Optional[str] = ..., scope: _Optional[_Union[ToolScope, str]] = ..., approval: _Optional[_Union[ToolApproval, str]] = ...) -> None: ...
 
 class McpBinding(_message.Message):
     __slots__ = ("server_name", "transport", "command", "args", "env", "url", "headers", "allowed_tools", "namespace")

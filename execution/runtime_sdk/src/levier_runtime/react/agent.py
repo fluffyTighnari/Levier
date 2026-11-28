@@ -14,6 +14,7 @@ from typing import Any, Sequence
 from levier_runtime import RunContext
 
 from levier_agent_core import (
+    SuspendRun,
     AgentCore,
     LLMResponse as CoreLLMResponse,
     Message as CoreMessage,
@@ -45,6 +46,9 @@ from levier_runtime.llm.base import (
     ToolSpec,
 )
 from levier_runtime.react.checkpoint import CheckpointError, CheckpointState, capture
+
+# The platform answers a call this way when a person has to approve it first.
+APPROVAL_REQUIRED_CODE = "TOOL_APPROVAL_REQUIRED"
 from levier_runtime.tools.base import ToolProvider, ToolResult, as_tool_provider
 
 _DEFAULT_MAX_STEPS = 32
@@ -114,40 +118,65 @@ class ReactAgent:
                     messages = list(resume.messages) + messages
 
             if resume.pending_call:
-                if not ctx.resume_value_set:
-                    await self._emit_error(
-                        ctx,
-                        "RESUME_VALUE_REQUIRED",
-                        "run is paused waiting for an answer; resume it with one",
-                    )
-                    return "failed"
-                # The answer completes the tool call the run stopped on.
                 pending = resume.pending_call
-                answer = json.dumps({"answer": ctx.resume_value}, ensure_ascii=False)
-                messages.append(
-                    Message(
-                        role="tool",
-                        name=str(pending.get("name", "")),
-                        tool_call_id=str(pending.get("call_id", "")),
-                        content=answer,
+                if pending.get("kind") == "permission":
+                    # The answer was a decision, so the call still has to run. A
+                    # denial comes back as the tool result and the model reacts
+                    # to it like any other tool error.
+                    result = await ctx.call_tool(
+                        str(pending.get("name", "")),
+                        str(pending.get("arguments_json") or "{}"),
+                        timeout_ms=None,
+                        invocation_id=str(pending.get("invocation_id") or ""),
                     )
-                )
-                start_step = max(1, resume.step + 1)
-                # Close the tool-start event the paused attempt left open, so an
-                # observer does not see a call that never finishes.
-                if pending.get("invocation_id"):
-                    await ctx.emit(
-                        "TOOL_CALL_END",
-                        {
-                            "invocation_id": str(pending["invocation_id"]),
-                            "tool_name": str(pending.get("name", "")),
-                            "tool_scope": "runtime",
-                            "ok": True,
-                            "result_json": answer,
-                            "duration_ms": 0,
-                            "resumed": True,
-                        },
+                    messages.append(
+                        Message(
+                            role="tool",
+                            name=str(pending.get("name", "")),
+                            tool_call_id=str(pending.get("call_id", "")),
+                            content=result.result_json
+                            if result.ok
+                            else json.dumps(
+                                {"code": result.error_code, "message": result.error_message},
+                                ensure_ascii=False,
+                            ),
+                        )
                     )
+                    start_step = max(1, resume.step + 1)
+                else:
+                    if not ctx.resume_value_set:
+                        await self._emit_error(
+                            ctx,
+                            "RESUME_VALUE_REQUIRED",
+                            "run is paused waiting for an answer; resume it with one",
+                        )
+                        return "failed"
+                    # The answer completes the tool call the run stopped on.
+                    answer = json.dumps({"answer": ctx.resume_value}, ensure_ascii=False)
+                    messages.append(
+                        Message(
+                            role="tool",
+                            name=str(pending.get("name", "")),
+                            tool_call_id=str(pending.get("call_id", "")),
+                            content=answer,
+                        )
+                    )
+                    start_step = max(1, resume.step + 1)
+                    # Close the tool-start event the paused attempt left open, so
+                    # an observer does not see a call that never finishes.
+                    if pending.get("invocation_id"):
+                        await ctx.emit(
+                            "TOOL_CALL_END",
+                            {
+                                "invocation_id": str(pending["invocation_id"]),
+                                "tool_name": str(pending.get("name", "")),
+                                "tool_scope": "runtime",
+                                "ok": True,
+                                "result_json": answer,
+                                "duration_ms": 0,
+                                "resumed": True,
+                            },
+                        )
 
         try:
             tools = [_tool_from_context(tool) for tool in ctx.tools]
@@ -238,6 +267,9 @@ class ReactAgent:
                         "arguments_json": result.pending_call.arguments_json,
                         "step": result.pending_call.step,
                         "invocation_id": result.pending_call.invocation_id,
+                        # Without this the resume treats a permission request as
+                        # a plain answer and never runs the call.
+                        "kind": result.pending_call.kind,
                     }
                 try:
                     await self._save_checkpoint(
@@ -325,6 +357,10 @@ class _ContextToolProvider:
                 timeout_ms=timeout_ms,
                 invocation_id=call.invocation_id,
             )
+        if result.error_code == APPROVAL_REQUIRED_CODE:
+            # The platform wants a person's decision. Pause instead of feeding
+            # the model a fake result; the resumed attempt runs the call.
+            raise SuspendRun(kind="permission")
         return ToolResult(
             ok=result.ok,
             result_json=result.result_json,

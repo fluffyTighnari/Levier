@@ -266,6 +266,7 @@ func runServer(args []string) {
 		localTools = appPlane
 		localToolCaller = appPlane
 	}
+	toolApprovals := gateway.NewPostgresApprovalStore(pool)
 	toolInvoker := gateway.NewInvoker(
 		registry,
 		localToolCaller,
@@ -274,6 +275,7 @@ func runServer(args []string) {
 			"builtin:webhook": executor.NewWebhook(),
 		}),
 		gateway.WithInvocationStore(gateway.NewPostgresInvocationStore(pool)),
+		gateway.WithApprovalStore(toolApprovals),
 		gateway.WithMetrics(metrics),
 	)
 	controlCfg := control.Config{
@@ -286,6 +288,7 @@ func runServer(args []string) {
 		LocalTools:     localTools,
 		ModelProviders: registry,
 		Checkpoints:    runs,
+		Approvals:      toolApprovals,
 		Metrics:        metrics,
 	}
 	var controller *control.Control

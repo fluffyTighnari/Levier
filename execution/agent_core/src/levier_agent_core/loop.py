@@ -186,8 +186,8 @@ class AgentCore:
                         result = await _with_timeout(self.tools.call(call), spec.tool_timeout_ms)
                     except asyncio.CancelledError:
                         raise
-                    except SuspendRun:
-                        # The tool needs an answer from outside. Stop here and
+                    except SuspendRun as suspend:
+                        # The tool needs something from outside. Stop here and
                         # keep the call so a resumed attempt can resolve it.
                         pending = PendingCall(
                             call_id=call.call_id,
@@ -195,6 +195,7 @@ class AgentCore:
                             arguments_json=call.arguments_json,
                             step=step,
                             invocation_id=call.invocation_id,
+                            kind=getattr(suspend, "kind", "answer"),
                         )
                         status = "waiting"
                         break
