@@ -27,7 +27,7 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 	-X github.com/fluffyTighnari/levier/internal/platform/version.Commit=$(COMMIT) \
 	-X github.com/fluffyTighnari/levier/internal/platform/version.Built=$(BUILD_TIME)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test mvp-demo mvp-demo-react fault-matrix i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test mvp-demo mvp-demo-react fault-matrix i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -206,3 +206,6 @@ docker-reset:
 
 counter-agent-test:
 	PYTHONPATH="sdk/levier/src$(PYTHONPATH_SEP)sdk/python/src" $(PYTHON) -m unittest discover -s examples/counter_agent/tests -p 'test_*.py' -v
+
+crewai-agent-test:
+	PYTHONPATH="execution/runtime_sdk/src$(PYTHONPATH_SEP)examples/crewai_agent" $(PYTHON) -m unittest discover -s examples/crewai_agent/tests -v

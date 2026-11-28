@@ -15,8 +15,11 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Iterator, Mapping, Sequence
 
 from .ids import new_ulid
-from .mcp import McpRuntimeClient, McpRuntimeError
 from .types import McpBinding, ToolResult, ToolSpec
+
+# The MCP client is imported inside the functions that open a session: a runtime
+# without MCP bindings should not pay for it, and importing the SDK must not pull
+# it in.
 
 
 _Caller = Callable[[str, str], Awaitable[ToolResult]]
@@ -57,7 +60,7 @@ class Toolbox(Sequence[Tool]):
         self,
         tools: Sequence[Tool],
         *,
-        mcp: McpRuntimeClient | None = None,
+        mcp: Any | None = None,
         sessions: Sequence[str] = (),
         logger: Any = None,
     ) -> None:
@@ -78,7 +81,7 @@ class Toolbox(Sequence[Tool]):
             seen.add(spec.name)
             tools.append(_local_tool(ctx, spec))
 
-        mcp_client: McpRuntimeClient | None = None
+        mcp_client = None
         sessions: list[str] = []
         if ctx.mcp_bindings:
             socket_path = _mcp_socket()
@@ -87,6 +90,8 @@ class Toolbox(Sequence[Tool]):
                     "MCP bindings were provided but no MCP runtime socket is configured"
                 )
             else:
+                from .mcp import McpRuntimeClient
+
                 mcp_client = McpRuntimeClient(socket_path)
                 for binding in ctx.mcp_bindings:
                     session_id, mcp_tools = await _open_mcp(ctx, mcp_client, binding)
@@ -187,9 +192,11 @@ def _local_tool(ctx: Any, spec: ToolSpec) -> Tool:
 
 async def _open_mcp(
     ctx: Any,
-    client: McpRuntimeClient,
+    client: Any,
     binding: McpBinding,
 ) -> tuple[str, list[Tool]]:
+    from .mcp import McpRuntimeError
+
     try:
         session = await client.open(binding)
     except McpRuntimeError as exc:
@@ -216,6 +223,8 @@ async def _open_mcp(
             _name: str = spec.name,
             _session: str = session.session_id,
         ) -> ToolResult:
+            from .mcp import McpRuntimeError
+
             invocation_id = invocation_id or new_ulid()
             started = time.monotonic()
             await ctx._emit_safe(

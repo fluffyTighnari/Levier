@@ -4,6 +4,7 @@
 
 ```text
 counter_agent/        推荐：Python SDK 薄 App（@tool + App）
+crewai_agent/         CrewAI 接入示例 run(ctx)：一个 run 一个 Crew，不保证 resume
 http_client/          只验证 HTTP 的最小客户端
 node_counter_agent/   Node.js 原生 WebSocket 参考 App
 ```

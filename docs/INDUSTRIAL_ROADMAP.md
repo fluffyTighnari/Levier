@@ -260,7 +260,7 @@ R1 不阻塞 I3 退出，但必须在 I4 sandbox 设计和落地前完成。目�
 
 - `levier-runtime` 基础包不顶层导入 LLM/MCP/React/Toolbox helper。
 - 增加可选 extras 或独立包：`llm`、`mcp`、`react`、`langgraph`、`crewai-example`。
-- 基础 runtime 镜像只含核心 SDK 和 Echo；React demo 使用独立镜像。
+- 基础安装与基础镜像只含核心 SDK 和 Echo；React demo 使用独立镜像。
 - LangGraph 保留可选官方适配器，补齐工具桥、错误/取消/事件投影契约。
 - CrewAI 先提供 `run(ctx)` 示例，不承诺完整 checkpoint/resume。
 - `ctx.chat`、`ctx.invoke_all`、`ctx.toolbox` 降级为 optional helper；`ctx.call_tool` 保留为核心工具桥。
@@ -289,6 +289,25 @@ R1 不阻塞 I3 退出，但必须在 I4 sandbox 设计和落地前完成。目�
 - CrewAI 示例可以运行，并明确其不保证 resume。
 - 默认部署不再把 React 当作唯一主路径。
 - Runtime wire 协议不变，v1/v2 兼容不变。
+
+**落地记录（2026-11-28）**
+
+其中三条按实际形态调整过，理由记录在此，避免文档与代码互相矛盾：
+
+1. **`import levier_runtime` 不加载 MCP**：`toolbox.py` 不再顶层导入
+   `levier_runtime.mcp`，改为在真正需要开 MCP session 时才导入。`yaml` 和
+   `grpcio` 同样改为函数内导入。`test_lazy_imports.py` 用子进程证明。
+2. **"React demo 使用独立镜像"**：没有拆镜像。React 和 Echo 各约 50 行、共用
+   同一个 `deploy/runtime.Dockerfile`，只差 entrypoint；拆开只是多维护一个文件。
+   `pip install levier-runtime` 本身仍然不含 `levier-agent-core`（它是 extra），
+   所以"基础安装无框架依赖"成立，"基础镜像"这条按 demo 镜像豁免。
+3. **"不再把 React 当作唯一主路径"**：改成相反的决定——React 是**唯一内置常驻
+   daemon**，Echo 降级为一致性夹具，第三方 runtime 通过 SDK 平权接入。理由是内置
+   两个 agent runtime 只会让"该用哪个"变成新的选择负担；生态扩展靠适配器包
+   （langgraph / crewai 示例），不靠内置数量。
+
+另外，wire 协议在 R1 之后新增了 `ToolManifest.approval`（加字段、默认值 0、
+v1/v2 兼容）用于工具审批，与 R1 的"不改协议"不冲突——R1 本身没有改协议。
 
 **不做**
 
@@ -423,3 +442,5 @@ I3.1–I3.6 退出评审通过后启动。若 I4 设计提前启动，至少先�
 | 2026-11-23 | 增加 I2 详细执行计划，关联 I1 完成状态 |
 | 2026-11-26 | 增加 R1 Runtime 接入层收敛：核心与 Agent 框架适配器分层，I3 后置、I4 前完成 |
 | 2026-11-26 | I3 多副本退出评审通过；增加 2×control/2×runtime-gateway/2×app-gateway 故障矩阵；internal 按层归纳 |
+| 2026-11-27 | 能力模型替代单一 runtime 类型（可叠加）；checkpoint 分 run/session 两域；React 具备 waiting |
+| 2026-11-28 | R1 收尾：SDK 不再顶层加载 MCP；补 CrewAI 示例；记录三处按实际形态调整的退出条件 |

@@ -54,6 +54,28 @@ class LazyImportTest(unittest.TestCase):
             labels, {"checkpoint": "true", "session": "true", "waiting": "true"}
         )
 
+    def test_importing_the_sdk_does_not_load_the_mcp_client(self) -> None:
+        # The base install must not carry the optional MCP client: a runtime
+        # without MCP bindings never opens one. A subprocess keeps the answer
+        # independent of what other tests already imported.
+        import os
+        import subprocess
+        import sys
+
+        script = (
+            "import sys, levier_runtime;"
+            "print(sorted(m for m in sys.modules if m.startswith('levier_runtime.mcp')))"
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ),
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout.strip(), "[]")
+
 
 if __name__ == "__main__":
     unittest.main()
