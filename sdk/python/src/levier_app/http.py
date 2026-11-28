@@ -184,8 +184,12 @@ class LevierClient:
         body: dict[str, Any] = {
             "name": app_name,
             "multiagent": False,
-            "tools": tools,
         }
+        # An empty list means "nothing to say", not "no tools": the tools this
+        # process can execute are declared in the bridge hello, and sending an
+        # empty list here would wipe the catalog for the process that serves them.
+        if tools:
+            body["tools"] = tools
         if mcp_refs is not None:
             body["mcp_refs"] = list(mcp_refs)
         response = self._request("POST", "/api/v1/apps", body=body)

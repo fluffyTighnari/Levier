@@ -50,8 +50,16 @@ Handler = Callable[[dict[str, Any]], Any]
 EventCallback = Callable[[dict[str, Any]], None]
 
 
-def hello_message(resume_cursor: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Return the App Bridge v2 handshake sent immediately after connect."""
+def hello_message(
+    resume_cursor: dict[str, Any] | None = None,
+    tools: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Return the App Bridge v2 handshake sent immediately after connect.
+
+    Declaring tools here (rather than in a separate call before connecting) is
+    what keeps the catalog honest: the tools the platform advertises are exactly
+    the ones this process can execute.
+    """
     message: dict[str, Any] = {
         "type": "hello",
         "protocol": PROTOCOL_VERSION,
@@ -62,6 +70,8 @@ def hello_message(resume_cursor: dict[str, Any] | None = None) -> dict[str, Any]
     }
     if resume_cursor:
         message["resume_cursor"] = resume_cursor
+    if tools:
+        message["tools"] = tools
     return message
 
 
@@ -456,7 +466,7 @@ class LevierApp:
         )
         ws = WebSocketClient.connect(url)
         try:
-            ws.send_json(hello_message(self._resume_cursor))
+            ws.send_json(hello_message(self._resume_cursor, self.tools_manifest()))
         except Exception:
             ws.close()
             raise

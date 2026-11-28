@@ -32,6 +32,11 @@ type HelloMessage struct {
 	AppID           string        `json:"app_id,omitempty"`
 	Capabilities    []string      `json:"capabilities,omitempty"`
 	ResumeCursor    *ResumeCursor `json:"resume_cursor,omitempty"`
+	// Tools are the local tools this connection can serve. A connection that
+	// declares some is the authoritative list for its app: the tools an App can
+	// actually execute are the only ones worth advertising, so declaring them at
+	// handshake keeps the catalog from drifting away from the running process.
+	Tools []ToolDefinition `json:"tools,omitempty"`
 }
 
 // ResumeCursor is the last event position the App has processed for one Run.

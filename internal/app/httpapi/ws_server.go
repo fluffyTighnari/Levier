@@ -9,14 +9,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/fluffyTighnari/levier/internal/contract"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/net/websocket"
+
+	"github.com/fluffyTighnari/levier/internal/state/register"
 
 	"github.com/fluffyTighnari/levier/internal/platform/id"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
@@ -292,6 +296,56 @@ type appConnectionMetadataUpdater interface {
 	UpdateConnectionMetadata(appID, connectionID string, protocolVersion int, capabilities []string)
 }
 
+// registerHelloTools adopts the tool list a connection declared at handshake.
+//
+// Only a connection that actually declares tools replaces the catalog: a client
+// that opens the bridge to read events or resume a run has no tools to offer, and
+// treating its empty list as "this app has none" would silently wipe the tools of
+// the process that does serve them.
+func (s *Server) registerHelloTools(appID string, tools []ToolDefinition) error {
+	inputs, err := helloToolInputs(tools)
+	if err != nil {
+		return err
+	}
+	if len(inputs) == 0 {
+		return nil
+	}
+	catalog, ok := s.apps.(CatalogRegistry)
+	if !ok {
+		return nil
+	}
+	if _, err := catalog.ReplaceLocalTools(context.Background(), appID, inputs); err != nil {
+		return fmt.Errorf("register hello tools: %w", err)
+	}
+	return nil
+}
+
+// helloToolInputs converts a declared tool list, returning nil for an empty one so
+// the caller can leave the catalog untouched.
+func helloToolInputs(tools []ToolDefinition) ([]register.ToolInput, error) {
+	if len(tools) == 0 {
+		return nil, nil
+	}
+	inputs := make([]register.ToolInput, 0, len(tools))
+	for _, tool := range tools {
+		name := strings.TrimSpace(tool.Name)
+		if name == "" {
+			return nil, errors.New("hello.tools[].name is required")
+		}
+		schema := string(tool.Schema)
+		if strings.TrimSpace(schema) == "" {
+			schema = "{}"
+		}
+		inputs = append(inputs, register.ToolInput{
+			Name:        name,
+			Description: tool.Description,
+			SchemaJSON:  schema,
+			TimeoutMS:   int(tool.TimeoutMS),
+		})
+	}
+	return inputs, nil
+}
+
 func (s *Server) handleHello(appConn *connection.AppConn, appID string, msg *HelloMessage) error {
 	if msg.AppID != "" && msg.AppID != appID {
 		return errors.New("hello.app_id does not match the authenticated app")
@@ -301,6 +355,9 @@ func (s *Server) handleHello(appConn *connection.AppConn, appID string, msg *Hel
 	appConn.SetCapabilities(msg.Capabilities)
 	if updater, ok := s.appHub.(appConnectionMetadataUpdater); ok {
 		updater.UpdateConnectionMetadata(appID, appConn.ConnectionID(), version, msg.Capabilities)
+	}
+	if err := s.registerHelloTools(appID, msg.Tools); err != nil {
+		return err
 	}
 	if version != contract.WSProtocolVersionV2 {
 		return nil
