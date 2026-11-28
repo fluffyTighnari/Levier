@@ -488,6 +488,40 @@ func TestHandleIncludesAssembledMaterials(t *testing.T) {
 	}
 }
 
+// A session run whose daemon is gone must end with a clear error instead of
+// waiting for its timeout or, worse, starting from an empty conversation.
+func TestHandleFailsSessionRunWhenItsDaemonIsGone(t *testing.T) {
+	runs := &fakeRuns{run: newRun()}
+	runs.run.Runtime = "longterm"
+	runs.run.RequiredCaps = []string{"session"}
+	runs.run.SessionID = "session-1"
+	sessions := &fakeSessions{session: runstore.Session{
+		SessionID: "session-1", LastDaemonID: "daemon-gone",
+	}}
+	// No daemon available at all.
+	hub := &fakeHub{}
+	ctrl := New(runs, hub, Config{AckTimeout: time.Second, Sessions: sessions})
+
+	if err := ctrl.Handle(context.Background(), testTask(), workflow.Lease{}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+
+	current, _ := runs.GetRun(context.Background(), "run-1")
+	if current.Status != runstore.StatusFailed {
+		t.Fatalf("status = %q, want failed", current.Status)
+	}
+	if len(runs.events) == 0 {
+		t.Fatal("no event explains the failure")
+	}
+	last := runs.events[len(runs.events)-1]
+	if last.Type != "ERROR" || !strings.Contains(string(last.Payload), "SESSION_STATE_UNAVAILABLE") {
+		t.Fatalf("last event = %s %s", last.Type, last.Payload)
+	}
+	if len(hub.sent) != 0 {
+		t.Fatalf("a stranger daemon was used: %d envelopes sent", len(hub.sent))
+	}
+}
+
 func TestHandleUsesSessionStickyScheduler(t *testing.T) {
 	runs := &fakeRuns{run: newRun()}
 	runs.run.Runtime = "longterm"

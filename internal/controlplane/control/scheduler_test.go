@@ -204,6 +204,35 @@ func TestSelectFiltersAndLeastLoaded(t *testing.T) {
 	}
 }
 
+func TestSelectRefusesToFallBackOffAStickyDaemon(t *testing.T) {
+	candidates := []Candidate{
+		capped("holder", "react1", map[string]string{"session": "true"}),
+		capped("stranger", "react1", map[string]string{"session": "true"}),
+	}
+
+	// The daemon that holds the conversation is gone: no other daemon may take
+	// the run, or it would answer from an empty history.
+	if _, ok := Select(candidates, PlacementRequest{
+		RuntimeName:          "react1",
+		RequiredCapabilities: []string{"session"},
+		StickyDaemonID:       "gone",
+		RequireSticky:        true,
+	}); ok {
+		t.Fatal("a stranger was picked for a sticky-required run")
+	}
+
+	// When the holder is present it is chosen even though it is not the least
+	// loaded, because nobody else may take the run.
+	if id, ok := Select(candidates, PlacementRequest{
+		RuntimeName:          "react1",
+		RequiredCapabilities: []string{"session"},
+		StickyDaemonID:       "holder",
+		RequireSticky:        true,
+	}); !ok || id != "holder" {
+		t.Fatalf("sticky pick = %q, %v, want holder", id, ok)
+	}
+}
+
 func TestSelectFullCapacity(t *testing.T) {
 	candidates := []Candidate{
 		candidate("d1", runtimev1.RuntimeType_NORMAL, 4, 4, nil, "echo1"),

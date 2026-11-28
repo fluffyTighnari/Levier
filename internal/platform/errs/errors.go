@@ -28,6 +28,9 @@ const (
 	CodeRunTimeout                   Code = "RUN_TIMEOUT"
 	CodeRunCancelled                 Code = "RUN_CANCELLED"
 	CodeRunNotResumable              Code = "RUN_NOT_RESUMABLE"
+	// CodeSessionStateUnavailable means the daemon that holds a session's
+	// conversation is gone, so the run cannot continue anywhere else.
+	CodeSessionStateUnavailable Code = "SESSION_STATE_UNAVAILABLE"
 	CodeDaemonLost                   Code = "DAEMON_LOST"
 	CodeMaxAttemptsExceeded          Code = "MAX_ATTEMPTS_EXCEEDED"
 	CodeLeaseStale                   Code = "LEASE_STALE"

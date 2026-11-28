@@ -18,6 +18,7 @@ import (
 	runtimev1 "github.com/fluffyTighnari/levier/gen/middleware/runtime/v1"
 	"github.com/fluffyTighnari/levier/internal/contract/capability"
 	"github.com/fluffyTighnari/levier/internal/contract/protocol"
+	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
 	"github.com/fluffyTighnari/levier/internal/state/register"
@@ -117,6 +118,9 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 	// only correct target; without it the run would start from empty history.
 	if slices.Contains(requiredCaps, capability.Session) && run.SessionID != "" {
 		placement.StickyDaemonID = c.sessionDaemon(ctx, run)
+		// Only that daemon can continue the conversation, so placement must not
+		// fall back to a healthy-looking stranger.
+		placement.RequireSticky = placement.StickyDaemonID != ""
 	}
 	excluded := make(map[string]struct{})
 	// Remembered so the gate above can restore it when an attempt moves to a
@@ -280,10 +284,52 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 			leaseEpoch++
 		}
 	}
+	// A session run that could not get its daemon must not fall back to another
+	// one: the conversation is on that daemon, and placing it elsewhere would
+	// silently answer from an empty history.
+	if placement.StickyDaemonID != "" {
+		return c.failSessionRun(ctx, run, placement.StickyDaemonID)
+	}
 	return lastErr
 }
 
-// sessionDaemon returns the daemon that holds this session's conversation.
+// failSessionRun ends a session run whose daemon no longer holds the
+// conversation, instead of leaving it queued until the run timeout.
+func (c *Control) failSessionRun(
+	ctx context.Context,
+	run runstore.Run,
+	daemonID string,
+) error {
+	failed, err := c.runs.Transition(ctx, runstore.Transition{
+		RunID:              run.RunID,
+		ExpectedStatus:     run.Status,
+		ToStatus:           runstore.StatusFailed,
+		ExpectedAttempt:    run.Attempt,
+		ExpectedLeaseEpoch: run.LeaseEpoch,
+	})
+	if err != nil {
+		if errors.Is(err, runstore.ErrRunNotAssignable) {
+			return nil
+		}
+		return fmt.Errorf("fail session run: %w", err)
+	}
+	message := fmt.Sprintf(
+		"session %q is held by daemon %q, which is not available; "+
+			"the conversation cannot continue elsewhere",
+		run.SessionID, daemonID,
+	)
+	c.appendMWError(ctx, failed, string(errs.CodeSessionStateUnavailable), message)
+	c.cancelTasks(ctx, run.RunID, "session state unavailable")
+	c.publishCompleted(run.AppID, run.RunID, runstore.StatusFailed, failed.Attempt)
+	c.log.Warn("control session state unavailable",
+		observe.FieldRunID, run.RunID,
+		observe.FieldTraceID, run.TraceID,
+		observe.FieldAppID, run.AppID,
+		observe.FieldSessionID, run.SessionID,
+		observe.FieldDaemonID, daemonID,
+	)
+	return nil
+}
 // It falls back to the run's own daemon so a retry still prefers the daemon it
 // was assigned to before.
 func (c *Control) sessionDaemon(ctx context.Context, run runstore.Run) string {

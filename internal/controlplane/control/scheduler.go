@@ -25,7 +25,11 @@ type PlacementRequest struct {
 	RequiredCapabilities []string
 	Labels               map[string]string
 	StickyDaemonID       string
-	ExcludeDaemonIDs     map[string]struct{}
+	// RequireSticky forbids any daemon other than StickyDaemonID. A session run
+	// needs it: the conversation is on that daemon, and another one would answer
+	// from an empty history.
+	RequireSticky    bool
+	ExcludeDaemonIDs map[string]struct{}
 }
 
 // Candidate is one schedulable daemon snapshot.
@@ -110,6 +114,9 @@ func candidateEligible(candidate Candidate, request PlacementRequest) bool {
 		return false
 	}
 	if _, excluded := request.ExcludeDaemonIDs[candidate.DaemonID]; excluded {
+		return false
+	}
+	if request.RequireSticky && candidate.DaemonID != request.StickyDaemonID {
 		return false
 	}
 	if !matchesCapabilities(candidate, request) {

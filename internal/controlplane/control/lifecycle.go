@@ -463,6 +463,34 @@ func (c *Control) cancelLocalTools(appID, runID, code, message string) {
 	}
 }
 
+// appendMWError records a control-plane refusal on the run's event stream, so
+// the App sees why the run failed instead of a bare status.
+func (c *Control) appendMWError(
+	ctx context.Context,
+	run runstore.Run,
+	code, message string,
+) {
+	payload, err := json.Marshal(map[string]any{
+		"code":      code,
+		"message":   message,
+		"retryable": false,
+	})
+	if err != nil {
+		return
+	}
+	if _, err := c.runs.AppendMWEvent(ctx, runstore.Event{
+		RunID:   run.RunID,
+		Type:    "ERROR",
+		Payload: payload,
+	}); err != nil {
+		c.log.Warn("control append mw error failed",
+			observe.FieldRunID, run.RunID,
+			"code", code,
+			"err", err,
+		)
+	}
+}
+
 func (c *Control) appendMWStatus(
 	ctx context.Context,
 	run runstore.Run,
