@@ -21,6 +21,11 @@ runtime:
     - checkpoint
     - session
     - waiting
+  # Where this runtime keeps a session's conversation. The control plane does not
+  # store it, so `none` means every session run starts from empty history.
+  session:
+    store: "file"
+    path: "/var/lib/levier/sessions"
   max_concurrent_runs: 4
   labels:
     pool: "local"

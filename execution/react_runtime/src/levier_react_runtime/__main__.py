@@ -18,6 +18,7 @@ from levier_runtime.human import register_ask_human
 from levier_runtime.llm import ProviderRouter
 from levier_runtime.react import ReactAgent
 from levier_runtime.runtime import Runtime
+from levier_runtime.session import from_config as session_store_from_config
 
 _SOURCE_CONFIG = Path(__file__).resolve().parents[2] / "react.example.yaml"
 _DEFAULT_CONFIG = (
@@ -33,7 +34,14 @@ _CAPABILITIES = RuntimeCapabilities(checkpoint=True, session=True, waiting=True)
 
 
 async def _serve(runtime: Runtime, _args) -> None:
-    agent = ReactAgent(ProviderRouter())
+    config = runtime.config
+    store = session_store_from_config(config.session_store, config.session_path)
+    if "session" in config.capabilities and store is None:
+        raise RuntimeError(
+            "this runtime declares the session capability but keeps no session "
+            "store; set runtime.session.store to memory or file"
+        )
+    agent = ReactAgent(ProviderRouter(), session_store=store)
 
     async def run(ctx: RunContext) -> str:
         # The model can ask a person and pause the run; the answer comes back as

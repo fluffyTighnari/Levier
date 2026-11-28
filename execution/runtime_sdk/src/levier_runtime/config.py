@@ -42,6 +42,9 @@ class RuntimeConfig:
     labels: Mapping[str, str] = field(default_factory=dict)
     log_level: str = "info"
     capabilities: Mapping[str, str] = field(default_factory=dict)
+    # How this runtime stores a session's conversation: none, memory, or file.
+    session_store: str = "none"
+    session_path: str = ""
 
 
 # _LEGACY_TYPE_CAPABILITIES maps the retired single-value placement type onto
@@ -190,6 +193,13 @@ def _parse_config(
     capabilities = declared.as_labels()
     max_concurrent_runs = _positive_int(runtime_data, "runtime.max_concurrent_runs", 4)
     labels = _string_map(runtime_data, "runtime.labels")
+    # Where this runtime keeps a session's conversation. The control plane never
+    # holds it, so a runtime that declares `session` must choose a real store.
+    session_data = runtime_data.get("session") or {}
+    if not isinstance(session_data, dict):
+        raise ConfigError("runtime.session must be a mapping")
+    session_store = _string(session_data, "runtime.session.store", "none").strip().lower()
+    session_path = _string(session_data, "runtime.session.path", "").strip()
     logging_data = _section(data, "logging", required=False)
     log_level = _string(logging_data, "logging.level", "info")
 
@@ -209,6 +219,8 @@ def _parse_config(
         labels=labels,
         log_level=log_level,
         capabilities=capabilities,
+        session_store=session_store,
+        session_path=session_path,
     )
 
 
@@ -219,6 +231,8 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> None:
     _set(data, "middleware", "auth_token_file", env.get("LEVIER_RUNTIME_TOKEN_FILE"))
     _set(data, "runtime", "name", env.get("LEVIER_RUNTIME_NAME"))
     _set(data, "runtime", "instance_id", env.get("LEVIER_RUNTIME_INSTANCE_ID"))
+    _set_session(data, "store", env.get("LEVIER_SESSION_STORE"))
+    _set_session(data, "path", env.get("LEVIER_SESSION_PATH"))
     _set(data, "runtime", "type", env.get("LEVIER_RUNTIME_TYPE"))
     _set(data, "runtime", "max_concurrent_runs", env.get("LEVIER_RUNTIME_MAX_CONCURRENT_RUNS"))
     capability_names = env.get("LEVIER_RUNTIME_CAPABILITIES")
@@ -337,6 +351,13 @@ def _set(data: dict[str, Any], section: str, key: str, value: str | None) -> Non
     if value is None:
         return
     _section(data, section, required=True)[key] = value
+
+
+def _set_session(data: dict[str, Any], key: str, value: str | None) -> None:
+    """Set one runtime.session.* value without creating an empty section."""
+    if value is None:
+        return
+    _section(_section(data, "runtime", required=True), "session", required=True)[key] = value
 
 
 def _deep_copy(value: Any) -> Any:

@@ -105,6 +105,8 @@ services:
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
     volumes:
       - mcp_socket:/run/levier
+      # Session conversations live on the runtime, not in the database.
+      - session_state:/var/lib/levier/sessions
     depends_on:
       levier:
         condition: service_healthy
@@ -176,3 +178,4 @@ services:
 volumes:
   pgdata:
   mcp_socket:
+  session_state:
