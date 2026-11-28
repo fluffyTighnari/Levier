@@ -56,17 +56,24 @@ async def run_graph(
     ctx: RunContext,
     graph: Any,
     *,
+    store: Any | None = None,
     thread_id: str | None = None,
     input_builder: InputBuilder | None = None,
     resume_value: Any = None,
     recursion_limit: int = 50,
     include_node_output: bool = False,
+    final_builder: Callable[[Any], str] | None = None,
 ) -> str:
     """Run one compiled graph and return ``completed``, ``waiting``, or ``failed``.
 
-    The graph must be compiled with a `LevierSaver`, because that saver is where
-    a resumed Levier checkpoint is restored. ``thread_id`` defaults to the
-    saver's, which defaults to the run's session id or run id.
+    The graph must be compiled with a `LevierSaver`, because that saver is where a
+    resumed Levier checkpoint is restored. ``thread_id`` defaults to the saver's,
+    which defaults to the run's session id or run id.
+
+    Pass ``store`` (a `levier_runtime.session.SessionStore`) to keep the
+    conversation on the runtime: the graph state is restored from it at the start
+    and written back when the run pauses or completes. Without it a session run
+    starts from an empty graph, because the platform no longer stores sessions.
     """
     saver = getattr(graph, "checkpointer", None)
     if saver is not None and not isinstance(saver, LevierSaver):
@@ -74,6 +81,22 @@ async def run_graph(
 
     if thread_id is None:
         thread_id = saver.thread_id if saver is not None else (ctx.session_id or ctx.run_id)
+
+    session_store = store if (store is not None and ctx.session_id) else None
+    if session_store is not None and saver is not None:
+        # The session's state first, so a retry's own checkpoint (loaded below)
+        # still wins when both exist.
+        try:
+            raw = await session_store.load(ctx.session_id)
+        except Exception as exc:  # store boundary
+            await ctx.error("SESSION_STORE_ERROR", str(exc), retryable=False)
+            return "failed"
+        if raw:
+            try:
+                saver.load(raw)
+            except LangGraphCheckpointError as exc:
+                await ctx.error("INVALID_SESSION_STATE", str(exc), retryable=False)
+                return "failed"
 
     resuming = bool(ctx.resume_from)
     if resuming:
@@ -125,10 +148,14 @@ async def run_graph(
     state = await graph.aget_state(config)
 
     if state.interrupts or state.next:
-        # `waiting` is only valid once state is saved, and the save must work
-        # with or without a session: the platform picks the storage domain.
+        # `waiting` is only valid once state is saved. It is saved twice on
+        # purpose: the platform copy resumes *this* run, the store copy is the
+        # conversation the *next* run of the session continues from.
         if saver is not None:
-            await ctx.checkpoint(saver.dump())
+            dump = saver.dump()
+            await ctx.checkpoint(dump)
+            if session_store is not None:
+                await session_store.save(ctx.session_id, dump)
         await ctx.emit_custom(
             "graph.interrupted",
             {
@@ -139,12 +166,65 @@ async def run_graph(
         )
         return "waiting"
 
+    if session_store is not None and saver is not None:
+        try:
+            await session_store.save(ctx.session_id, saver.dump())
+        except Exception as exc:  # store boundary
+            await ctx.error("SESSION_STORE_ERROR", str(exc), retryable=False)
+            return "failed"
+
     await ctx.emit_custom(
         "graph.completed",
         {"run_id": ctx.run_id, "thread_id": thread_id},
         schema_version="1",
     )
+    # A graph's answer is in its state, not in a message channel, so give the
+    # caller one hook to turn the final state into the run's reply.
+    if final_builder is not None:
+        try:
+            text = final_builder(state.values)
+        except Exception as exc:  # author code
+            await ctx.error("FINAL_BUILDER_ERROR", str(exc), retryable=False)
+            return "failed"
+        if text:
+            await ctx.reply(str(text))
     return "completed"
+
+
+def tool_caller(ctx: RunContext) -> Callable[..., Any]:
+    """Return a blocking tool caller usable inside a graph node.
+
+    LangGraph runs sync nodes on a worker thread, where there is no event loop, so
+    a node cannot simply ``await ctx.call_tool``. Create this once in ``run()``
+    (where the loop exists) and close over it in your nodes:
+
+        call = tool_caller(ctx)
+
+        def search_node(state):
+            result = call("search_places", {"city": state["city"]})
+            return {"places": result.result_json if result.ok else ""}
+
+    The call blocks that node — and only that node — until the platform answers.
+    """
+    import asyncio
+
+    loop = asyncio.get_running_loop()
+
+    def call(
+        name: str,
+        arguments: Any = None,
+        *,
+        timeout_ms: int | None = None,
+        timeout: float = 120.0,
+    ) -> Any:
+        if isinstance(arguments, str):
+            arguments_json = arguments
+        else:
+            arguments_json = json.dumps(arguments or {}, ensure_ascii=False)
+        coroutine = ctx.call_tool(name, arguments_json, timeout_ms=timeout_ms)
+        return asyncio.run_coroutine_threadsafe(coroutine, loop).result(timeout=timeout)
+
+    return call
 
 
 async def _emit_graph_event(

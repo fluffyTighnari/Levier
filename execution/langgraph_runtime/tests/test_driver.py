@@ -72,6 +72,8 @@ class FakeContext:
         self.checkpoint_calls = 0
         self.events: list[tuple[str, dict[str, Any], str]] = []
         self.errors: list[tuple[str, str, bool]] = []
+        self.replies: list[str] = []
+        self.tool_calls: list[tuple[str, str]] = []
 
     async def checkpoint(self, state: bytes) -> None:
         self.checkpoint_data = bytes(state)
@@ -88,6 +90,19 @@ class FakeContext:
 
     async def error(self, code: str, message: str, *, retryable: bool = False) -> None:
         self.errors.append((code, message, retryable))
+
+    async def reply(self, content: str) -> None:
+        self.replies.append(content)
+
+    async def call_tool(self, name: str, arguments_json: str, **kwargs: Any) -> Any:
+        self.tool_calls.append((name, arguments_json))
+
+        class _Result:
+            ok = True
+            result_json = "{\"ok\":true}"
+            error_code = ""
+
+        return _Result()
 
 
 class RunGraphTest(unittest.IsolatedAsyncioTestCase):
@@ -211,3 +226,86 @@ class RunGraphTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class SessionStoreTest(unittest.IsolatedAsyncioTestCase):
+    async def test_store_restores_between_runs_and_takes_the_final_state(self) -> None:
+        """A second run continues the first one's graph state, not an empty one."""
+        from levier_runtime.session import MemorySessionStore
+
+        store = MemorySessionStore()
+        captured: list[dict[str, Any]] = []
+
+        def remember(values: dict[str, Any]) -> str:
+            captured.append(dict(values))
+            return "done"
+
+        first = FakeContext()
+        await run_graph(
+            first,
+            build_finish_graph(LevierSaver(first)),
+            store=store,
+            input_builder=lambda _ctx: {"value": 1, "answer": ""},
+            final_builder=remember,
+        )
+        self.assertIsNotNone(await store.load("session-1"))
+
+        # No resume_from: this is a later turn of the same session.
+        second = FakeContext()
+        await run_graph(
+            second,
+            build_finish_graph(LevierSaver(second)),
+            store=store,
+            input_builder=lambda _ctx: {},
+            final_builder=remember,
+        )
+
+        self.assertEqual(captured[0]["value"], 20)
+        self.assertEqual(captured[1]["value"], 210)  # 20 + 1, then x10
+        self.assertEqual(first.replies, ["done"])
+        self.assertEqual(second.replies, ["done"])
+
+    async def test_a_broken_store_fails_the_run(self) -> None:
+        class Broken:
+            async def load(self, session_id: str) -> bytes | None:
+                raise RuntimeError("disk gone")
+
+            async def save(self, session_id: str, state: bytes) -> None:
+                raise RuntimeError("disk gone")
+
+        ctx = FakeContext()
+        status = await run_graph(
+            ctx,
+            build_finish_graph(LevierSaver(ctx)),
+            store=Broken(),
+            input_builder=lambda _ctx: {"value": 1, "answer": ""},
+        )
+        self.assertEqual(status, "failed")
+        self.assertEqual(ctx.errors[0][0], "SESSION_STORE_ERROR")
+
+
+class ToolCallerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_nodes_can_call_tools_from_a_worker_thread(self) -> None:
+        """LangGraph runs sync nodes off the loop, so the caller must hand back."""
+        from levier_langgraph_runtime import tool_caller
+
+        ctx = FakeContext()
+        call = tool_caller(ctx)
+
+        def node(state: GraphState) -> dict[str, int]:
+            result = call("echo", {"value": state["value"]})
+            assert result.ok
+            return {"value": state["value"] + 1}
+
+        graph = StateGraph(GraphState)
+        graph.add_node("node", node)
+        graph.add_edge(START, "node")
+        graph.add_edge("node", END)
+
+        status = await run_graph(
+            ctx,
+            graph.compile(checkpointer=LevierSaver(ctx)),
+            input_builder=lambda _ctx: {"value": 1, "answer": ""},
+        )
+
+        self.assertEqual(status, "completed")
+        self.assertEqual(ctx.tool_calls, [("echo", '{"value": 1}')])

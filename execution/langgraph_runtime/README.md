@@ -1,56 +1,76 @@
-# Levier LangGraph Runtime
+# levier-langgraph-runtime
 
-Optional LangGraph helpers for Levier. This package is intentionally separate
-from `levier-runtime`; installing the core Runtime SDK never installs
-LangGraph.
+Run a LangGraph graph as a Levier runtime. **The graph is the only thing you
+write** — the daemon, the connection, sessions, pauses, and event emission are
+already here.
 
-There is no driver type to inherit. Build the graph, attach a `LevierSaver`,
-and call `run_graph` from an ordinary `run(ctx)` function:
+## Start a daemon
 
-```python
-from langgraph.graph import StateGraph, START, END
-from levier_langgraph_runtime import LANGGRAPH_CAPABILITIES, LevierSaver, run_graph
-from levier_runtime import Runtime
+```yaml
+# langgraph.yaml
+middleware:
+  address: "levier:9090"
+  auth_token: "change-me"
 
-
-def build_graph(checkpointer):
-    graph = StateGraph(GraphState)
-    graph.add_node("work", work)
-    graph.add_edge(START, "work")
-    graph.add_edge("work", END)
-    return graph.compile(checkpointer=checkpointer)
-
-
-async def run(ctx):
-    graph = build_graph(LevierSaver(ctx))
-    return await run_graph(
-        ctx,
-        graph,
-        input_builder=lambda ctx: {"messages": [...]},
-    )
-
-
-Runtime.start(run, capabilities=LANGGRAPH_CAPABILITIES)
+runtime:
+  name: "lg1"
+  instance_id: "daemon-langgraph-1"
+  graph: "my_graph:build"       # module:factory, called once per run
+  final: "my_graph:final"       # optional: turn the final state into the reply
+  session:
+    store: "file"
+    path: "/var/lib/levier/sessions/langgraph"
 ```
 
-`run_graph` maps LangGraph node lifecycle to custom events, persists the
-LangGraph checkpointer state through `ctx.checkpoint`, and returns `waiting`
-when the graph pauses at an interrupt. It reads the graph's `checkpointer`
-attribute, so the saver you compiled with is the one a resumed checkpoint is
-restored into.
+```bash
+python -m levier_langgraph_runtime --config langgraph.yaml
+```
 
-Resume uses the standard Levier Run resume entry point: `run_graph` detects
-pending interrupts, restores the checkpoint into the saver, and continues with
-`Command(resume=...)`. When the resume request carries `{"resume": ...}`, the
-value arrives as `ctx.resume_value` with `ctx.resume_value_set=True` and takes
-precedence over the `resume_value` fallback.
+## Write the graph
 
-Checkpoint state is saved with or without a session. With a session the state
-is shared across the runs of that session; without one it belongs to the run
-and survives its retries.
+```python
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
+from levier_langgraph_runtime import tool_caller
 
-`LANGGRAPH_CAPABILITIES` declares `checkpoint`, `custom_events`, `waiting`, and
-`session`. `waiting` implies `checkpoint`; drop `session` only if the runtime
-must never receive session runs.
 
-`LevierCheckpointSaver` remains as an alias of `LevierSaver`.
+def build(ctx, saver):
+    """Called once per run. Nothing here is shared between runs."""
+    call_tool = tool_caller(ctx)          # safe to use inside sync nodes
+
+    def plan(state):
+        result = call_tool("search_places", {"city": state["city"]})
+        return {"places": result.result_json if result.ok else ""}
+
+    def approve(state):
+        answer = interrupt({"question": "ok?", "plan": state})   # pauses the run
+        return {"approved": str(answer) == "yes"}
+
+    graph = StateGraph(State)
+    graph.add_node("plan", plan)
+    graph.add_node("approve", approve)
+    graph.add_edge(START, "plan")
+    graph.add_edge("plan", "approve")
+    graph.add_edge("approve", END)
+    return graph.compile(checkpointer=saver)
+
+
+def final(state):
+    return state.get("plan_text", "")
+```
+
+## What the helper does for you
+
+| 事情 | 说明 |
+| --- | --- |
+| 暂停与恢复 | `interrupt()` → 运行进入 `waiting`，人工答复后同一 run 从断点继续 |
+| 会话 | 声明 `session` 时，图状态存到 `runtime.session.path`，下一轮接着聊 |
+| 重试 | 同一 run 重试时，优先用它自己的 checkpoint（比会话副本新） |
+| 事件 | 每个节点的 `graph.node.started/finished`、`graph.interrupted`、`graph.completed` |
+| 工具 | `tool_caller(ctx)` 返回同步调用器，节点里直接调 App 工具 |
+
+## 三条注意事项
+
+1. **`build` 每次 run 调用一次**，不要把状态放在模块级变量里——那个进程可能同时在跑多个 run。
+2. **节点里不能用 `await ctx.call_tool`**：LangGraph 在 worker 线程跑同步节点，用 `tool_caller(ctx)`。
+3. **没有 `final` 就没有回复**：图的结果在 state 里，App 收不到消息。给一个 `final` 函数把它转成文本。

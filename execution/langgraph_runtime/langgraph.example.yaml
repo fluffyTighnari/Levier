@@ -1,0 +1,26 @@
+﻿# A LangGraph runtime: the graph is the only thing you write.
+#
+#   python -m levier_langgraph_runtime --config langgraph.example.yaml
+
+middleware:
+  address: "levier:9090"
+  auth_token: "change-me"
+
+runtime:
+  name: "lg1"
+  instance_id: "daemon-langgraph-1"
+  # module:attribute of a factory taking (ctx, saver) and returning a compiled
+  # graph. Called per run, so no state is shared between runs.
+  graph: "my_graph:build"
+  capabilities:
+    - checkpoint
+    - custom_events
+    - waiting
+    - session
+  max_concurrent_runs: 2
+  session:
+    store: "file"
+    path: "/var/lib/levier/sessions/langgraph"
+
+logging:
+  level: "info"
