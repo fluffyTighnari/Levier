@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	idpkg "github.com/fluffyTighnari/levier/internal/platform/id"
 	"io"
 	"os"
 	"strings"
@@ -25,6 +26,9 @@ type runWatchResult struct {
 	FinalMessage string `json:"final_message,omitempty"`
 	Events       int    `json:"events"`
 }
+
+// newSessionID returns an id the platform will accept as a session.
+func newSessionID() string { return idpkg.New() }
 
 func runRun(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -64,6 +68,10 @@ func runRunOnce(args []string, stdout, stderr io.Writer) int {
 	provider := flags.String("provider", "", "provider name (default: control-plane default)")
 	model := flags.String("model", "", "model name (default: provider default)")
 	maxSteps := flags.Int("max-steps", 8, "maximum ReAct steps")
+	// A session is how a chat stays a chat: each turn is its own run, and the
+	// runtime continues the conversation from the id it was given.
+	sessionID := flags.String("session", "", "continue an existing session (chat) by id")
+	newSession := flags.Bool("new-session", false, "start a new session and print its id")
 	runMS := flags.Int64("run-ms", 60000, "run timeout in milliseconds")
 	toolMS := flags.Int64("tool-ms", 10000, "per-tool timeout in milliseconds")
 	noWatch := flags.Bool("no-watch", false, "submit without waiting")
@@ -130,6 +138,12 @@ func runRunOnce(args []string, stdout, stderr io.Writer) int {
 	if *model != "" {
 		forwarded = append(forwarded, "--model", *model)
 	}
+	if *sessionID != "" {
+		forwarded = append(forwarded, "--session", *sessionID)
+	}
+	if *newSession {
+		forwarded = append(forwarded, "--new-session")
+	}
 	if *asJSON {
 		forwarded = append(forwarded, "--json")
 	}
@@ -142,6 +156,8 @@ func runRunOnce(args []string, stdout, stderr io.Writer) int {
 func printRunUsage(out io.Writer) {
 	fmt.Fprintln(out, "usage:")
 	fmt.Fprintln(out, "  levier run \"prompt\" [--runtime name] [--provider name] [--model name]")
+	fmt.Fprintln(out, "  levier run \"prompt\" --new-session          # start a chat, print the session id")
+	fmt.Fprintln(out, "  levier run \"prompt\" --session <id>         # next turn of that chat")
 	fmt.Fprintln(out, "  levier run watch <id>")
 	fmt.Fprintln(out, "  levier run show <id> [--events]")
 	fmt.Fprintln(out, "  levier run cancel <id> --yes")
@@ -158,6 +174,8 @@ func runRunSubmit(args []string, stdout, stderr io.Writer) int {
 	provider := flags.String("provider", "", "provider name (default: control-plane default)")
 	model := flags.String("model", "", "model name (default: provider default)")
 	maxSteps := flags.Int("max-steps", 8, "maximum ReAct steps")
+	sessionID := flags.String("session", "", "continue an existing session (chat) by id")
+	newSession := flags.Bool("new-session", false, "start a new session and print its id")
 	runMS := flags.Int64("run-ms", 60000, "run timeout in milliseconds")
 	toolMS := flags.Int64("tool-ms", 10000, "per-tool timeout in milliseconds")
 	idempotencyKey := flags.String("idempotency-key", "", "optional Idempotency-Key")
@@ -197,6 +215,15 @@ func runRunSubmit(args []string, stdout, stderr io.Writer) int {
 			ToolMS: *toolMS,
 		},
 	}
+	switch {
+	case *newSession && *sessionID != "":
+		fmt.Fprintln(stderr, "use either --session or --new-session, not both")
+		return 2
+	case *newSession:
+		request.SessionID = newSessionID()
+	case *sessionID != "":
+		request.SessionID = *sessionID
+	}
 	if *provider != "" || *model != "" {
 		request.Model = &modelRequest{Provider: *provider, Model: *model}
 	}
@@ -209,6 +236,10 @@ func runRunSubmit(args []string, stdout, stderr io.Writer) int {
 	if *watch {
 		if !*asJSON {
 			fmt.Fprintf(stdout, "run submitted: %s\n", submitted.RunID)
+			// The id is how the next turn finds this conversation again.
+			if submitted.SessionID != "" {
+				fmt.Fprintf(stdout, "session: %s\n", submitted.SessionID)
+			}
 		}
 		return watchRun(client, submitted.RunID, *interval, *watchTimeout, *asJSON, stdout, stderr)
 	}
@@ -217,6 +248,9 @@ func runRunSubmit(args []string, stdout, stderr io.Writer) int {
 		return encodeJSON(stdout, runSubmitResult{RunID: submitted.RunID, Status: submitted.Status}, stderr)
 	}
 	fmt.Fprintf(stdout, "run submitted: %s\n", submitted.RunID)
+	if submitted.SessionID != "" {
+		fmt.Fprintf(stdout, "session: %s\n", submitted.SessionID)
+	}
 	fmt.Fprintf(stdout, "status: %s\n", submitted.Status)
 	fmt.Fprintf(stdout, "next: levier run watch --run-id %s --credentials %s\n", submitted.RunID, *credentialsPath)
 	return 0
@@ -715,7 +749,7 @@ func splitRunArgs(args []string) ([]string, string) {
 		"provider": true, "model": true, "max-steps": true,
 		"run-ms": true, "tool-ms": true, "interval": true,
 		"watch-timeout": true, "timeout": true, "app": true,
-		"python": true,
+		"python": true, "session": true,
 	})
 	return flagArgs, strings.TrimSpace(strings.Join(promptParts, " "))
 }

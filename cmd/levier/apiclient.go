@@ -122,15 +122,19 @@ type createRunRequest struct {
 	Runtime     string         `json:"runtime,omitempty"`
 	Params      map[string]any `json:"params,omitempty"`
 	Input       []chatMessage  `json:"input"`
-	Model       *modelRequest  `json:"model,omitempty"`
-	Timeouts    timeoutRequest `json:"timeouts,omitempty"`
+	// SessionID joins this run to an existing conversation. The platform derives
+	// the session capability from it, so a caller never declares capabilities.
+	SessionID string         `json:"session_id,omitempty"`
+	Model     *modelRequest  `json:"model,omitempty"`
+	Timeouts  timeoutRequest `json:"timeouts,omitempty"`
 }
 
 type createRunResponse struct {
-	RunID   string `json:"run_id"`
-	Status  string `json:"status"`
-	WSURL   string `json:"ws_url"`
-	WSToken string `json:"ws_token"`
+	RunID     string `json:"run_id"`
+	Status    string `json:"status"`
+	SessionID string `json:"session_id,omitempty"`
+	WSURL     string `json:"ws_url"`
+	WSToken   string `json:"ws_token"`
 }
 
 type runView struct {
