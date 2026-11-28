@@ -502,7 +502,10 @@ func TestHandleFailsSessionRunWhenItsDaemonIsGone(t *testing.T) {
 	hub := &fakeHub{}
 	ctrl := New(runs, hub, Config{AckTimeout: time.Second, Sessions: sessions})
 
-	if err := ctrl.Handle(context.Background(), testTask(), workflow.Lease{}); err != nil {
+	// Past the grace window: the daemon really is gone.
+	task := testTask()
+	task.Attempt = sessionDaemonGraceAttempts
+	if err := ctrl.Handle(context.Background(), task, workflow.Lease{}); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
 

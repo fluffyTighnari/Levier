@@ -286,12 +286,31 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 	}
 	// A session run that could not get its daemon must not fall back to another
 	// one: the conversation is on that daemon, and placing it elsewhere would
-	// silently answer from an empty history.
+	// silently answer from an empty history. But "not connected right now" is not
+	// the same as "gone": a restart keeps its daemon id and its volume, so give it
+	// a few dispatch attempts before declaring the state unreachable.
 	if placement.StickyDaemonID != "" {
+		if task.Attempt < sessionDaemonGraceAttempts {
+			return fmt.Errorf(
+				"%w: session daemon %q is not connected yet",
+				errSessionDaemonPending, placement.StickyDaemonID,
+			)
+		}
 		return c.failSessionRun(ctx, run, placement.StickyDaemonID)
 	}
 	return lastErr
 }
+
+// errSessionDaemonPending means a session's daemon is not connected *yet*.
+//
+// It is retryable on purpose: a restarted runtime keeps its daemon id and its
+// session volume, so the run can still continue once it reconnects.
+var errSessionDaemonPending = errors.New("session daemon not connected yet")
+
+// sessionDaemonGraceAttempts is how many dispatch attempts a session run gets
+// before its daemon is considered gone rather than restarting. The dispatch
+// backoff makes this a few tens of seconds.
+const sessionDaemonGraceAttempts = 3
 
 // failSessionRun ends a session run whose daemon no longer holds the
 // conversation, instead of leaving it queued until the run timeout.
