@@ -316,6 +316,8 @@ type pendingCall struct {
 	ToolName      string `json:"tool"`
 	ArgumentsJSON string `json:"arguments_json"`
 	Question      string `json:"question,omitempty"`
+	// Kind is "permission" when the call needs approval instead of an answer.
+	Kind string `json:"kind"`
 }
 
 // askAndResume answers a waiting run. Interactive terminals ask directly; a
@@ -353,13 +355,26 @@ func askAndResume(
 		printWaitingHint(runID, stdout)
 		return false, exitWaiting
 	}
+	var value any = answer
+	if pending != nil && pending.Kind == "permission" {
+		value = map[string]any{"approve": isYes(answer)}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := client.resumeRun(ctx, runID, answer); err != nil {
+	if _, err := client.resumeRun(ctx, runID, value); err != nil {
 		return false, reportAPIError(err, stderr)
 	}
 	fmt.Fprintf(stdout, "answered: %s\n", answer)
 	return true, 0
+}
+
+func isYes(answer string) bool {
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes", "true", "1", "ok", "allow":
+		return true
+	default:
+		return false
+	}
 }
 
 func printWaitingHint(runID string, stdout io.Writer) {
@@ -376,11 +391,12 @@ func findPendingCall(client *apiClient, runID string) *pendingCall {
 	}
 	open := make(map[string]*pendingCall)
 	order := make([]string, 0, 4)
+	var approval *pendingCall
 	for _, event := range page.Events {
 		invocationID, _ := event.Data["invocation_id"].(string)
 		switch event.EventType {
 		case "TOOL_CALL_BEGIN":
-			call := &pendingCall{InvocationID: invocationID}
+			call := &pendingCall{InvocationID: invocationID, Kind: "question"}
 			call.ToolName, _ = event.Data["tool_name"].(string)
 			call.ArgumentsJSON, _ = event.Data["arguments_json"].(string)
 			if invocationID != "" {
@@ -388,8 +404,18 @@ func findPendingCall(client *apiClient, runID string) *pendingCall {
 				order = append(order, invocationID)
 			}
 		case "TOOL_CALL_END":
+			call, seen := open[invocationID]
 			delete(open, invocationID)
+			// An approval pause closes the call with "needs a person" instead of
+			// a result, so this is the second shape a pause can take.
+			if seen && event.Data["error_code"] == "TOOL_APPROVAL_REQUIRED" {
+				call.Kind = "permission"
+				approval = call
+			}
 		}
+	}
+	if approval != nil {
+		return approval
 	}
 	for index := len(order) - 1; index >= 0; index-- {
 		if call, ok := open[order[index]]; ok {
@@ -420,14 +446,19 @@ func printPending(pending *pendingCall, stdout io.Writer) {
 		fmt.Fprintf(stdout, "  run is waiting for an external answer\n")
 		return
 	}
+	if pending.Kind == "permission" {
+		fmt.Fprintf(stdout, "  %s asks for permission to run\n", pending.ToolName)
+		if arguments := strings.TrimSpace(pending.ArgumentsJSON); arguments != "" && arguments != "{}" {
+			fmt.Fprintf(stdout, "  arguments: %s\n", arguments)
+		}
+		fmt.Fprintf(stdout, "  allow? [y/N]\n")
+		return
+	}
 	if pending.Question != "" {
 		fmt.Fprintf(stdout, "  %s asks: %s\n", pending.ToolName, pending.Question)
 		return
 	}
-	fmt.Fprintf(stdout, "  %s is waiting for approval\n", pending.ToolName)
-	if arguments := strings.TrimSpace(pending.ArgumentsJSON); arguments != "" && arguments != "{}" {
-		fmt.Fprintf(stdout, "  arguments: %s\n", arguments)
-	}
+	fmt.Fprintf(stdout, "  %s is waiting for an answer\n", pending.ToolName)
 }
 
 // interactiveStdin reports whether a person is at the terminal.
@@ -636,6 +667,8 @@ func runRunResume(args []string, stdout, stderr io.Writer) int {
 	server := flags.String("server", "", "Levier HTTP address")
 	runID := flags.String("run-id", "", "run id")
 	value := flags.String("value", "", "answer to give the waiting run")
+	approve := flags.Bool("approve", false, "approve the pending tool call")
+	deny := flags.Bool("deny", false, "deny the pending tool call")
 	timeout := flags.Duration("timeout", 10*time.Second, "per-request timeout")
 	asJSON := flags.Bool("json", false, "print JSON")
 	flagArgs, positionals := splitArgs(args, map[string]bool{
@@ -658,7 +691,11 @@ func runRunResume(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	client := newAPIClient(resolveServer(*server, &credentials), credentials.APIKey, *timeout)
-	resumed, err := client.resumeRun(context.Background(), *runID, *value)
+	var payload any = *value
+	if *approve || *deny {
+		payload = map[string]any{"approve": *approve && !*deny}
+	}
+	resumed, err := client.resumeRun(context.Background(), *runID, payload)
 	if err != nil {
 		return reportAPIError(err, stderr)
 	}

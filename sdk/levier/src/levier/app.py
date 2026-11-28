@@ -188,12 +188,16 @@ class App:
                 return result
             request = self._pending_request(run_id)
             answer = on_wait(request)
+            # A permission request expects a decision, not a free-form answer.
+            if request.get("kind") == "permission" and isinstance(answer, bool):
+                answer = {"approve": answer}
             self._app.resume_run(run_id, answer)
 
     def _pending_request(self, run_id: str) -> dict[str, Any]:
         """Describe the tool call the run paused on."""
         open_calls: dict[str, dict[str, Any]] = {}
         order: list[str] = []
+        approval: dict[str, Any] | None = None
         for event in self._app.get_events(run_id):
             data = event.get("data")
             if not isinstance(data, dict):
@@ -207,7 +211,15 @@ class App:
                 }
                 order.append(invocation_id)
             elif event.get("event_type") == "TOOL_CALL_END":
-                open_calls.pop(invocation_id, None)
+                call = open_calls.pop(invocation_id, None)
+                # An approval pause closes the call with "needs a person"
+                # instead of a result, so this is the second shape of a pause.
+                if call is not None and data.get("error_code") == "TOOL_APPROVAL_REQUIRED":
+                    call["kind"] = "permission"
+                    approval = call
+        if approval is not None:
+            approval["run_id"] = run_id
+            return approval
         for invocation_id in reversed(order):
             if invocation_id in open_calls:
                 request = open_calls[invocation_id]
