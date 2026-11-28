@@ -59,7 +59,7 @@ CHECKPOINT_SAVED: EventType
 CUSTOM: EventType
 
 class Envelope(_message.Message):
-    __slots__ = ("msg_id", "correlation_id", "run_id", "ts_ms", "attempt", "lease_epoch", "hello", "heartbeat", "task_assign", "task_ack", "event", "tool_call_request", "tool_call_result", "cancel", "reconcile", "checkpoint", "error", "delta")
+    __slots__ = ("msg_id", "correlation_id", "run_id", "ts_ms", "attempt", "lease_epoch", "hello", "heartbeat", "task_assign", "task_ack", "event", "tool_call_request", "tool_call_result", "cancel", "reconcile", "checkpoint", "error")
     MSG_ID_FIELD_NUMBER: _ClassVar[int]
     CORRELATION_ID_FIELD_NUMBER: _ClassVar[int]
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
@@ -77,7 +77,6 @@ class Envelope(_message.Message):
     RECONCILE_FIELD_NUMBER: _ClassVar[int]
     CHECKPOINT_FIELD_NUMBER: _ClassVar[int]
     ERROR_FIELD_NUMBER: _ClassVar[int]
-    DELTA_FIELD_NUMBER: _ClassVar[int]
     msg_id: str
     correlation_id: str
     run_id: str
@@ -95,8 +94,7 @@ class Envelope(_message.Message):
     reconcile: Reconcile
     checkpoint: Checkpoint
     error: ErrorReport
-    delta: RunDelta
-    def __init__(self, msg_id: _Optional[str] = ..., correlation_id: _Optional[str] = ..., run_id: _Optional[str] = ..., ts_ms: _Optional[int] = ..., attempt: _Optional[int] = ..., lease_epoch: _Optional[int] = ..., hello: _Optional[_Union[Hello, _Mapping]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping]] = ..., task_assign: _Optional[_Union[TaskAssign, _Mapping]] = ..., task_ack: _Optional[_Union[TaskAck, _Mapping]] = ..., event: _Optional[_Union[Event, _Mapping]] = ..., tool_call_request: _Optional[_Union[ToolCallRequest, _Mapping]] = ..., tool_call_result: _Optional[_Union[ToolCallResult, _Mapping]] = ..., cancel: _Optional[_Union[Cancel, _Mapping]] = ..., reconcile: _Optional[_Union[Reconcile, _Mapping]] = ..., checkpoint: _Optional[_Union[Checkpoint, _Mapping]] = ..., error: _Optional[_Union[ErrorReport, _Mapping]] = ..., delta: _Optional[_Union[RunDelta, _Mapping]] = ...) -> None: ...
+    def __init__(self, msg_id: _Optional[str] = ..., correlation_id: _Optional[str] = ..., run_id: _Optional[str] = ..., ts_ms: _Optional[int] = ..., attempt: _Optional[int] = ..., lease_epoch: _Optional[int] = ..., hello: _Optional[_Union[Hello, _Mapping]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping]] = ..., task_assign: _Optional[_Union[TaskAssign, _Mapping]] = ..., task_ack: _Optional[_Union[TaskAck, _Mapping]] = ..., event: _Optional[_Union[Event, _Mapping]] = ..., tool_call_request: _Optional[_Union[ToolCallRequest, _Mapping]] = ..., tool_call_result: _Optional[_Union[ToolCallResult, _Mapping]] = ..., cancel: _Optional[_Union[Cancel, _Mapping]] = ..., reconcile: _Optional[_Union[Reconcile, _Mapping]] = ..., checkpoint: _Optional[_Union[Checkpoint, _Mapping]] = ..., error: _Optional[_Union[ErrorReport, _Mapping]] = ...) -> None: ...
 
 class Hello(_message.Message):
     __slots__ = ("daemon_id", "auth_token", "runtime_type", "max_concurrent_runs", "version", "labels", "running_runs", "runtime_name", "capabilities")
@@ -350,20 +348,6 @@ class Checkpoint(_message.Message):
     event_seq_watermark: int
     state: bytes
     def __init__(self, session_id: _Optional[str] = ..., event_seq_watermark: _Optional[int] = ..., state: _Optional[bytes] = ...) -> None: ...
-
-class RunDelta(_message.Message):
-    __slots__ = ("run_id", "attempt", "index", "text", "done")
-    RUN_ID_FIELD_NUMBER: _ClassVar[int]
-    ATTEMPT_FIELD_NUMBER: _ClassVar[int]
-    INDEX_FIELD_NUMBER: _ClassVar[int]
-    TEXT_FIELD_NUMBER: _ClassVar[int]
-    DONE_FIELD_NUMBER: _ClassVar[int]
-    run_id: str
-    attempt: int
-    index: int
-    text: str
-    done: bool
-    def __init__(self, run_id: _Optional[str] = ..., attempt: _Optional[int] = ..., index: _Optional[int] = ..., text: _Optional[str] = ..., done: _Optional[bool] = ...) -> None: ...
 
 class ErrorReport(_message.Message):
     __slots__ = ("code", "message")
