@@ -363,29 +363,20 @@ func TestHandleDispatchAndAcceptedAck(t *testing.T) {
 	}
 }
 
-func TestHandleWithholdsAPIKeyWhenRuntimeOwnsProviders(t *testing.T) {
+func TestHandleAlwaysSendsThePlatformModelProfile(t *testing.T) {
+	// The platform owns one default model and sends it, key included. A runtime
+	// that wants a different model ignores this and uses its own configuration;
+	// withholding the key would only force every such runtime to exist.
 	resolver := &fakeModelProviders{profile: register.ModelProfile{
 		Provider: "anthropic", Model: "claude-test", APIKey: "sk-platform-secret",
 	}}
 	for _, tt := range []struct {
 		name         string
 		capabilities map[string]string
-		wantKey      string
 	}{
-		{
-			name:    "runtime without providers gets the platform key",
-			wantKey: "sk-platform-secret",
-		},
-		{
-			name:         "runtime with providers gets no key",
-			capabilities: map[string]string{"providers": "true"},
-			wantKey:      "",
-		},
-		{
-			name:         "disabled providers still gets the key",
-			capabilities: map[string]string{"providers": "false"},
-			wantKey:      "sk-platform-secret",
-		},
+		{name: "runtime without providers"},
+		{name: "runtime with providers", capabilities: map[string]string{"providers": "true"}},
+		{name: "disabled providers", capabilities: map[string]string{"providers": "false"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			runs := &fakeRuns{run: newRun()}
@@ -411,11 +402,9 @@ func TestHandleWithholdsAPIKeyWhenRuntimeOwnsProviders(t *testing.T) {
 				t.Fatalf("sent = %d", len(hub.sent))
 			}
 			model := hub.sent[0].GetTaskAssign().GetModel()
-			if model.GetApiKey() != tt.wantKey {
-				t.Fatalf("api_key = %q, want %q", model.GetApiKey(), tt.wantKey)
+			if model.GetApiKey() != "sk-platform-secret" {
+				t.Fatalf("api_key = %q, want the platform key", model.GetApiKey())
 			}
-			// The rest of the profile still travels, so the runtime knows
-			// which model to run.
 			if model.GetProvider() != "anthropic" || model.GetModel() != "claude-test" {
 				t.Fatalf("model = %+v", model)
 			}

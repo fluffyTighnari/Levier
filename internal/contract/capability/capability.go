@@ -12,6 +12,11 @@ import (
 )
 
 // Names accepted in a runtime manifest or a run request.
+//
+// providers means "this runtime may ignore the model the platform sends and use
+// its own configuration instead". It is descriptive only: the platform always
+// sends its resolved model profile, key included, and a runtime that wants a
+// different model simply does not use it.
 const (
 	Checkpoint   = "checkpoint"
 	CustomEvents = "custom_events"
