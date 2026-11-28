@@ -7,7 +7,7 @@ import unittest
 
 from middleware.runtime.v1 import runtime_pb2
 
-from levier_runtime.context import RunContext, RuntimeUsageError
+from levier_runtime.context import MAX_CHECKPOINT_BYTES, RunContext, RuntimeUsageError
 from levier_runtime.events import EventWriter
 from levier_runtime.types import Message, Timeouts, ToolSpec
 
@@ -253,6 +253,28 @@ class ContextTest(unittest.IsolatedAsyncioTestCase):
             item for item in channel.sent if item.WhichOneof("payload") == "checkpoint"
         )
         self.assertEqual(checkpoint.checkpoint.state, b'{"step":2}')
+
+    async def test_oversized_checkpoint_is_rejected_locally(self) -> None:
+        # The platform rejects it and the run would then fail later with a
+        # confusing "waiting requires a saved checkpoint". Fail where it happens.
+        channel = FakeChannel()
+        ctx = make_context(channel, session_id="session-1")
+
+        with self.assertRaises(RuntimeUsageError) as raised:
+            await ctx.checkpoint(b"x" * (MAX_CHECKPOINT_BYTES + 1))
+
+        self.assertIn("over the", str(raised.exception))
+        self.assertFalse(ctx._checkpoint_saved)
+        sent = [item for item in channel.sent if item.WhichOneof("payload") == "checkpoint"]
+        self.assertEqual(sent, [])
+
+    async def test_checkpoint_at_the_limit_is_accepted(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel, session_id="session-1")
+
+        await ctx.checkpoint(b"x" * MAX_CHECKPOINT_BYTES)
+
+        self.assertTrue(ctx._checkpoint_saved)
 
 
 if __name__ == "__main__":

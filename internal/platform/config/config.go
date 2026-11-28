@@ -32,6 +32,7 @@ type Config struct {
 	Database      DatabaseConfig  `yaml:"database"`
 	Workflow      WorkflowConfig  `yaml:"workflow"`
 	Retention     RetentionConfig `yaml:"retention"`
+	Quota         QuotaConfig     `yaml:"quota"`
 	Log           LogConfig       `yaml:"log"`
 }
 
@@ -101,10 +102,20 @@ type WorkflowConfig struct {
 // Deleting a terminal run also deletes its events, tasks, and tool invocations
 // through database foreign-key cascades.
 type RetentionConfig struct {
-	Enabled     bool `yaml:"enabled"`
-	RunDays     int  `yaml:"run_days"`
-	SessionDays int  `yaml:"session_days"`
-	BatchSize   int  `yaml:"batch_size"`
+	Enabled     bool     `yaml:"enabled"`
+	RunDays     int      `yaml:"run_days"`
+	SessionDays int      `yaml:"session_days"`
+	BatchSize   int      `yaml:"batch_size"`
+	Interval    Duration `yaml:"interval"`
+}
+
+// QuotaConfig bounds how many runs one App may start.
+//
+// Zero disables the dimension. The limits are per App: an App is what consumes
+// capacity, and a per-tenant limit would let one noisy App starve its siblings.
+type QuotaConfig struct {
+	MaxConcurrentRuns int `yaml:"max_concurrent_runs"`
+	RunsPerMinute     int `yaml:"runs_per_minute"`
 }
 
 // LogConfig configures structured logging.
@@ -161,6 +172,7 @@ func Default() Config {
 			RunDays:     30,
 			SessionDays: 7,
 			BatchSize:   1000,
+			Interval:    Duration(time.Hour),
 		},
 		Log: LogConfig{
 			Level:  "info",
@@ -305,7 +317,16 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if err := durationOverride(lookup, "LEVIER_WORKFLOW_WAITING_TIMEOUT", &cfg.Workflow.WaitingTimeout); err != nil {
 		return err
 	}
+	if err := intOverride(lookup, "LEVIER_QUOTA_MAX_CONCURRENT_RUNS", &cfg.Quota.MaxConcurrentRuns); err != nil {
+		return err
+	}
+	if err := intOverride(lookup, "LEVIER_QUOTA_RUNS_PER_MINUTE", &cfg.Quota.RunsPerMinute); err != nil {
+		return err
+	}
 	if err := boolOverride(lookup, "LEVIER_RETENTION_ENABLED", &cfg.Retention.Enabled); err != nil {
+		return err
+	}
+	if err := durationOverride(lookup, "LEVIER_RETENTION_INTERVAL", &cfg.Retention.Interval); err != nil {
 		return err
 	}
 	if err := intOverride(lookup, "LEVIER_RETENTION_RUN_DAYS", &cfg.Retention.RunDays); err != nil {

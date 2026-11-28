@@ -147,6 +147,44 @@ func TestSchemaTablesIndexesAndConstraints(t *testing.T) {
 	}
 }
 
+// TestCheckpointSizeIsBoundedInTheDatabase keeps the storage budget enforceable
+// no matter which code path writes the blob.
+func TestCheckpointSizeIsBoundedInTheDatabase(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	var appID string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO apps (app_id, tenant_id, name, api_key_hash)
+		VALUES ('app-size', 'default', 'size-check', 'hash-size')
+		RETURNING app_id
+	`).Scan(&appID); err != nil {
+		t.Fatalf("insert app: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO runs (run_id, app_id, status, attempt) VALUES ('run-size', $1, 'queued', 0)
+	`, appID); err != nil {
+		t.Fatalf("insert run: %v", err)
+	}
+
+	oversized := make([]byte, (1<<20)+1)
+	if _, err := pool.Exec(ctx,
+		"UPDATE runs SET checkpoint_blob = $1 WHERE run_id = 'run-size'", oversized,
+	); err == nil {
+		t.Fatal("an oversized run checkpoint was accepted")
+	}
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO sessions (session_id, app_id, tenant_id, status, checkpoint_blob)
+		VALUES ('session-size', $1, 'default', 'active', $2)
+	`, appID, oversized); err == nil {
+		t.Fatal("an oversized session checkpoint was accepted")
+	}
+}
+
 // TestTaskTypeConstraintMatchesGoVocabulary keeps the two definitions of the
 // task vocabulary in step. A new Go task type that the constraint rejects fails
 // silently at runtime: the enqueue error only reaches a log line.

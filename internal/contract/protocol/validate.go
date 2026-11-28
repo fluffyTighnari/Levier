@@ -352,6 +352,9 @@ func validateCheckpoint(env *runtimev1.Envelope, checkpoint *runtimev1.Checkpoin
 	if checkpoint.GetEventSeqWatermark() < 0 {
 		return fmt.Errorf("checkpoint.event_seq_watermark must not be negative")
 	}
+	if size := len(checkpoint.GetState()); size > MaxCheckpointBytes {
+		return CheckpointTooLargeError(size)
+	}
 	return nil
 }
 

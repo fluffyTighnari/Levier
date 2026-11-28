@@ -16,6 +16,23 @@ import (
 // DefaultMaxEnvelopeBytes is the default gRPC envelope size limit.
 const DefaultMaxEnvelopeBytes = 16 << 20
 
+// MaxCheckpointBytes bounds one checkpoint blob.
+//
+// It is far below the envelope limit on purpose: a checkpoint is rewritten on
+// every step and lives in a hot database row, so the transport limit is not a
+// storage budget. A runtime whose state does not fit belongs in object storage,
+// which is an I4 concern; until then it must fail loudly instead of doubling the
+// size of the sessions table. Keep this in step with the SDK's own guard and
+// with migration 0024.
+const MaxCheckpointBytes = 1 << 20
+
+// CheckpointTooLargeError describes an oversized checkpoint.
+func CheckpointTooLargeError(size int) error {
+	return fmt.Errorf(
+		"checkpoint.state is %d bytes, over the %d byte limit", size, MaxCheckpointBytes,
+	)
+}
+
 // Option customizes a new Envelope.
 type Option func(*runtimev1.Envelope)
 

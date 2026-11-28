@@ -49,6 +49,11 @@ class RuntimeUsageError(ValueError):
     """Raised when a runtime uses a context operation incorrectly."""
 
 
+# Must match protocol.MaxCheckpointBytes on the control plane and the database
+# constraint from migration 0024.
+MAX_CHECKPOINT_BYTES = 1 << 20
+
+
 @dataclass(frozen=True)
 class _RuntimeTool:
     """One tool registered and executed inside a runtime process."""
@@ -573,6 +578,16 @@ class RunContext:
             data = bytes(state)
         else:
             raise RuntimeUsageError("checkpoint state must be bytes or a mapping")
+
+        # Checkpoints are rewritten every step and stored in a hot row, so the
+        # limit is a storage budget, not a transport detail. Failing here gives
+        # the runtime author a clear error instead of a dropped snapshot.
+        if len(data) > MAX_CHECKPOINT_BYTES:
+            raise RuntimeUsageError(
+                f"checkpoint state is {len(data)} bytes, over the "
+                f"{MAX_CHECKPOINT_BYTES} byte limit; keep large artifacts out of "
+                "the checkpoint"
+            )
 
         session_id = self.session_id or ""
         watermark = await self._events.emit_checkpoint(

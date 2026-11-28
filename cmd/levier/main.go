@@ -30,6 +30,8 @@ import (
 	"github.com/fluffyTighnari/levier/internal/controlplane/control"
 	"github.com/fluffyTighnari/levier/internal/controlplane/controlremote"
 	"github.com/fluffyTighnari/levier/internal/controlplane/controlservice"
+	"github.com/fluffyTighnari/levier/internal/ops/maintenance"
+	"github.com/fluffyTighnari/levier/internal/ops/quota"
 	"github.com/fluffyTighnari/levier/internal/ops/selfdesc"
 	statuspkg "github.com/fluffyTighnari/levier/internal/ops/status"
 	"github.com/fluffyTighnari/levier/internal/platform/config"
@@ -249,6 +251,38 @@ func runServer(args []string) {
 					"Cumulative expired leases reclaimed by the reaper.", nil, float64(result.Count))
 			})
 	}()
+	// Retention runs on its own ticker once enabled: expiring sessions and
+	// terminal runs is a property of the deployment, not a verb someone remembers.
+	if cfg.Retention.Enabled {
+		retention := maintenance.Runner{
+			Policy: maintenance.Policy{
+				Enabled:     true,
+				RunDays:     cfg.Retention.RunDays,
+				SessionDays: cfg.Retention.SessionDays,
+				BatchSize:   cfg.Retention.BatchSize,
+			},
+			Interval: cfg.Retention.Interval.Std(),
+			OnResult: func(result maintenance.Result, err error) {
+				if err != nil {
+					logger.Warn("retention pass failed", "err", err)
+					return
+				}
+				if result.RunsDeleted == 0 && result.SessionsDeleted == 0 {
+					return
+				}
+				logger.Info("retention pruned",
+					"runs", result.RunsDeleted,
+					"sessions", result.SessionsDeleted,
+					"batches", result.Batches,
+				)
+			},
+		}
+		go func() {
+			if err := retention.Run(ctx, pool); err != nil {
+				logger.Warn("retention stopped", "err", err)
+			}
+		}()
+	}
 	appHub := connection.NewAppHub()
 	defer appHub.Close()
 	var appPlane *controlremote.AppPlane
@@ -466,6 +500,12 @@ func runServer(args []string) {
 		StartedAt: startedAt,
 	})
 
+	// Admission control. Limits are per App; zero disables the dimension.
+	quotaPolicy := quota.New(runs, quota.Limits{
+		MaxConcurrentRuns: cfg.Quota.MaxConcurrentRuns,
+		RunsPerMinute:     cfg.Quota.RunsPerMinute,
+	})
+
 	api := httpapi.NewServer(runs, queue, httpapi.Config{
 		BearerToken:          cfg.HTTP.BearerToken,
 		AdminToken:           cfg.HTTP.AdminToken,
@@ -493,6 +533,7 @@ func runServer(args []string) {
 		},
 		Canceller:        controller,
 		Resumer:          controller,
+		QuotaPolicy:      quotaPolicy,
 		Metrics:          metrics,
 		MetricsCollector: metricsCollector,
 		Logger:           logger,

@@ -183,6 +183,7 @@ func TestValidateRejectsInvalidEnvelopes(t *testing.T) {
 		{"event mw low seq", mutateEvent(event, func(e *runtimev1.Event) { e.Source = "mw" }), "mw event seq"},
 		{"ack missing correlation", mutateAck(ack, func(e *runtimev1.Envelope) { e.CorrelationId = "" }), "correlation_id"},
 		{"checkpoint negative watermark", mutateCheckpoint(checkpoint), "event_seq_watermark"},
+		{"checkpoint too large", oversizedCheckpoint(t), "over the"},
 	}
 
 	for _, tt := range tests {
@@ -195,8 +196,16 @@ func TestValidateRejectsInvalidEnvelopes(t *testing.T) {
 	}
 }
 
-func TestValidateRejectsBadMcpBinding(t *testing.T) {
-	assign := validTaskAssign("run-1")
+// oversizedCheckpoint builds a checkpoint one byte over the storage budget. It
+// is grown after construction because New itself refuses an oversized payload.
+func oversizedCheckpoint(t *testing.T) *runtimev1.Envelope {
+	t.Helper()
+	env := mustNew(t, &runtimev1.Checkpoint{SessionId: "s-1"}, WithRun("run-1", 1, 1))
+	env.GetCheckpoint().State = make([]byte, MaxCheckpointBytes+1)
+	return env
+}
+
+func TestValidateRejectsBadMcpBinding(t *testing.T) {	assign := validTaskAssign("run-1")
 	assign.McpBindings[0].Command = ""
 	_, err := NewRun("run-1", 1, 1, assign)
 	if err == nil || !strings.Contains(err.Error(), "requires command") {
