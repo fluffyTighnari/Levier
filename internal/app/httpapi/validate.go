@@ -8,10 +8,7 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
-
-	"github.com/fluffyTighnari/levier/internal/contract/capability"
 )
 
 const maxToolTimeoutMS = 240_000
@@ -39,12 +36,9 @@ func (r CreateRunRequest) Validate() error {
 			return fmt.Errorf("input[%d].role and content are required", i)
 		}
 	}
-	if r.SessionID != "" && r.Runtime != RuntimeLongterm &&
-		!slices.Contains(r.Capabilities, capability.Session) {
-		return fmt.Errorf(
-			"session_id requires the %q capability", capability.Session,
-		)
-	}
+	// A session_id implies the session capability (see resolveCapabilities), so
+	// there is nothing to reject here. Enforcing it twice made the App SDK, which
+	// has no capability field, unable to start a session run at all.
 	return nil
 }
 

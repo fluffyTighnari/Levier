@@ -198,7 +198,6 @@ func TestValidateCreateRunRequest(t *testing.T) {
 		{"missing runtime name check", func(r *CreateRunRequest) { r.RuntimeName = " " }, "runtime_name"},
 		{"negative timeout", func(r *CreateRunRequest) { r.Timeouts.RunMS = -1 }, "timeouts"},
 		{"tool timeout too large", func(r *CreateRunRequest) { r.Timeouts.ToolMS = maxToolTimeoutMS + 1 }, "tool_ms"},
-		{"session on normal", func(r *CreateRunRequest) { r.SessionID = "s-1" }, "session_id"},
 		{"empty input role", func(r *CreateRunRequest) { r.Input[0].Role = "" }, "input[0]"},
 	}
 

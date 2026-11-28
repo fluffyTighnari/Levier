@@ -371,23 +371,6 @@ func TestCreateRunSessionIDImpliesTheSessionCapability(t *testing.T) {
 	}
 }
 
-func TestCreateRunRejectsSessionIDWithoutTheCapability(t *testing.T) {
-	_, _, server := newTestServer(t)
-	body := []byte(`{
-		"app_id": "app-1",
-		"runtime_name": "echo1",
-		"session_id": "session-1",
-		"input": [{"role": "user", "content": "hi"}]
-	}`)
-	resp := request(t, http.MethodPost, server.URL+"/api/v1/runs", "token-1", body)
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("POST status = %d, want 400", resp.StatusCode)
-	}
-	if message := readBody(resp); !strings.Contains(message, "session") {
-		t.Fatalf("error = %q, want a session capability message", message)
-	}
-}
-
 func TestCreateRunTranslatesLegacyRuntimeField(t *testing.T) {
 	store, _, server := newTestServer(t)
 	body := []byte(`{
