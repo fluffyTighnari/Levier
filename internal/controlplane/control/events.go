@@ -161,12 +161,16 @@ func (c *Control) handleEvent(env *runtimev1.Envelope) {
 		return
 	}
 	if event.GetEphemeral() {
+		// Ephemeral events are not history: they are the live view of an answer
+		// forming. They are never stored and never replayed, but a subscribed App
+		// still wants to see them, so they are forwarded and then forgotten.
 		c.ephemeralEvents.Add(1)
 		if c.metrics != nil {
 			c.metrics.Inc(observe.MetricEventsDroppedTotal, "Dropped or skipped events by reason.", map[string]string{
 				"reason": "ephemeral",
 			})
 		}
+		c.forwardEphemeral(env, event)
 		return
 	}
 	ctx := context.Background()
@@ -397,6 +401,44 @@ func (c *Control) handleEvent(env *runtimev1.Envelope) {
 }
 
 // StaleEvents returns the number of dropped stale-epoch events.
+// forwardEphemeral publishes a non-persisted event to the App subscribers.
+//
+// The run is still loaded, because the payload needs the app id and a chunk from a
+// superseded attempt must not reach a UI. Nothing is written: if nobody is
+// listening the chunk is simply gone, which is the point of being ephemeral.
+func (c *Control) forwardEphemeral(env *runtimev1.Envelope, event *runtimev1.Event) {
+	if c.cfg.Publisher == nil {
+		return
+	}
+	run, err := c.runs.GetRun(context.Background(), env.GetRunId())
+	if err != nil {
+		return
+	}
+	if int(env.GetAttempt()) != run.Attempt || env.GetLeaseEpoch() != run.LeaseEpoch {
+		return
+	}
+	eventData := map[string]any{}
+	if event.GetData() != nil {
+		eventData = event.GetData().AsMap()
+	}
+	payload, err := json.Marshal(map[string]any{
+		"type":           "event",
+		"run_id":         env.GetRunId(),
+		"attempt":        env.GetAttempt(),
+		"seq":            0,
+		"ephemeral":      true,
+		"source":         event.GetSource(),
+		"event_type":     runtimev1.EventType_name[int32(event.GetType())],
+		"event_name":     event.GetName(),
+		"schema_version": event.GetSchemaVersion(),
+		"data":           eventData,
+	})
+	if err != nil {
+		return
+	}
+	c.cfg.Publisher.Publish(run.AppID, env.GetRunId(), payload)
+}
+
 func (c *Control) StaleEvents() int64 { return c.staleEvents.Load() }
 
 // GapEvents returns the number of events that exceeded the reorder window.
