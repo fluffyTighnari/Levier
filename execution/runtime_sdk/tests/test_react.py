@@ -599,6 +599,54 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status, "failed")
         self.assertEqual(ctx.events.errors[0][0], "INVALID_SESSION_STATE")
 
+    async def test_session_run_keeps_the_conversation_out_of_the_checkpoint(self) -> None:
+        """The checkpoint stays small however long the chat gets.
+
+        It carries where the attempt stopped; the conversation is in the store.
+        """
+        from levier_runtime.session import MemorySessionStore
+
+        store = MemorySessionStore()
+        ctx = _ctx(session_id="session-1")
+        await ReactAgent(ScriptedProvider([LLMResponse(content="OK")]), session_store=store).run(ctx)
+
+        state = CheckpointState.decode(ctx.events.checkpoint_data)
+        self.assertEqual(state.messages, [])
+        self.assertEqual(state.step, 1)
+
+        stored = CheckpointState.decode(await store.load("session-1"))
+        self.assertIn(("user", "hello"), [(m.role, m.content) for m in stored.messages])
+
+    async def test_session_retry_resumes_from_the_store(self) -> None:
+        """A retry of a session run continues at the saved step without re-adding input."""
+        from levier_runtime.session import MemorySessionStore
+
+        store = MemorySessionStore()
+        history = capture(
+            session_id="session-1",
+            run_id="run-react",
+            attempt=1,
+            runtime_name="react1",
+            step=1,
+            messages=[
+                Message(role="user", content="hello"),
+                Message(role="assistant", content="working"),
+            ],
+            last_event_seq=2,
+        )
+        await store.save("session-1", history.encode())
+
+        provider = ScriptedProvider([LLMResponse(content="done")])
+        ctx = _ctx(session_id="session-1", resume_from=history.encode())
+        status = await ReactAgent(provider, session_store=store).run(ctx)
+
+        self.assertEqual(status, "completed")
+        sent, _tools = provider.calls[0]
+        contents = [(message.role, message.content) for message in sent]
+        # The store already contains this run's input, so it appears once.
+        self.assertEqual(contents.count(("user", "hello")), 1)
+        self.assertEqual(contents[-1], ("assistant", "working"))
+
     async def test_react_cancel_interrupts(self) -> None:
         provider = BlockingProvider()
         sender = FakeSender()

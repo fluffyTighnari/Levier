@@ -91,9 +91,10 @@ class ReactAgent:
         start_step = 1
         resume: CheckpointState | None = None
         store = self.session_store
+        session_run = bool(ctx.session_id) and store is not None
         # A session run continues the conversation the store holds. This is a new
         # turn, not a resume: the platform only told us which session it is.
-        if ctx.session_id and store is not None and not ctx.resume_from:
+        if session_run and not ctx.resume_from:
             history, ok = await self._load_session(ctx, store)
             if not ok:
                 return "failed"
@@ -119,7 +120,23 @@ class ReactAgent:
                     f"checkpoint session {resume.session_id!r} does not match {ctx.session_id!r}",
                 )
                 return "failed"
-            if resume.messages:
+            if session_run:
+                # The checkpoint only records where the attempt stopped; the
+                # conversation is in the store, which already contains this run's
+                # input because every completed step writes it back.
+                history, ok = await self._load_session(ctx, store)
+                if not ok:
+                    return "failed"
+                if not history:
+                    await self._emit_error(
+                        ctx,
+                        "SESSION_STATE_MISSING",
+                        "this run has a checkpoint but the session store is empty",
+                    )
+                    return "failed"
+                messages = list(history)
+                start_step = max(1, resume.step + 1)
+            elif resume.messages:
                 if resume.run_id == ctx.run_id:
                     # Retrying this run: the input is the one already recorded,
                     # so replaying history replaces it rather than appending.
@@ -335,22 +352,33 @@ class ReactAgent:
         *,
         pending_call: dict[str, Any] | None = None,
     ) -> None:
-        state = capture(
+        session_run = bool(ctx.session_id) and self.session_store is not None
+        # The checkpoint is what a retry of *this run* needs. For a session run
+        # the conversation is in the store, so keeping it here too would tie the
+        # checkpoint to the length of the chat.
+        checkpoint_state = capture(
             session_id=ctx.session_id or "",
             run_id=ctx.run_id,
             attempt=ctx.attempt,
             runtime_name=ctx.runtime_name,
             step=step,
-            messages=list(messages),
+            messages=[] if session_run else list(messages),
             pending_call=pending_call,
             last_event_seq=0,
         )
-        encoded = state.encode()
-        await ctx.checkpoint(encoded)
-        # The same state is what the next run of this session continues from, so
-        # it lives on the runtime instead of in the control plane.
-        if ctx.session_id and self.session_store is not None:
-            await self.session_store.save(ctx.session_id, encoded)
+        await ctx.checkpoint(checkpoint_state.encode())
+        if session_run:
+            session_state = capture(
+                session_id=ctx.session_id or "",
+                run_id=ctx.run_id,
+                attempt=ctx.attempt,
+                runtime_name=ctx.runtime_name,
+                step=step,
+                messages=list(messages),
+                pending_call=pending_call,
+                last_event_seq=0,
+            )
+            await self.session_store.save(ctx.session_id, session_state.encode())
 
     async def __call__(self, ctx: RunContext) -> str:
         """Allow the agent to be used as a RunManager runner."""
