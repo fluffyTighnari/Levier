@@ -245,3 +245,33 @@ if !criticalEvent(env.GetEvent()) {
 查这一批花的时间几乎全在一个错误结论上：我一度认为"事件被丢弃且无痕"。真相是**我的假 daemon 发了一个没有 `msg_id` 的信封，服务端返回了明确的 `BAD_ENVELOPE` 并关闭流**——而我的客户端把异常存进 `self.error` 之后从不打印，于是后续所有发送都石沉大海。
 
 平台报错是清楚的，是我的 harness 把错误吞了。**测试工具必须先检查自己的错误通道，否则它会把"我发错了"伪装成"产品丢了"。**
+
+---
+
+## 桥接与并发结果（2026-11-29，7 项）
+
+脚本：`temp/travel_acceptance/bridge_race_check.py`（直接说 WebSocket，发送 SDK 不会发的东西）。
+
+| 用例 | 期望 | 实际 | 结论 |
+| --- | --- | --- | --- |
+| 3.2 订阅别人的 run | 拒绝 | `error`，无事件 | 通过 |
+| 3.3 伪造 resume_cursor 指向别人的 run | 不回放 | `error`，无事件 | 通过 |
+| 3.4 畸形帧 | 断开连接 | 断开 | 通过 |
+| 3.6 重复 hello | 拒绝 | **原本返回第二个 hello_ack** | **已修** |
+| 5.2a 取消与恢复被并发触发 | 终态唯一 | `codes=[200,409] final=cancelled` | 通过 |
+| 5.2b 取消后再恢复 | 拒绝 | `resume=409` | 通过 |
+| 5.4 同一会话两个 run 并发 | 都被接受、各自跟踪 | 两个不同 run id | 通过 |
+
+### 修掉的那一条
+
+`/api/v1/ws` 之前接受**第二次 hello**：会重新走一遍握手、重新注册工具，带 `resume_cursor` 时还会**再回放一次事件**。运行时的 gRPC 侧本来就是拒绝重复 hello 的，桥接侧漏了。
+
+修法：`AppConn.MarkHello()` 记录一次握手，第二次直接 `duplicate hello`。不能用 `Protocol() != 0` 判断——`AppConn` 构造时 `protocol` 默认是 1。
+
+### 5.1（两个 daemon 同时写一个 run）
+
+不单独测：它等价于 2.4 / 2.5 的围栏用例。旧 attempt 和旧 lease_epoch 的事件都被丢弃，两个写者里只有当前 epoch 能落地。
+
+### 5.3（等待超时与人工恢复并发）
+
+需要把 `LEVIER_WORKFLOW_WAITING_TIMEOUT` 调到秒级并重启控制面，属于环境改造。超时路径本身已在 A1 验证（`timeout` + `wait_timeout`），这里只差"两个来源同时结束"的并发版本。

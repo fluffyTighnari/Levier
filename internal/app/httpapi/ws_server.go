@@ -352,6 +352,12 @@ func (s *Server) handleHello(appConn *connection.AppConn, appID string, msg *Hel
 	if msg.AppID != "" && msg.AppID != appID {
 		return errors.New("hello.app_id does not match the authenticated app")
 	}
+	// One negotiation per connection. A second hello would re-run the handshake —
+	// re-registering tools and, with a resume_cursor, replaying events again — for
+	// no reason a well-behaved client has. The runtime side rejects it too.
+	if !appConn.MarkHello() {
+		return errors.New("duplicate hello")
+	}
 	version := msg.NegotiatedVersion()
 	appConn.SetProtocol(version)
 	appConn.SetCapabilities(msg.Capabilities)

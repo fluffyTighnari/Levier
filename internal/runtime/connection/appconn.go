@@ -40,6 +40,7 @@ type AppConn struct {
 
 	mu            sync.RWMutex
 	protocol      int
+	helloDone     bool
 	capabilities  map[string]struct{}
 	subscriptions map[string]struct{}
 	cursors       map[string]runCursor
@@ -214,6 +215,21 @@ func (c *AppConn) Protocol() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.protocol
+}
+
+// MarkHello records that this connection has completed its handshake.
+//
+// It returns false when a hello was already accepted, so a second one can be
+// refused instead of re-negotiating: a repeat would re-register tools and, with a
+// resume cursor, replay events a second time.
+func (c *AppConn) MarkHello() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.helloDone {
+		return false
+	}
+	c.helloDone = true
+	return true
 }
 
 // SetProtocol records the negotiated App Bridge protocol version.
