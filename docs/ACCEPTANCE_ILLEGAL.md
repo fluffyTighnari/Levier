@@ -199,3 +199,49 @@
 ### 仍需协议层脚本的
 
 2.8 重复 seq、2.9 未分配的 run、2.12 事件洪泛、3.2–3.4/3.6/3.7 桥接、5.1–5.5 并发一致性。
+
+---
+
+## 协议层扫描结果（2026-11-29，假 daemon 5 项）
+
+脚本：`temp/travel_acceptance/protocol_check.py` —— 一个会说谎的 daemon（自己实现 gRPC 流）。
+
+| 用例 | 期望 | 实际 | 结论 |
+| --- | --- | --- | --- |
+| 2.8 重复 seq | 只存一条 | 1 条 | 通过（去重生效） |
+| 2.4 旧 attempt 的事件 | 丢弃 | 丢弃 | 通过 |
+| 2.5 旧 lease_epoch 的事件 | 丢弃 | 丢弃 | 通过 |
+| 2.9 未分配的 run | 不落库 | 不落库 | 通过 |
+| 2.12 2000 条事件洪泛 | 控制面不倒 | 存活，但 2000 条只存 379 条 | **通过但有缺陷** |
+
+### 2.12 暴露的问题：洪泛下静默丢事件
+
+```
+levier_events_dropped_total{reason="control_buffer_full"} 3199
+levier_events_dropped_total{reason="seq_gap"} 32
+levier_custom_events_total{name="probe.mark"} 803
+```
+
+事件队列 256 格。`enqueueEvent` 对**非关键事件**做非阻塞入队，满了就丢：
+
+```go
+if !criticalEvent(env.GetEvent()) {
+    c.recordEventDrop("control_buffer_full", daemonID, env)
+    return
+}
+```
+
+后果：**runtime 完全不知道自己的事件被丢了**，没有 NACK、没有背压、也没有被断开。对 langgraph 这类每个节点都发 CUSTOM 事件的运行时，高负载下会静默丢历史。
+
+计数器是对的（能查出来），缺的是**告诉发送方**。
+
+### 顺带核实的两个易误解行为
+
+- `seq_gap` 计数说明平台**会**检测 seq 跳号并计数（我故意从 4 跳到 10，记了 32 次）；
+- 事件按 `attempt + lease_epoch` 双重围栏过滤，旧 attempt 和旧 epoch 都进不来。
+
+### 一个方法论教训
+
+查这一批花的时间几乎全在一个错误结论上：我一度认为"事件被丢弃且无痕"。真相是**我的假 daemon 发了一个没有 `msg_id` 的信封，服务端返回了明确的 `BAD_ENVELOPE` 并关闭流**——而我的客户端把异常存进 `self.error` 之后从不打印，于是后续所有发送都石沉大海。
+
+平台报错是清楚的，是我的 harness 把错误吞了。**测试工具必须先检查自己的错误通道，否则它会把"我发错了"伪装成"产品丢了"。**
