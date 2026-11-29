@@ -335,6 +335,7 @@ func (c *Control) failSessionRun(
 	)
 	return nil
 }
+
 // It falls back to the run's own daemon so a retry still prefers the daemon it
 // was assigned to before.
 func (c *Control) sessionDaemon(ctx context.Context, run runstore.Run) string {

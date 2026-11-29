@@ -189,6 +189,10 @@ enum ToolScope {
 // this app use the tool", this answers "must someone confirm this call".
 enum ToolApproval {
   // TOOL_APPROVAL_AUTO is the default: the call runs immediately.
+  //
+  // Named rather than "unspecified" on purpose: the zero value is a real choice
+  // here, not a missing one, and an app that omits the field gets exactly this.
+  // buf:lint:ignore ENUM_ZERO_VALUE_SUFFIX
   TOOL_APPROVAL_AUTO = 0;
   // TOOL_APPROVAL_HUMAN pauses the run until a person decides.
   TOOL_APPROVAL_HUMAN = 1;

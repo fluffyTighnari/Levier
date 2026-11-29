@@ -38,24 +38,24 @@ type Config struct {
 	MaxPlacementAttempts int
 	// WaitingTimeout bounds how long a paused run may wait for an external
 	// decision. Zero keeps a waiting run alive until it is resumed or cancelled.
-	WaitingTimeout       time.Duration
-	EventBuffer          int
-	CriticalEventWait    time.Duration
-	ToolConcurrency      int
-	Publisher            EventPublisher
-	Scheduler            Scheduler
-	Tools                ToolInvoker
-	Tasks                TaskStore
-	LocalTools           LocalToolCanceller
-	ModelProviders       ModelProviderResolver
-	Checkpoints          CheckpointStore
+	WaitingTimeout    time.Duration
+	EventBuffer       int
+	CriticalEventWait time.Duration
+	ToolConcurrency   int
+	Publisher         EventPublisher
+	Scheduler         Scheduler
+	Tools             ToolInvoker
+	Tasks             TaskStore
+	LocalTools        LocalToolCanceller
+	ModelProviders    ModelProviderResolver
+	Checkpoints       CheckpointStore
 	// Sessions locates the daemon that holds a session's conversation.
-	Sessions             SessionDirectory
+	Sessions SessionDirectory
 	// Approvals records the decision when a person answers a tool approval.
-	Approvals            ApprovalDecider
-	DaemonAvailable      func(daemonID string) bool
-	Logger               *slog.Logger
-	Metrics              *observe.Registry
+	Approvals       ApprovalDecider
+	DaemonAvailable func(daemonID string) bool
+	Logger          *slog.Logger
+	Metrics         *observe.Registry
 }
 
 // ApprovalDecider records a person's decision on a pending tool call.

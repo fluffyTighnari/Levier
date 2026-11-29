@@ -65,7 +65,7 @@ type Session struct {
 	LastDaemonID string     `json:"last_daemon_id,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
-	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
 }
 
 // Checkpoint is the opaque state stored for one run or one session.

@@ -13,24 +13,24 @@ import (
 type Code string
 
 const (
-	CodeNoDaemonAvailable            Code = "NO_DAEMON_AVAILABLE"
-	CodeQueueOverflow                Code = "QUEUE_OVERFLOW"
-	CodeQuotaExceeded                Code = "QUOTA_EXCEEDED"
-	CodeQueueUnavailable             Code = "QUEUE_UNAVAILABLE"
-	CodeToolNotFound                 Code = "TOOL_NOT_FOUND"
-	CodeToolTimeout                  Code = "TOOL_TIMEOUT"
-	CodeToolDenied                   Code = "TOOL_DENIED"
+	CodeNoDaemonAvailable Code = "NO_DAEMON_AVAILABLE"
+	CodeQueueOverflow     Code = "QUEUE_OVERFLOW"
+	CodeQuotaExceeded     Code = "QUOTA_EXCEEDED"
+	CodeQueueUnavailable  Code = "QUEUE_UNAVAILABLE"
+	CodeToolNotFound      Code = "TOOL_NOT_FOUND"
+	CodeToolTimeout       Code = "TOOL_TIMEOUT"
+	CodeToolDenied        Code = "TOOL_DENIED"
 	// CodeToolApprovalRequired means the call is waiting for a person; the
 	// runtime pauses the run and retries the same invocation once approved.
 	CodeToolApprovalRequired Code = "TOOL_APPROVAL_REQUIRED"
 	CodeToolExecError        Code = "TOOL_EXEC_ERROR"
-	CodeAppUnreachable               Code = "APP_UNREACHABLE"
-	CodeRunTimeout                   Code = "RUN_TIMEOUT"
-	CodeRunCancelled                 Code = "RUN_CANCELLED"
-	CodeRunNotResumable              Code = "RUN_NOT_RESUMABLE"
+	CodeAppUnreachable       Code = "APP_UNREACHABLE"
+	CodeRunTimeout           Code = "RUN_TIMEOUT"
+	CodeRunCancelled         Code = "RUN_CANCELLED"
+	CodeRunNotResumable      Code = "RUN_NOT_RESUMABLE"
 	// CodeSessionStateUnavailable means the daemon that holds a session's
 	// conversation is gone, so the run cannot continue anywhere else.
-	CodeSessionStateUnavailable Code = "SESSION_STATE_UNAVAILABLE"
+	CodeSessionStateUnavailable      Code = "SESSION_STATE_UNAVAILABLE"
 	CodeDaemonLost                   Code = "DAEMON_LOST"
 	CodeMaxAttemptsExceeded          Code = "MAX_ATTEMPTS_EXCEEDED"
 	CodeLeaseStale                   Code = "LEASE_STALE"

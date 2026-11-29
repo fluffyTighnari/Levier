@@ -205,7 +205,8 @@ func oversizedCheckpoint(t *testing.T) *runtimev1.Envelope {
 	return env
 }
 
-func TestValidateRejectsBadMcpBinding(t *testing.T) {	assign := validTaskAssign("run-1")
+func TestValidateRejectsBadMcpBinding(t *testing.T) {
+	assign := validTaskAssign("run-1")
 	assign.McpBindings[0].Command = ""
 	_, err := NewRun("run-1", 1, 1, assign)
 	if err == nil || !strings.Contains(err.Error(), "requires command") {

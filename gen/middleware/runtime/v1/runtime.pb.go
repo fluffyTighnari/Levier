@@ -143,6 +143,10 @@ type ToolApproval int32
 
 const (
 	// TOOL_APPROVAL_AUTO is the default: the call runs immediately.
+	//
+	// Named rather than "unspecified" on purpose: the zero value is a real choice
+	// here, not a missing one, and an app that omits the field gets exactly this.
+	// buf:lint:ignore ENUM_ZERO_VALUE_SUFFIX
 	ToolApproval_TOOL_APPROVAL_AUTO ToolApproval = 0
 	// TOOL_APPROVAL_HUMAN pauses the run until a person decides.
 	ToolApproval_TOOL_APPROVAL_HUMAN ToolApproval = 1

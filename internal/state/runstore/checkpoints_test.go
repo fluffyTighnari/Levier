@@ -148,4 +148,3 @@ func TestListAndCloseSessions(t *testing.T) {
 		t.Fatalf("CloseSession(active) error = %v, want ErrSessionActive", err)
 	}
 }
-
