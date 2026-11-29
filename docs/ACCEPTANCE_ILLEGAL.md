@@ -275,3 +275,39 @@ if !criticalEvent(env.GetEvent()) {
 ### 5.3（等待超时与人工恢复并发）
 
 需要把 `LEVIER_WORKFLOW_WAITING_TIMEOUT` 调到秒级并重启控制面，属于环境改造。超时路径本身已在 A1 验证（`timeout` + `wait_timeout`），这里只差"两个来源同时结束"的并发版本。
+
+### 2.12 的修复与复测（2026-11-29）
+
+原来的行为：队列满 → 非关键事件直接丢 → runtime 完全不知道。
+
+现在的行为：**先等，等不到才算丢**。
+
+```go
+critical := criticalEvent(env.GetEvent())
+wait := c.cfg.NonCriticalEventWait      // 默认 200ms
+if critical {
+    wait = c.cfg.CriticalEventWait      // 关键事件用原来的 500ms
+}
+select {
+case c.events <- env:
+    return
+case <-timer.C:
+}
+```
+
+等待只会阻塞**这一台 daemon 的入站流**——这正是该让它感受到的背压。另外：
+
+- `workflow.event_buffer` 默认 256 → **1024**；
+- 非关键事件丢弃时打一条**限流日志**（每秒最多一条），并给出处置建议。
+
+复测（同样 2000 条突发）：
+
+| | 修复前 | 修复后 |
+| --- | --- | --- |
+| `control_buffer_full` 丢弃 | **3199** | **0** |
+| 3 秒内落库 | 379 | 499 |
+| 控制面 | 存活 | 存活 |
+
+剩下的 1500 条不是丢了，是**还在流里**——测试脚本 3 秒后就退出了，背压让它们没来得完。这正是想要的效果：**突发变成变慢，而不是变成空洞**。
+
+关键事件的既有语义没有变（缓冲满 → 断开 daemon），单测 `TestCriticalEventBufferFullDropsDaemon` 仍在守着它。

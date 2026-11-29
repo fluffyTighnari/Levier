@@ -41,14 +41,16 @@ type Config struct {
 	WaitingTimeout    time.Duration
 	EventBuffer       int
 	CriticalEventWait time.Duration
-	ToolConcurrency   int
-	Publisher         EventPublisher
-	Scheduler         Scheduler
-	Tools             ToolInvoker
-	Tasks             TaskStore
-	LocalTools        LocalToolCanceller
-	ModelProviders    ModelProviderResolver
-	Checkpoints       CheckpointStore
+	// NonCriticalEventWait bounds how long ordinary events wait for room.
+	NonCriticalEventWait time.Duration
+	ToolConcurrency      int
+	Publisher            EventPublisher
+	Scheduler            Scheduler
+	Tools                ToolInvoker
+	Tasks                TaskStore
+	LocalTools           LocalToolCanceller
+	ModelProviders       ModelProviderResolver
+	Checkpoints          CheckpointStore
 	// Sessions locates the daemon that holds a session's conversation.
 	Sessions SessionDirectory
 	// Approvals records the decision when a person answers a tool approval.
@@ -173,6 +175,9 @@ type Control struct {
 	gapEvents       atomic.Int64
 	ephemeralEvents atomic.Int64
 	criticalEvents  atomic.Int64
+	// Drop logging is rate limited so a flood is one line, not thousands.
+	dropLogMu sync.Mutex
+	dropLogAt time.Time
 }
 
 // New returns a Control instance with one combined local Runtime hub.
@@ -203,6 +208,9 @@ func NewWithPorts(
 	}
 	if cfg.EventBuffer <= 0 {
 		cfg.EventBuffer = 256
+	}
+	if cfg.NonCriticalEventWait <= 0 {
+		cfg.NonCriticalEventWait = 200 * time.Millisecond
 	}
 	if cfg.CriticalEventWait <= 0 {
 		cfg.CriticalEventWait = 500 * time.Millisecond

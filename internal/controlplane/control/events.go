@@ -68,17 +68,27 @@ func (c *Control) enqueueEvent(daemonID string, env *runtimev1.Envelope) {
 	if c.enqueueImmediate(env) {
 		return
 	}
-	if !criticalEvent(env.GetEvent()) {
-		c.recordEventDrop("control_buffer_full", daemonID, env)
-		return
+	// The buffer is momentarily full. Events are the run's history, not a metric:
+	// dropping one leaves a hole nobody can fill later, because the runtime cannot
+	// replay them. So wait before giving up — the wait only blocks this daemon's
+	// inbound stream, which is exactly the backpressure the runtime should feel.
+	critical := criticalEvent(env.GetEvent())
+	wait := c.cfg.NonCriticalEventWait
+	if critical {
+		wait = c.cfg.CriticalEventWait
 	}
-
-	timer := time.NewTimer(c.cfg.CriticalEventWait)
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case c.events <- env:
 		return
 	case <-timer.C:
+	}
+
+	if !critical {
+		c.recordEventDrop("control_buffer_full", daemonID, env)
+		c.logDropRateLimited(daemonID)
+		return
 	}
 
 	c.criticalEvents.Add(1)
@@ -89,6 +99,23 @@ func (c *Control) enqueueEvent(daemonID string, env *runtimev1.Envelope) {
 		"event_type", runtimev1.EventType_name[int32(env.GetEvent().GetType())],
 	)
 	go c.dropDaemonForCriticalEvent(daemonID)
+}
+
+// logDropRateLimited reports a full buffer at most once a second, so a flood
+// produces one line rather than one per dropped event.
+func (c *Control) logDropRateLimited(daemonID string) {
+	now := time.Now()
+	c.dropLogMu.Lock()
+	last := c.dropLogAt
+	c.dropLogAt = now
+	c.dropLogMu.Unlock()
+	if now.Sub(last) < time.Second {
+		return
+	}
+	c.log.Error("control event buffer full; events were dropped",
+		observe.FieldDaemonID, daemonID,
+		"hint", "raise workflow.event_buffer or slow the runtime's emission",
+	)
 }
 
 func (c *Control) enqueueImmediate(env *runtimev1.Envelope) bool {

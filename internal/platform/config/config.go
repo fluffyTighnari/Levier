@@ -162,7 +162,7 @@ func Default() Config {
 			ReapInterval:  Duration(10 * time.Second),
 			ReapLimit:     100,
 			RecoveryDelay: Duration(10 * time.Second),
-			EventBuffer:   256,
+			EventBuffer:   1024,
 			// A paused run waits for a person, so the default is generous but
 			// finite: an unanswered run expires instead of lingering forever.
 			WaitingTimeout: Duration(24 * time.Hour),
