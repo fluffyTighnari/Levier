@@ -301,7 +301,6 @@ func TestCreateRunSessionIDImpliesTheSessionCapability(t *testing.T) {
 	body := []byte(`{
 		"app_id": "app-1",
 		"runtime_name": "react1",
-		"capabilities": ["session"],
 		"session_id": "session-1",
 		"input": [{"role": "user", "content": "hi"}]
 	}`)

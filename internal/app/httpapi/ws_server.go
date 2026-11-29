@@ -161,7 +161,9 @@ func (s *Server) websocketHandler(handler func(*websocket.Conn)) http.Handler {
 		token := r.URL.Query().Get("token")
 		tokenAppID, ok := s.wsTokens.Validate(token)
 		if !ok || appID == "" || tokenAppID != appID {
-			http.Error(w, "invalid ws token", http.StatusForbidden)
+			// 401, like every other surface: the caller is not authenticated. A 403
+			// would suggest it was identified and merely lacked permission.
+			http.Error(w, "invalid ws token", http.StatusUnauthorized)
 			return
 		}
 		websocketServer.ServeHTTP(w, r)

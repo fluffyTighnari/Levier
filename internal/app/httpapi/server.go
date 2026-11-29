@@ -320,6 +320,10 @@ func (s *Server) readJSONBody(w http.ResponseWriter, r *http.Request, target any
 		return body, true
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
+	// Unknown fields are rejected: silently ignoring them is how a typo ("runtime"
+	// for "runtime_name") becomes a run that quietly ignores what the caller asked
+	// for. A field that disappeared from the contract should fail loudly too.
+	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		writeErrorCode(w, errs.CodeBadRequest, "invalid JSON body", false)
 		return nil, false
