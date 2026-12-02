@@ -1,4 +1,4 @@
-﻿# A LangGraph runtime: the graph is the only thing you write.
+# A LangGraph runtime: the graph is the only thing you write.
 #
 #   python -m levier_langgraph_runtime --config langgraph.example.yaml
 
@@ -12,11 +12,9 @@ runtime:
   # module:attribute of a factory taking (ctx, saver) and returning a compiled
   # graph. Called per run, so no state is shared between runs.
   graph: "my_graph:build"
-  capabilities:
-    - checkpoint
-    - custom_events
-    - waiting
-    - session
+  # No capabilities here: the runtime code derives them. A graph served by
+  # run_graph(...) advertises checkpoint + waiting + custom_events, and session
+  # when the store below is configured.
   max_concurrent_runs: 2
   session:
     store: "file"

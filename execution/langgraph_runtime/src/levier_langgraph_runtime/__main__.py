@@ -27,10 +27,7 @@ from typing import Any
 from levier_runtime import Runtime, RuntimeCapabilities, RunContext
 from levier_runtime.session import from_config as session_store_from_config
 
-from .driver import LANGGRAPH_CAPABILITIES, run_graph
-
-_CAPABILITIES = RuntimeCapabilities.from_names(LANGGRAPH_CAPABILITIES)
-
+from .driver import run_graph
 
 def load_factory(spec: str) -> Any:
     """Resolve ``module:attribute`` into a callable."""
@@ -67,6 +64,15 @@ def serve(factory: Any, config: Any, final_builder: Any = None) -> int:
     store = session_store_from_config(
         runtime.config.session_store, runtime.config.session_path
     )
+    # Derived, not declared: a graph run through run_graph always checkpoints,
+    # always pauses on interrupt and always emits node events; it keeps a
+    # conversation only when a store was configured.
+    capabilities = RuntimeCapabilities(
+        checkpoint=True,
+        custom_events=True,
+        waiting=True,
+        session=store is not None,
+    )
 
     async def run(ctx: RunContext) -> str:
         from .checkpoint import LevierSaver
@@ -75,7 +81,11 @@ def serve(factory: Any, config: Any, final_builder: Any = None) -> int:
         graph = factory(ctx, saver)
         return await run_graph(ctx, graph, store=store, final_builder=final_builder)
 
-    return runtime.run(run, capabilities=_CAPABILITIES.as_labels())
+    return runtime.run(
+        run,
+        capabilities=capabilities,
+        has_session_store=store is not None,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

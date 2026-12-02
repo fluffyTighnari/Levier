@@ -176,21 +176,23 @@ def _parse_config(
     runtime_name = _string(runtime_data, "runtime.name", "", required=True)
     instance_id = _string(runtime_data, "runtime.instance_id", "", required=True)
     declared_capabilities = _string_list(runtime_data, "runtime.capabilities")
-    runtime_type = _string(runtime_data, "runtime.type", "")
-    if runtime_type and runtime_type not in _LEGACY_TYPE_CAPABILITIES:
+    if declared_capabilities:
+        # Capabilities are a property of the runtime code, not of the deployment.
+        # Two sources meant a YAML line could add an ability the code cannot
+        # retract — and a hand-written "session" with no store produces a chat
+        # that silently forgets. The code derives them; the config only says how.
         raise ConfigError(
-            "runtime.type must be normal, sandbox, or longterm "
-            "(runtime.capabilities accepts any combination)"
+            "runtime.capabilities is no longer read: declare capabilities in the "
+            "runtime code (e.g. ReactAgent.capabilities()) and keep only their "
+            "implementation settings here, such as runtime.session.store"
         )
-    if not runtime_type:
-        runtime_type = _legacy_runtime_type(declared_capabilities)
-    if not declared_capabilities:
-        declared_capabilities = list(_LEGACY_TYPE_CAPABILITIES[runtime_type])
-    try:
-        declared = RuntimeCapabilities.from_names(declared_capabilities)
-    except ValueError as exc:
-        raise ConfigError(f"runtime.capabilities: {exc}") from exc
-    capabilities = declared.as_labels()
+    runtime_type = _string(runtime_data, "runtime.type", "normal")
+    if runtime_type not in _LEGACY_TYPE_CAPABILITIES:
+        raise ConfigError("runtime.type must be normal, sandbox, or longterm")
+    # The deployment contributes no capabilities: they come from the runtime code
+    # (see RuntimeCapabilities in the entry point). `runtime.type` survives only as
+    # the compatibility label the control plane still records.
+    capabilities: dict[str, str] = {}
     max_concurrent_runs = _positive_int(runtime_data, "runtime.max_concurrent_runs", 4)
     labels = _string_map(runtime_data, "runtime.labels")
     # Where this runtime keeps a session's conversation. The control plane never
@@ -236,7 +238,8 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> None:
     _set(data, "runtime", "type", env.get("LEVIER_RUNTIME_TYPE"))
     _set(data, "runtime", "max_concurrent_runs", env.get("LEVIER_RUNTIME_MAX_CONCURRENT_RUNS"))
     capability_names = env.get("LEVIER_RUNTIME_CAPABILITIES")
-    if capability_names is not None:
+    if capability_names:
+        # Same rule as the YAML: abilities belong to the code, not the environment.
         _section(data, "runtime", required=True)["capabilities"] = [
             name.strip() for name in capability_names.split(",") if name.strip()
         ]
@@ -354,10 +357,17 @@ def _set(data: dict[str, Any], section: str, key: str, value: str | None) -> Non
 
 
 def _set_session(data: dict[str, Any], key: str, value: str | None) -> None:
-    """Set one runtime.session.* value without creating an empty section."""
+    """Set one runtime.session.* value, creating the section when absent."""
     if value is None:
         return
-    _section(_section(data, "runtime", required=True), "session", required=True)[key] = value
+    runtime = _section(data, "runtime", required=True)
+    session = runtime.get("session")
+    if session is None:
+        session = {}
+        runtime["session"] = session
+    elif not isinstance(session, dict):
+        raise ConfigError("runtime.session must be a mapping")
+    session[key] = value
 
 
 def _deep_copy(value: Any) -> Any:

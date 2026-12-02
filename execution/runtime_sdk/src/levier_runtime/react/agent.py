@@ -12,6 +12,8 @@ import json
 from typing import Any, Sequence
 
 from levier_runtime import RunContext
+from levier_runtime.driver import RuntimeCapabilities
+from levier_runtime.human import register_ask_human
 
 from levier_agent_core import (
     SuspendRun,
@@ -67,6 +69,7 @@ class ReactAgent:
         default_step_timeout_ms: int = _DEFAULT_STEP_TIMEOUT_MS,
         default_tool_timeout_ms: int = _DEFAULT_TOOL_TIMEOUT_MS,
         session_store: Any | None = None,
+        human_tools: bool = True,
     ) -> None:
         self.provider = provider
         self._uses_context_tools = tools is None
@@ -76,9 +79,33 @@ class ReactAgent:
         # Where the conversation lives between runs. The control plane only
         # passes a session id; it never stores the conversation.
         self.session_store = session_store
+        # Whether this agent exposes the ask-human tool, which is what lets a run
+        # pause for a person.
+        self.human_tools = human_tools
 
+    def capabilities(self) -> RuntimeCapabilities:
+        """Return what this agent can actually do, derived from its wiring.
+
+        The declaration has to come from here rather than from the entry point: an
+        entry that hand-writes "session" while the agent has no store promises
+        something nothing implements, and the run silently starts from an empty
+        conversation. Deriving it makes that impossible.
+
+        - checkpoint: the agent saves state through `ctx.checkpoint` on every step.
+        - waiting: it turns a SuspendRun into a paused run, whether the pause comes
+          from a human tool or from a tool the platform wants confirmed.
+        - session: only when a store was supplied — that store *is* the capability.
+        """
+        return RuntimeCapabilities(
+            checkpoint=True,
+            waiting=True,
+            session=self.session_store is not None,
+        )
     async def run(self, ctx: RunContext) -> str:
         """Adapt one RunContext to the agent core loop."""
+        if self.human_tools:
+            # Registered per run because the tool closes over this run's context.
+            register_ask_human(ctx)
         max_steps = max(1, _int_param(ctx.params, "max_steps", _DEFAULT_MAX_STEPS))
         step_timeout_ms = _int_param(
             ctx.params,

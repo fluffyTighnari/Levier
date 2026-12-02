@@ -11,16 +11,10 @@ middleware:
 runtime:
   name: "react1"
   instance_id: "daemon-local-1"
-  # Every ability this runtime can serve. Any combination is valid and none
-  # excludes another; a run is only placed here when it asks for a subset.
-  # Available: checkpoint, custom_events, runtime_tools, providers, waiting,
-  # sandbox, session. "waiting" also implies "checkpoint".
-  # The React agent checkpoints per session, resumes a conversation from it, and
-  # can pause for a person through the ask-human tool.
-  capabilities:
-    - checkpoint
-    - session
-    - waiting
+  # Capabilities are NOT declared here: the runtime code derives them
+  # (ReactAgent.capabilities()), so the declaration can never drift from what the
+  # process actually implements. React serves checkpoint + waiting, plus session
+  # when the store below is configured.
   # Where this runtime keeps a session's conversation. The control plane does not
   # store it, so `none` means every session run starts from empty history.
   session:

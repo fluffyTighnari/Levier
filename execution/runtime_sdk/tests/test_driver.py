@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -164,14 +165,42 @@ class CapabilityDeclarationTest(unittest.TestCase):
     def test_run_forwards_the_declaration_to_serve(self) -> None:
         captured: dict[str, object] = {}
 
-        async def fake_serve(run, *, handle_signals=True, capabilities=None):
+        async def fake_serve(
+            run, *, handle_signals=True, capabilities=None, has_session_store=None
+        ):
             captured["capabilities"] = capabilities
+            captured["has_session_store"] = has_session_store
 
         runtime = Runtime(config=test_runtime_config())
         with patch.object(runtime, "serve", new=fake_serve):
-            runtime.run(lambda ctx: None, capabilities=["waiting"], handle_signals=False)
+            runtime.run(
+                lambda ctx: None,
+                capabilities=["waiting"],
+                handle_signals=False,
+                has_session_store=True,
+            )
 
         self.assertEqual(captured["capabilities"], ["waiting"])
+        self.assertTrue(captured["has_session_store"])
+
+    def test_serving_a_session_claim_without_a_store_is_refused(self) -> None:
+        """The declaration is checked against the wiring, not trusted.
+
+        Without this, an entry point that hand-writes "session" while the agent has
+        no store gets a chat that answers normally and forgets every earlier turn.
+        """
+        runtime = Runtime(config=test_runtime_config())
+
+        async def serve() -> None:
+            await runtime.serve(
+                lambda ctx: None,
+                capabilities=["session"],
+                has_session_store=False,
+            )
+
+        with self.assertRaises(RuntimeError) as raised:
+            asyncio.run(serve())
+        self.assertIn("session capability but has no session store", str(raised.exception))
 
 
 if __name__ == "__main__":

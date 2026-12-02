@@ -41,43 +41,35 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.labels["pool"], "local")
         self.assertEqual(config.log_level, "debug")
 
-    def test_capabilities_are_additive(self) -> None:
-        config = load_runtime_config(
-            self.write(
-                VALID.replace('  type: "normal"', '  capabilities: ["session", "sandbox"]')
+    def test_capabilities_in_config_are_refused(self) -> None:
+        # Capabilities are a property of the runtime code. A YAML line used to add
+        # abilities the code could not retract, and a hand-written "session" with no
+        # store produced a chat that silently forgot everything.
+        with self.assertRaises(ConfigError) as raised:
+            load_runtime_config(
+                self.write(VALID.replace('  type: "normal"', '  capabilities: ["session"]'))
             )
-        )
-        self.assertEqual(config.capabilities, {"sandbox": "true", "session": "true"})
-        # The retired single-value field is derived for old control planes.
-        self.assertEqual(config.runtime_type, "sandbox")
+        self.assertIn("runtime.capabilities is no longer read", str(raised.exception))
 
-    def test_waiting_declaration_enables_checkpoint(self) -> None:
-        config = load_runtime_config(
-            self.write(VALID.replace('  type: "normal"', '  capabilities: ["waiting"]'))
-        )
-        self.assertEqual(config.capabilities, {"checkpoint": "true", "waiting": "true"})
-
-    def test_legacy_type_maps_to_capabilities(self) -> None:
+    def test_legacy_type_is_kept_but_grants_nothing(self) -> None:
         config = load_runtime_config(
             self.write(VALID.replace('type: "normal"', 'type: "longterm"'))
         )
-        self.assertEqual(config.capabilities, {"session": "true"})
+        self.assertEqual(config.capabilities, {})
         self.assertEqual(config.runtime_type, "longterm")
 
-    def test_unknown_capability_is_rejected(self) -> None:
+    def test_unknown_runtime_type_is_rejected(self) -> None:
         with self.assertRaises(ConfigError):
             load_runtime_config(
-                self.write(VALID.replace('  type: "normal"', '  capabilities: ["nope"]'))
+                self.write(VALID.replace('type: "normal"', 'type: "nope"'))
             )
 
-    def test_capabilities_from_env(self) -> None:
-        config = load_runtime_config(
-            self.write(VALID),
-            environ={"LEVIER_RUNTIME_CAPABILITIES": "runtime_tools,providers"},
-        )
-        self.assertEqual(
-            config.capabilities, {"runtime_tools": "true", "providers": "true"}
-        )
+    def test_capabilities_cannot_come_from_env_either(self) -> None:
+        with self.assertRaises(ConfigError):
+            load_runtime_config(
+                self.write(VALID),
+                environ={"LEVIER_RUNTIME_CAPABILITIES": "runtime_tools,providers"},
+            )
 
     def test_env_overrides(self) -> None:
         config = load_runtime_config(

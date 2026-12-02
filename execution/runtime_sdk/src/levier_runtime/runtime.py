@@ -91,13 +91,17 @@ class Runtime:
         *,
         capabilities: CapabilityDeclaration | None = None,
         handle_signals: bool = True,
+        has_session_store: bool | None = None,
     ) -> int:
         """Run until SIGINT/SIGTERM or `stop()` is called."""
         _configure_logging(self.config.log_level)
         try:
             asyncio.run(
                 self.serve(
-                    run, capabilities=capabilities, handle_signals=handle_signals
+                    run,
+                    capabilities=capabilities,
+                    handle_signals=handle_signals,
+                    has_session_store=has_session_store,
                 )
             )
         except KeyboardInterrupt:
@@ -124,9 +128,26 @@ class Runtime:
         *,
         handle_signals: bool = True,
         capabilities: CapabilityDeclaration | None = None,
+        has_session_store: bool | None = None,
     ) -> None:
-        """Async variant used by tests and embedding callers."""
+        """Async variant used by tests and embedding callers.
+
+        ``has_session_store`` says whether this process can actually keep a
+        conversation. When it is omitted the configured store decides. A runtime
+        that advertises ``session`` without one is refused here, because the
+        alternative is a chat that silently forgets everything after each run.
+        """
         labels = _capability_labels(capabilities, self.config.capabilities)
+        store_ready = (
+            self.config.session_store not in {"", "none"}
+            if has_session_store is None
+            else has_session_store
+        )
+        if _enabled(labels.get("session", "")) and not store_ready:
+            raise RuntimeError(
+                "this runtime declares the session capability but has no session "
+                "store; give it one (runtime.session.store) or stop declaring it"
+            )
         channel = ChannelClient(
             ChannelConfig(
                 address=self.config.middleware.address,
@@ -197,16 +218,20 @@ class Runtime:
 
 
 def _capability_labels(
-    declared: CapabilityDeclaration | None,
+    declared: CapabilityDeclaration | RuntimeCapabilities | None,
     configured: Mapping[str, str],
 ) -> dict[str, str]:
     """Merge an explicit declaration with the configuration.
 
-    Capabilities are additive, so a program declaration extends what the
-    configuration already enables instead of replacing it.
+    A declaration extends what the configuration already enables. That ordering is
+    why capabilities are no longer read from config: an additive merge cannot take
+    an ability back, so a YAML line would be able to promise something the code
+    does not implement.
     """
     if declared is None:
         return dict(configured)
+    if isinstance(declared, RuntimeCapabilities):
+        declared = declared.as_labels()
     if isinstance(declared, Mapping):
         merged = {**dict(configured), **dict(declared)}
         names = [name for name, value in merged.items() if _enabled(value)]

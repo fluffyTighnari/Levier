@@ -64,10 +64,24 @@ def register_ask_human(
     description: str = ASK_HUMAN_DESCRIPTION,
     schema: Mapping[str, Any] | None = None,
 ) -> None:
-    """Register the ask-human tool on one run context."""
+    """Register the ask-human tool on one run context.
+
+    Idempotent: the agent registers it itself, and an entry point that also calls
+    this must not blow up with a duplicate-tool error.
+    """
+    if _already_registered(ctx, name):
+        return
     ctx.register_tool(
         name,
         ask_human,
         description=description,
         schema=dict(schema or ASK_HUMAN_SCHEMA),
     )
+
+
+def _already_registered(ctx: Any, name: str) -> bool:
+    """True when this run context already has a tool with that name."""
+    lookup = getattr(ctx, "_runtime_tool", None)
+    if callable(lookup):
+        return lookup(name) is not None
+    return False
