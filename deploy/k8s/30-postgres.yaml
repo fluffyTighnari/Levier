@@ -1,0 +1,82 @@
+# Levier — PostgreSQL.
+#
+# A StatefulSet because the data disk has to follow the instance: a Deployment
+# would recreate the Pod elsewhere with an empty volume. The headless Service gives
+# the Pod a stable DNS name (postgres-0.postgres.levier.svc), which is what the
+# control plane's DSN points at.
+#
+# Copyright 2026 The Levier Authors.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: levier
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  # Headless: no virtual IP, DNS resolves straight to the Pod. There is one writer
+  # here, so load balancing it would only add a layer.
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: levier
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      securityContext:
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: { name: levier-db, key: username }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: levier-db, key: password }
+            - name: POSTGRES_DB
+              value: levier
+            # initdb refuses to take ownership of the volume root ("Operation not
+            # permitted" under a non-root uid). Pointing PGDATA at a subdirectory
+            # lets it create that directory itself with the right permissions.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "levier", "-d", "levier"]
+            periodSeconds: 3
+            failureThreshold: 20
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

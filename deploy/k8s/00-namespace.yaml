@@ -1,0 +1,13 @@
+# Levier — Kubernetes namespace.
+#
+# One namespace holds the whole control plane and its built-in runtimes. Apps and
+# custom runtimes living outside the cluster reach it through the ingress and the
+# gRPC service; nothing needs to reach into a Pod.
+#
+# Copyright 2026 The Levier Authors.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: levier
+  labels:
+    app.kubernetes.io/part-of: levier
