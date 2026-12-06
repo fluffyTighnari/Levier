@@ -45,6 +45,9 @@ class RuntimeConfig:
     # How this runtime stores a session's conversation: none, memory, or file.
     session_store: str = "none"
     session_path: str = ""
+    # Where the health endpoint listens. A runtime has no port of its own, so this
+    # is what a Kubernetes probe can talk to; empty disables it.
+    health_address: str = "0.0.0.0:8081"
 
 
 # _LEGACY_TYPE_CAPABILITIES maps the retired single-value placement type onto
@@ -202,6 +205,7 @@ def _parse_config(
         raise ConfigError("runtime.session must be a mapping")
     session_store = _string(session_data, "runtime.session.store", "none").strip().lower()
     session_path = _string(session_data, "runtime.session.path", "").strip()
+    health_address = _string(runtime_data, "runtime.health_address", "0.0.0.0:8081").strip()
     logging_data = _section(data, "logging", required=False)
     log_level = _string(logging_data, "logging.level", "info")
 
@@ -223,6 +227,7 @@ def _parse_config(
         capabilities=capabilities,
         session_store=session_store,
         session_path=session_path,
+        health_address=health_address,
     )
 
 
@@ -237,6 +242,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> None:
     _set_session(data, "path", env.get("LEVIER_SESSION_PATH"))
     _set(data, "runtime", "type", env.get("LEVIER_RUNTIME_TYPE"))
     _set(data, "runtime", "max_concurrent_runs", env.get("LEVIER_RUNTIME_MAX_CONCURRENT_RUNS"))
+    _set(data, "runtime", "health_address", env.get("LEVIER_HEALTH_ADDRESS"))
     capability_names = env.get("LEVIER_RUNTIME_CAPABILITIES")
     if capability_names:
         # Same rule as the YAML: abilities belong to the code, not the environment.

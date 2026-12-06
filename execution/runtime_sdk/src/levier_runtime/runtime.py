@@ -22,6 +22,7 @@ from .channel.client import ChannelClient, ChannelConfig
 from .config import RuntimeConfig, load_runtime_config
 from .context import RunContext
 from .driver import RuntimeCapabilities, RuntimeDriver, driver_capabilities, driver_run_function
+from .health import optional_server
 from .manager import ManagerConfig, RunManager
 
 RunFunction = Callable[[RunContext], Awaitable[str]]
@@ -183,6 +184,16 @@ class Runtime:
             self.config.runtime_name,
             self.config.instance_id,
         )
+        # Probes need a port: this process has none otherwise, because it only dials
+        # out. Readiness follows the stream, so a runtime cut off from the control
+        # plane stops being Ready instead of looking healthy forever.
+        health = optional_server(
+            self.config.health_address,
+            is_ready=lambda: channel.connected,
+            logger=self.logger,
+        )
+        if health is not None:
+            await health.start()
         await channel.start()
         try:
             await self._stop_event.wait()
@@ -191,6 +202,8 @@ class Runtime:
                 remove()
             await manager.close()
             await channel.stop()
+            if health is not None:
+                await health.stop()
             self.logger.info("runtime stopped name=%s", self.config.runtime_name)
 
     async def serve_driver(
