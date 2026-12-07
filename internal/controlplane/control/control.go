@@ -161,6 +161,9 @@ type Control struct {
 	capabilitiesMu sync.Mutex
 	capabilities   map[string]daemonCapabilities
 	events         chan *runtimev1.Envelope
+	// ephemeral carries the live view (token deltas). Separate lane, separate
+	// budget: these are never stored, so they must not consume durable capacity.
+	ephemeral chan *runtimev1.Envelope
 
 	toolMu     sync.Mutex
 	toolClosed bool
@@ -174,11 +177,21 @@ type Control struct {
 	staleEvents     atomic.Int64
 	gapEvents       atomic.Int64
 	ephemeralEvents atomic.Int64
-	criticalEvents  atomic.Int64
+	// ephemeralDrops counts live-view events shed because their lane was full.
+	ephemeralDrops atomic.Int64
+	criticalEvents atomic.Int64
 	// Drop logging is rate limited so a flood is one line, not thousands.
 	dropLogMu sync.Mutex
 	dropLogAt time.Time
+	// Update logging for ephemeral drops is rate limited the same way.
+	ephemeralLogMu sync.Mutex
+	ephemeralLogAt time.Time
 }
+
+// ephemeralBuffer bounds the live-view lane. It is deliberately smaller than
+// the durable buffer: dropping a token delta costs a frame, dropping history
+// costs the record of what happened.
+const ephemeralBuffer = 256
 
 // New returns a Control instance with one combined local Runtime hub.
 func New(runs RunStore, hub DaemonHub, cfg Config, assemblers ...MaterialAssembler) *Control {
@@ -231,7 +244,10 @@ func NewWithPorts(
 		pending:      make(map[string]chan *runtimev1.TaskAck),
 		capabilities: make(map[string]daemonCapabilities),
 		events:       make(chan *runtimev1.Envelope, cfg.EventBuffer),
-		toolSlots:    make(chan struct{}, cfg.ToolConcurrency),
+		// Live-view events get their own lane. Sharing the durable buffer let a
+		// talkative model's token deltas starve the run's actual history.
+		ephemeral: make(chan *runtimev1.Envelope, ephemeralBuffer),
+		toolSlots: make(chan struct{}, cfg.ToolConcurrency),
 	}
 	if dispatcher, ok := transport.(ports.RuntimeDispatcher); ok {
 		control.dispatcher = dispatcher
@@ -245,8 +261,9 @@ func NewWithPorts(
 // Start starts the asynchronous event consumer.
 func (c *Control) Start(ctx context.Context) {
 	c.ctx, c.cancel = context.WithCancel(ctx)
-	c.wg.Add(1)
+	c.wg.Add(2)
 	go c.eventLoop()
+	go c.ephemeralLoop()
 }
 
 // Close stops the event consumer and waits for in-flight tool calls.

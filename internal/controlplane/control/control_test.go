@@ -1595,6 +1595,60 @@ func TestControlEventCounters(t *testing.T) {
 	t.Fatalf("gap=%d ephemeral=%d", ctrl.GapEvents(), ctrl.EphemeralEvents())
 }
 
+// Live-view events get their own lane: a talkative model must not be able to fill
+// the durable buffer with token deltas and push the run's history out of it.
+func TestEphemeralEventsDoNotConsumeTheDurableBuffer(t *testing.T) {
+	runs := &fakeRuns{run: newRun()}
+	runs.run.Status = "running"
+	runs.run.Attempt = 1
+	runs.run.LeaseEpoch = 1
+	// One durable slot, so a single intruder would be visible.
+	ctrl := New(runs, &fakeHub{}, Config{EventBuffer: 1, NonCriticalEventWait: 10 * time.Millisecond})
+	ctrl.Start(context.Background())
+	defer ctrl.Close()
+
+	data, _ := structpb.NewStruct(map[string]any{"delta": "x"})
+	for i := 0; i < 50; i++ {
+		env, err := protocol.NewRun("run-1", 1, 1, &runtimev1.Event{
+			Seq:       0,
+			Type:      runtimev1.EventType_MESSAGE_DELTA,
+			Ephemeral: true,
+			Source:    protocol.EventSourceDaemon,
+			Data:      data,
+		})
+		if err != nil {
+			t.Fatalf("NewRun() error = %v", err)
+		}
+		ctrl.HandleEnvelope("daemon-1", env)
+	}
+
+	// The durable slot is still free: a real event goes straight through instead of
+	// waiting out the timeout and being dropped.
+	statusData, _ := structpb.NewStruct(map[string]any{"status": "running"})
+	event, err := protocol.NewRun("run-1", 1, 1, &runtimev1.Event{
+		Seq:    1,
+		Type:   runtimev1.EventType_RUN_STATUS,
+		Source: protocol.EventSourceDaemon,
+		Data:   statusData,
+	})
+	if err != nil {
+		t.Fatalf("NewRun() error = %v", err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	ctrl.HandleEnvelope("daemon-1", event)
+	for time.Now().Before(deadline) {
+		runs.mu.Lock()
+		appended := len(runs.events)
+		runs.mu.Unlock()
+		if appended > 0 {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the durable event never reached storage; ephemeral events are sharing its buffer")
+}
+
 func TestStaleEpochEventIgnored(t *testing.T) {
 	runs := &fakeRuns{
 		run:          newRun(),

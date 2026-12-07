@@ -65,6 +65,24 @@ func (c *Control) HandleEnvelope(daemonID string, env *runtimev1.Envelope) {
 }
 
 func (c *Control) enqueueEvent(daemonID string, env *runtimev1.Envelope) {
+	if event := env.GetEvent(); event.GetEphemeral() {
+		// The live view gets its own lane. It is never stored and never replayed,
+		// so letting it into the durable buffer only lets a talkative model push
+		// the run's actual history out of it.
+		select {
+		case c.ephemeral <- env:
+			c.ephemeralEvents.Add(1)
+		default:
+			c.ephemeralDrops.Add(1)
+			if c.metrics != nil {
+				c.metrics.Inc(observe.MetricEventsDroppedTotal, "Dropped or skipped events by reason.", map[string]string{
+					"reason": "ephemeral_buffer_full",
+				})
+			}
+			c.logEphemeralDropRateLimited(daemonID)
+		}
+		return
+	}
 	if c.enqueueImmediate(env) {
 		return
 	}
@@ -99,6 +117,34 @@ func (c *Control) enqueueEvent(daemonID string, env *runtimev1.Envelope) {
 		"event_type", runtimev1.EventType_name[int32(env.GetEvent().GetType())],
 	)
 	go c.dropDaemonForCriticalEvent(daemonID)
+}
+
+// ephemeralLoop drains the live-view lane into the App subscribers.
+func (c *Control) ephemeralLoop() {
+	defer c.wg.Done()
+	for {
+		select {
+		case <-c.ctx.Done():
+			return
+		case env := <-c.ephemeral:
+			c.forwardEphemeral(env, env.GetEvent())
+		}
+	}
+}
+
+// logEphemeralDropRateLimited reports a full live-view lane at most once a second.
+func (c *Control) logEphemeralDropRateLimited(daemonID string) {
+	now := time.Now()
+	c.ephemeralLogMu.Lock()
+	last := c.ephemeralLogAt
+	c.ephemeralLogAt = now
+	c.ephemeralLogMu.Unlock()
+	if now.Sub(last) < time.Second {
+		return
+	}
+	c.log.Debug("live-view event dropped; the subscriber is not keeping up",
+		observe.FieldDaemonID, daemonID,
+	)
 }
 
 // logDropRateLimited reports a full buffer at most once a second, so a flood
@@ -188,15 +234,9 @@ func (c *Control) handleEvent(env *runtimev1.Envelope) {
 		return
 	}
 	if event.GetEphemeral() {
-		// Ephemeral events are not history: they are the live view of an answer
-		// forming. They are never stored and never replayed, but a subscribed App
-		// still wants to see them, so they are forwarded and then forgotten.
-		c.ephemeralEvents.Add(1)
-		if c.metrics != nil {
-			c.metrics.Inc(observe.MetricEventsDroppedTotal, "Dropped or skipped events by reason.", map[string]string{
-				"reason": "ephemeral",
-			})
-		}
+		// Should not happen: enqueueEvent routes live-view events to their own lane.
+		// Forward rather than store, because storing a token delta would put the
+		// animation into the run's history.
 		c.forwardEphemeral(env, event)
 		return
 	}
