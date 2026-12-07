@@ -41,7 +41,7 @@
 | Runtime 进程模型 | 一个进程只承载一个 Runtime 定义；默认单实例，需要时可选多副本 |
 | 多定义 Runtime Host | 不进 I1–I4；I5 视低流量场景选做 |
 | 事件分发 | I1–I4 只使用 PostgreSQL 通知；不引入 Redis/NATS |
-| Sandbox 后端 | 共享 Kubernetes；每个 Run 一个 Job；Longterm 可复用 Workspace/Job |
+| Sandbox 后端 | 共享容器宿主（Docker API）；每个 Run 一个一次性容器；不引入 K8s（ADR-0006） |
 | 对象存储 | I2 定义接口，I4 落地；小状态继续数据库，大文件和 artifact 转对象存储 |
 | Sidecar 传输 | HTTP 为主；stdio 仅本地 CLI/嵌入式可选 |
 | 多租户 | I1 软多租户；I4 配额；I5 物理隔离与计费 |
@@ -328,10 +328,10 @@ I3.1–I3.6 退出评审通过后启动。若 I4 设计提前启动，至少先�
 
 **逻辑变更**
 
-- 共享 Kubernetes 集群；
-- 每个 Run 一个 Job；
-- Longterm 会话可复用同一 Workspace/Job；
-- Runtime 只拿 Workspace，不管理 Kubernetes；
+- 共享容器宿主（Docker API，不引入 K8s）；
+- 每个 Run 一个一次性容器；
+- Longterm 会话可复用同一 Workspace；
+- Runtime 只拿 Workspace，不管理容器生命周期；
 - Session/Checkpoint Store 生产化；
 - 大 checkpoint 和 artifact 转对象存储；
 - 软多租户开始执行配额和隔离策略。
@@ -357,8 +357,8 @@ I3.1–I3.6 退出评审通过后启动。若 I4 设计提前启动，至少先�
 
 **退出条件**
 
-- Sandbox Runtime 可以在独立 Job 中执行；
-- Runtime 不直接管理 Kubernetes；
+- Sandbox Runtime 可以在独立的一次性容器中执行；
+- Runtime 不直接管理容器生命周期（由 Sandbox Provider 负责）；
 - 长期会话可以保存、恢复和过期；
 - 大状态和 artifact 不进入数据库主表；
 - 租户配额可以生效。

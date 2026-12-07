@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已推迟（设计留存，尚未实现） |
+| 状态 | 部分被取代：部署结论见 ADR-0006（只用 docker compose，不引入 K8s）；sandbox 本身仍推迟 |
 | 日期 | 2026-11-28 |
 | 决策者 | middleware 项目 |
 | 关联 | `docs/INDUSTRIAL_ROADMAP.md`（I4）、`docs/DAEMON_CONTRACT.md`、`docs/ARCHITECTURE.md` |
@@ -21,6 +21,8 @@ I4 要求 "Sandbox Runtime 可以在独立 Job 中执行"。在讨论过程中�
 ## 2. 本轮结论
 
 **先把整个服务搬进 K8s，再回来看 sandbox。**
+
+> 这一条已被 ADR-0006 推翻：迁移实际做过并验证过，但代价换不来当前需要的能力，因此 K8s 相关清单已移除。sandbox 的形态不再依赖 K8s——`docker run --rm` 与 Job 等价，同样只出不进。
 
 理由是通信层次已经混乱：服务器 IP / docker 容器 IP / K8s pod IP 三套地址叠在一起，讨论 sandbox 时每一句"它连谁"都要先问"它在哪一层"。把 compose 栈整体搬进集群后：
 

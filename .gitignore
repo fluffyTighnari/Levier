@@ -59,3 +59,7 @@ vendor/
 
 # Personal working notes; never committed.
 docs/INTERVIEW_DESIGN_CHECKLIST.md
+
+# Scratch area: load harnesses, acceptance scripts, traces, diagnostics.
+# Nothing here is part of the product, so it must never enter the repository.
+/temp/

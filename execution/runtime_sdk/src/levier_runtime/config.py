@@ -46,7 +46,7 @@ class RuntimeConfig:
     session_store: str = "none"
     session_path: str = ""
     # Where the health endpoint listens. A runtime has no port of its own, so this
-    # is what a Kubernetes probe can talk to; empty disables it.
+    # is what a health check can talk to; empty disables it.
     health_address: str = "0.0.0.0:8081"
 
 

@@ -1,10 +1,10 @@
-"""A tiny HTTP endpoint that tells Kubernetes whether this runtime is usable.
+"""A tiny HTTP endpoint that tells the outside world whether this runtime is usable.
 
 A runtime has no listening port of its own: it dials the control plane and serves
-runs on that outbound stream. That is good for deployment — nothing has to reach
-into the Pod — but it leaves the orchestrator with nothing to probe. A process that
-lost its stream looks perfectly healthy from the outside, so it never gets
-restarted.
+runs on that outbound stream. That is good for deployment, because nothing has to
+reach into the container, but it leaves the outside world with nothing to check. A
+process that lost its stream looks perfectly healthy from the outside, so nothing
+ever notices it stopped working.
 
 This server answers the two questions probes actually ask:
 

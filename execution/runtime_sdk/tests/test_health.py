@@ -1,7 +1,7 @@
 """Health endpoint tests.
 
 A runtime has no listening port of its own, so this endpoint is the only thing a
-Kubernetes probe can talk to. Its readiness answer must track the control-plane
+health check can talk to. Its readiness answer must track the control-plane
 stream, not the process.
 
 Copyright 2026 The Levier Authors.
