@@ -1153,6 +1153,20 @@ def main() -> int:
         print(f"FAIL: {exc}", file=sys.stderr)
         for name, proc in PROCS.items():
             print(f"process {name}: returncode={proc.popen.poll()}", file=sys.stderr)
+        # A child that died is the interesting one, and its reason is in its log.
+        # Without this the failure reads as a bare timeout and the evidence has to
+        # be re-derived from scratch.
+        for name in PROCS:
+            log_path = OUT / f"{name}.log"
+            try:
+                tail = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]
+            except OSError:
+                continue
+            if not tail:
+                continue
+            print(f"--- {name}.log (tail) ---", file=sys.stderr)
+            for line in tail:
+                print(f"  {line}", file=sys.stderr)
         try:
             print("app connections: " + sql(
                 "SELECT app_id, gateway_id, status, protocol_version, "

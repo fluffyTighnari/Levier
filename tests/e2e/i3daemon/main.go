@@ -47,10 +47,28 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	daemon, err := fakedaemon.Dial(ctx, *gateway, cfg)
-	if err != nil {
-		log.Printf("i3daemon: connect %s: %v", *gateway, err)
-		os.Exit(1)
+	// The gateway this daemon targets is often restarted moments earlier, so the
+	// first attempt can land before its listener accepts. Exiting on that turns a
+	// sub-second startup race into a minute-long "runtime never appeared" timeout,
+	// which says nothing about the cause.
+	var daemon *fakedaemon.Daemon
+	deadline := time.Now().Add(15 * time.Second)
+	for attempt := 1; ; attempt++ {
+		var err error
+		daemon, err = fakedaemon.Dial(ctx, *gateway, cfg)
+		if err == nil {
+			break
+		}
+		log.Printf("i3daemon: connect %s (attempt %d): %v", *gateway, attempt, err)
+		if time.Now().After(deadline) {
+			log.Printf("i3daemon: giving up on %s", *gateway)
+			os.Exit(1)
+		}
+		select {
+		case <-ctx.Done():
+			os.Exit(1)
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
 	defer daemon.Close()
 	log.Printf("i3daemon: connected daemon=%s runtime=%s gateway=%s", *daemonID, *runtimeName, *gateway)
