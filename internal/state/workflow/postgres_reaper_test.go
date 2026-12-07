@@ -50,6 +50,42 @@ func TestReapExpiredReturnsToPending(t *testing.T) {
 	}
 }
 
+// A lease left behind by a dead control plane must not resurrect work for a run
+// that already finished. Before the join on runs, this task came back as PENDING
+// and the queue reported an active task for a terminal run forever.
+func TestReapExpiredCancelsTaskOfTerminalRun(t *testing.T) {
+	pool := testStorePool(t)
+	ctx := context.Background()
+	insertRunForTest(t, pool, "run-reap-done")
+	store := NewPostgres(pool)
+
+	if _, err := store.Enqueue(ctx, NewTask("run-reap-done", TaskDispatch, time.Time{}, 0)); err != nil {
+		t.Fatalf("Enqueue() error = %v", err)
+	}
+	task, _, err := store.Claim(ctx, "worker-1", 30*time.Second)
+	if err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+	// The run finishes on another control plane while this lease is still held.
+	if _, err := pool.Exec(ctx,
+		`UPDATE runs SET status = 'completed' WHERE run_id = 'run-reap-done'`); err != nil {
+		t.Fatalf("finish run: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE run_tasks SET lease_expires_at = now() - interval '1 second'
+		WHERE task_id = $1
+	`, task.ID); err != nil {
+		t.Fatalf("expire lease: %v", err)
+	}
+
+	if _, err := store.ReapExpired(ctx, time.Now().UTC(), 10); err != nil {
+		t.Fatalf("ReapExpired() error = %v", err)
+	}
+	assertTaskStatus(t, pool, task.ID, StatusCancelled, 1, "run_terminal")
+	if _, _, err := store.Claim(ctx, "worker-2", 30*time.Second); !errors.Is(err, ErrNoTask) {
+		t.Fatalf("Claim() after reap error = %v, want ErrNoTask", err)
+	}
+}
 func TestReapExpiredAtMaxGoesDead(t *testing.T) {
 	pool := testStorePool(t)
 	ctx := context.Background()

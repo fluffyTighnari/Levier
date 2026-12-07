@@ -11,6 +11,14 @@ import (
 	"time"
 )
 
+// reapExpiredSQL returns expired leases to PENDING, or DEAD when out of attempts.
+//
+// The join on runs is the point: a task whose run already finished must be
+// CANCELLED, not resurrected. Without it, a control plane that died holding a
+// lease leaves a task behind, the run completes elsewhere, and the reaper later
+// pushes that stale task back to PENDING — for a run that will never be
+// dispatched again. The queue then permanently reports an active task for a
+// finished run.
 const reapExpiredSQL = `
 	WITH expired AS (
 		SELECT task_id
@@ -23,20 +31,27 @@ const reapExpiredSQL = `
 	)
 	UPDATE run_tasks t
 	SET status = CASE
+	      WHEN r.status IN ('completed', 'failed', 'cancelled', 'timeout') THEN 'CANCELLED'
 	      WHEN t.attempt >= t.max_attempts THEN 'DEAD'
 	      ELSE 'PENDING'
 	    END,
 	    available_at = CASE
+	      WHEN r.status IN ('completed', 'failed', 'cancelled', 'timeout')
+	        THEN t.available_at
 	      WHEN t.attempt >= t.max_attempts THEN t.available_at
 	      ELSE $1
 	    END,
 	    lease_owner = '',
 	    lease_expires_at = NULL,
 	    lease_token = t.lease_token + 1,
-	    last_error = 'lease_expired',
+	    last_error = CASE
+	      WHEN r.status IN ('completed', 'failed', 'cancelled', 'timeout') THEN 'run_terminal'
+	      ELSE 'lease_expired'
+	    END,
 	    updated_at = now()
-	FROM expired e
-	WHERE t.task_id = e.task_id`
+	FROM expired e, runs r
+	WHERE t.task_id = e.task_id
+	  AND r.run_id = t.run_id`
 
 const deadTaskSQL = `
 	SELECT ` + taskColumns + `
