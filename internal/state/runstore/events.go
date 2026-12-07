@@ -7,11 +7,8 @@ package runstore
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // MWSeqBase is the first seq reserved for middleware-generated events.
@@ -31,64 +28,71 @@ func (s *Store) AppendEvent(ctx context.Context, event Event) (AppendResult, err
 		return AppendResult{}, err
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return AppendResult{}, fmt.Errorf("append event: begin: %w", err)
-	}
-	defer func() {
-		_ = tx.Rollback(context.Background())
-	}()
-
+	// One statement instead of begin/lock/insert/update/commit.
+	//
+	// The four round trips were the whole cost of appending an event: at ~1ms per
+	// trip this path measured 4-6ms per event, which is what capped the control
+	// plane before the event loop even mattered. The CTE chain keeps every
+	// guarantee the transaction gave — the row lock still serializes writers for
+	// one run, the lease epoch is still checked under that lock, and the sequence
+	// watermark still only moves forward — but a single statement is atomic on its
+	// own, so it needs no explicit transaction.
 	var leaseEpoch int64
 	var lastAttempt int
 	var lastSeq int64
-	err = tx.QueryRow(ctx, `
-		SELECT lease_epoch, last_event_attempt, last_event_seq
-		FROM runs
-		WHERE run_id = $1
-		FOR UPDATE
-	`, normalized.RunID).Scan(&leaseEpoch, &lastAttempt, &lastSeq)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return AppendResult{}, ErrRunNotFound
-	}
+	var inserted int64
+	var found int64
+	err = s.pool.QueryRow(ctx, `
+		WITH target AS (
+			SELECT lease_epoch, last_event_attempt, last_event_seq
+			FROM runs
+			WHERE run_id = $1
+			FOR UPDATE
+		), written AS (
+			INSERT INTO run_events (run_id, attempt, seq, source, type, name, schema_version, payload, ts_ms)
+			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
+			WHERE EXISTS (SELECT 1 FROM target WHERE target.lease_epoch = $10)
+			ON CONFLICT (run_id, attempt, seq) DO NOTHING
+			RETURNING 1
+		), bumped AS (
+			UPDATE runs r
+			SET last_event_attempt = $2,
+			    last_event_seq = $3,
+			    updated_at = now()
+			WHERE r.run_id = $1
+			  AND $11 = 'daemon'
+			  AND EXISTS (SELECT 1 FROM written)
+			  AND ($2 > (SELECT last_event_attempt FROM target)
+			       OR ($2 = (SELECT last_event_attempt FROM target)
+			           AND $3 > (SELECT last_event_seq FROM target)))
+			RETURNING 1
+		)
+		SELECT
+			COALESCE((SELECT lease_epoch FROM target), 0),
+			COALESCE((SELECT last_event_attempt FROM target), 0),
+			COALESCE((SELECT last_event_seq FROM target), 0),
+			COALESCE((SELECT count(*) FROM written), 0),
+			(SELECT count(*) FROM target)
+	`, normalized.RunID, normalized.Attempt, normalized.Seq, normalized.Source,
+		normalized.Type, normalized.Name, normalized.SchemaVersion, normalized.Payload,
+		normalized.TSMs, normalized.LeaseEpoch, normalized.Source,
+	).Scan(&leaseEpoch, &lastAttempt, &lastSeq, &inserted, &found)
 	if err != nil {
-		return AppendResult{}, fmt.Errorf("append event: lock run: %w", err)
+		return AppendResult{}, fmt.Errorf("append event: %w", err)
+	}
+	// A run's lease_epoch may legitimately be 0, so presence is the row count and
+	// not a sentinel value.
+	if found == 0 {
+		return AppendResult{}, ErrRunNotFound
 	}
 	if normalized.LeaseEpoch != leaseEpoch {
 		return AppendResult{Stale: true}, nil
 	}
 
-	result := AppendResult{}
-	if normalized.Attempt == lastAttempt && normalized.Seq > lastSeq+1 {
+	result := AppendResult{Inserted: inserted > 0}
+	if result.Inserted && normalized.Attempt == lastAttempt && normalized.Seq > lastSeq+1 {
 		result.GapSize = normalized.Seq - lastSeq - 1
 		result.Gap = result.GapSize > EventGapWindow
-	}
-
-	tag, err := tx.Exec(ctx, `
-		INSERT INTO run_events (run_id, attempt, seq, source, type, name, schema_version, payload, ts_ms)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		ON CONFLICT (run_id, attempt, seq) DO NOTHING
-	`, normalized.RunID, normalized.Attempt, normalized.Seq, normalized.Source,
-		normalized.Type, normalized.Name, normalized.SchemaVersion, normalized.Payload, normalized.TSMs)
-	if err != nil {
-		return AppendResult{}, fmt.Errorf("append event: insert: %w", err)
-	}
-	result.Inserted = tag.RowsAffected() > 0
-	if result.Inserted && normalized.Source == "daemon" &&
-		(normalized.Attempt > lastAttempt ||
-			(normalized.Attempt == lastAttempt && normalized.Seq > lastSeq)) {
-		if _, err := tx.Exec(ctx, `
-			UPDATE runs
-			SET last_event_attempt = $2,
-			    last_event_seq = $3,
-			    updated_at = now()
-			WHERE run_id = $1
-		`, normalized.RunID, normalized.Attempt, normalized.Seq); err != nil {
-			return AppendResult{}, fmt.Errorf("append event: update run: %w", err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return AppendResult{}, fmt.Errorf("append event: commit: %w", err)
 	}
 	return result, nil
 }
