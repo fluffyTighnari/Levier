@@ -38,8 +38,11 @@ type Config struct {
 	MaxPlacementAttempts int
 	// WaitingTimeout bounds how long a paused run may wait for an external
 	// decision. Zero keeps a waiting run alive until it is resumed or cancelled.
-	WaitingTimeout    time.Duration
-	EventBuffer       int
+	WaitingTimeout time.Duration
+	EventBuffer    int
+	// EventShards splits event processing across independent queues keyed by run.
+	// One shard reproduces the old single-loop behaviour.
+	EventShards       int
 	CriticalEventWait time.Duration
 	// NonCriticalEventWait bounds how long ordinary events wait for room.
 	NonCriticalEventWait time.Duration
@@ -160,7 +163,9 @@ type Control struct {
 	waitingMu      sync.Mutex
 	capabilitiesMu sync.Mutex
 	capabilities   map[string]daemonCapabilities
-	events         chan *runtimev1.Envelope
+	// events is one queue per shard. A run always lands in the same shard, so its
+	// events stay ordered while different runs are processed in parallel.
+	events []chan *runtimev1.Envelope
 	// ephemeral carries the live view (token deltas). Separate lane, separate
 	// budget: these are never stored, so they must not consume durable capacity.
 	ephemeral chan *runtimev1.Envelope
@@ -220,7 +225,12 @@ func NewWithPorts(
 		cfg.MaxPlacementAttempts = 3
 	}
 	if cfg.EventBuffer <= 0 {
-		cfg.EventBuffer = 256
+		cfg.EventBuffer = 1024
+	}
+	if cfg.EventShards <= 0 {
+		// One shard is the old single-loop behaviour; four lifts the ceiling
+		// roughly fourfold while keeping each run's events on one goroutine.
+		cfg.EventShards = 4
 	}
 	if cfg.NonCriticalEventWait <= 0 {
 		cfg.NonCriticalEventWait = 200 * time.Millisecond
@@ -234,6 +244,12 @@ func NewWithPorts(
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	// One queue per shard: a run hashes to a fixed shard, so its events stay in
+	// order while disjoint runs are processed concurrently.
+	events := make([]chan *runtimev1.Envelope, cfg.EventShards)
+	for index := range events {
+		events[index] = make(chan *runtimev1.Envelope, cfg.EventBuffer)
+	}
 	control := &Control{
 		runs:         runs,
 		transport:    transport,
@@ -243,7 +259,7 @@ func NewWithPorts(
 		metrics:      cfg.Metrics,
 		pending:      make(map[string]chan *runtimev1.TaskAck),
 		capabilities: make(map[string]daemonCapabilities),
-		events:       make(chan *runtimev1.Envelope, cfg.EventBuffer),
+		events:       events,
 		// Live-view events get their own lane. Sharing the durable buffer let a
 		// talkative model's token deltas starve the run's actual history.
 		ephemeral: make(chan *runtimev1.Envelope, ephemeralBuffer),
@@ -261,8 +277,10 @@ func NewWithPorts(
 // Start starts the asynchronous event consumer.
 func (c *Control) Start(ctx context.Context) {
 	c.ctx, c.cancel = context.WithCancel(ctx)
-	c.wg.Add(2)
-	go c.eventLoop()
+	c.wg.Add(len(c.events) + 1)
+	for index := range c.events {
+		go c.eventLoop(index)
+	}
 	go c.ephemeralLoop()
 }
 

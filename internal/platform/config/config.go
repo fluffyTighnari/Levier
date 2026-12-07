@@ -93,6 +93,10 @@ type WorkflowConfig struct {
 	ReapLimit     int      `yaml:"reap_limit"`
 	RecoveryDelay Duration `yaml:"recovery_delay"`
 	EventBuffer   int      `yaml:"event_buffer"`
+	// EventShards splits event processing across independent queues keyed by run.
+	// One shard is the old single-loop behaviour; more shards raise the ceiling
+	// without breaking per-run ordering.
+	EventShards int `yaml:"event_shards"`
 	// WaitingTimeout bounds how long a paused run may wait for an external
 	// decision before it expires. Zero disables the deadline.
 	WaitingTimeout Duration `yaml:"waiting_timeout"`
@@ -163,6 +167,7 @@ func Default() Config {
 			ReapLimit:     100,
 			RecoveryDelay: Duration(10 * time.Second),
 			EventBuffer:   1024,
+			EventShards:   4,
 			// A paused run waits for a person, so the default is generous but
 			// finite: an unanswered run expires instead of lingering forever.
 			WaitingTimeout: Duration(24 * time.Hour),
@@ -312,6 +317,9 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		return err
 	}
 	if err := intOverride(lookup, "LEVIER_WORKFLOW_EVENT_BUFFER", &cfg.Workflow.EventBuffer); err != nil {
+		return err
+	}
+	if err := intOverride(lookup, "LEVIER_WORKFLOW_EVENT_SHARDS", &cfg.Workflow.EventShards); err != nil {
 		return err
 	}
 	if err := durationOverride(lookup, "LEVIER_WORKFLOW_WAITING_TIMEOUT", &cfg.Workflow.WaitingTimeout); err != nil {

@@ -323,6 +323,7 @@ func runServer(args []string) {
 		Tools:          toolInvoker,
 		Tasks:          queue,
 		EventBuffer:    cfg.Workflow.EventBuffer,
+		EventShards:    cfg.Workflow.EventShards,
 		WaitingTimeout: cfg.Workflow.WaitingTimeout.Std(),
 		LocalTools:     localTools,
 		ModelProviders: registry,

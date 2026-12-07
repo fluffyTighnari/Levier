@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -1950,6 +1951,7 @@ func TestCriticalEventBufferFullDropsDaemon(t *testing.T) {
 	hub := &fakeHub{}
 	ctrl := New(runs, hub, Config{
 		EventBuffer:       1,
+		EventShards:       1,
 		CriticalEventWait: 10 * time.Millisecond,
 		Tasks:             tasks,
 	})
@@ -1957,7 +1959,7 @@ func TestCriticalEventBufferFullDropsDaemon(t *testing.T) {
 	filler, _ := protocol.NewRun("run-1", 1, 1, &runtimev1.Event{
 		Seq: 1, Type: runtimev1.EventType_MESSAGE_COMPLETED, Source: protocol.EventSourceDaemon,
 	})
-	ctrl.events <- filler
+	ctrl.events[0] <- filler
 
 	data, _ := structpb.NewStruct(map[string]any{"status": "completed"})
 	terminal, _ := protocol.NewRun("run-1", 1, 1, &runtimev1.Event{
@@ -2002,7 +2004,7 @@ func TestNormalEventBufferFullDropsWithoutDisconnect(t *testing.T) {
 	filler, _ := protocol.NewRun("run-1", 1, 1, &runtimev1.Event{
 		Seq: 1, Type: runtimev1.EventType_MESSAGE_COMPLETED, Source: protocol.EventSourceDaemon,
 	})
-	ctrl.events <- filler
+	ctrl.events[0] <- filler
 
 	normal, _ := protocol.NewRun("run-1", 1, 1, &runtimev1.Event{
 		Seq: 2, Type: runtimev1.EventType_MESSAGE_COMPLETED, Source: protocol.EventSourceDaemon,
@@ -2017,5 +2019,36 @@ func TestNormalEventBufferFullDropsWithoutDisconnect(t *testing.T) {
 	hub.mu.Unlock()
 	if disconnected != 0 {
 		t.Fatalf("disconnect calls = %d, want 0", disconnected)
+	}
+}
+
+// A run's events must stay on one shard (ordering), while different runs must
+// spread across shards (parallelism). Both properties are what sharding buys.
+func TestEventsShardByRunAndSpreadAcrossRuns(t *testing.T) {
+	ctrl := New(&fakeRuns{run: newRun()}, &fakeHub{}, Config{EventShards: 4})
+
+	first := ctrl.shardFor("run-stable")
+	for i := 0; i < 100; i++ {
+		if got := ctrl.shardFor("run-stable"); got != first {
+			t.Fatalf("shard for one run changed: %d then %d", first, got)
+		}
+	}
+
+	used := map[int]struct{}{}
+	for i := 0; i < 500; i++ {
+		used[ctrl.shardFor(fmt.Sprintf("run-%d", i))] = struct{}{}
+	}
+	if len(used) != 4 {
+		t.Fatalf("runs landed on %d of 4 shards: %v", len(used), used)
+	}
+}
+
+// One shard reproduces the old behaviour, so the setting can always be dialled back.
+func TestSingleShardKeepsEverythingOnOneQueue(t *testing.T) {
+	ctrl := New(&fakeRuns{run: newRun()}, &fakeHub{}, Config{EventShards: 1})
+	for i := 0; i < 50; i++ {
+		if got := ctrl.shardFor(fmt.Sprintf("run-%d", i)); got != 0 {
+			t.Fatalf("run-%d landed on shard %d, want 0", i, got)
+		}
 	}
 }

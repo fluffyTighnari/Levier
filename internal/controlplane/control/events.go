@@ -98,7 +98,7 @@ func (c *Control) enqueueEvent(daemonID string, env *runtimev1.Envelope) {
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
-	case c.events <- env:
+	case c.events[c.shardFor(env.GetRunId())] <- env:
 		return
 	case <-timer.C:
 	}
@@ -166,7 +166,7 @@ func (c *Control) logDropRateLimited(daemonID string) {
 
 func (c *Control) enqueueImmediate(env *runtimev1.Envelope) bool {
 	select {
-	case c.events <- env:
+	case c.events[c.shardFor(env.GetRunId())] <- env:
 		return true
 	default:
 		return false
@@ -216,13 +216,30 @@ func criticalEvent(event *runtimev1.Event) bool {
 	return false
 }
 
-func (c *Control) eventLoop() {
+// shardFor maps a run to its event shard. The same run always lands in the same
+// shard, which is what keeps its events ordered; different runs spread across
+// shards, which is what makes them parallel.
+func (c *Control) shardFor(runID string) int {
+	if len(c.events) <= 1 {
+		return 0
+	}
+	// FNV-1a: cheap, stable, and good enough to spread ULIDs.
+	hash := uint32(2166136261)
+	for index := 0; index < len(runID); index++ {
+		hash ^= uint32(runID[index])
+		hash *= 16777619
+	}
+	return int(hash % uint32(len(c.events)))
+}
+
+func (c *Control) eventLoop(shard int) {
 	defer c.wg.Done()
+	queue := c.events[shard]
 	for {
 		select {
 		case <-c.ctx.Done():
 			return
-		case env := <-c.events:
+		case env := <-queue:
 			c.handleEvent(env)
 		}
 	}
