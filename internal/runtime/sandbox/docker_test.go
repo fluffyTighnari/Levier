@@ -30,18 +30,23 @@ type recordedCall struct {
 }
 
 type createBody struct {
-	Image  string            `json:"Image"`
-	Env    []string          `json:"Env"`
-	Labels map[string]string `json:"Labels"`
-	Mounts []struct {
+	Image      string            `json:"Image"`
+	User       string            `json:"User"`
+	WorkingDir string            `json:"WorkingDir"`
+	Env        []string          `json:"Env"`
+	Labels     map[string]string `json:"Labels"`
+	Mounts     []struct {
 		Type   string `json:"Type"`
 		Source string `json:"Source"`
 		Target string `json:"Target"`
 	} `json:"Mounts"`
 	HostConfig struct {
-		Memory    int64 `json:"Memory"`
-		NanoCpus  int64 `json:"NanoCpus"`
-		PidsLimit int64 `json:"PidsLimit"`
+		Memory         int64             `json:"Memory"`
+		NanoCpus       int64             `json:"NanoCpus"`
+		PidsLimit      int64             `json:"PidsLimit"`
+		ReadonlyRootfs bool              `json:"ReadonlyRootfs"`
+		Tmpfs          map[string]string `json:"Tmpfs"`
+		NetworkMode    string            `json:"NetworkMode"`
 	} `json:"HostConfig"`
 }
 
@@ -192,6 +197,21 @@ func TestDockerProviderLaunchStartsAndStopRemoves(t *testing.T) {
 		created.HostConfig.PidsLimit != sandbox.DefaultPIDsLimit {
 		t.Errorf("create HostConfig = %+v, want defaults", created.HostConfig)
 	}
+	if created.User != sandbox.DefaultUser {
+		t.Errorf("create User = %q, want non-root %q", created.User, sandbox.DefaultUser)
+	}
+	if created.WorkingDir != sandbox.WorkspacePath {
+		t.Errorf("create WorkingDir = %q, want %q", created.WorkingDir, sandbox.WorkspacePath)
+	}
+	if !created.HostConfig.ReadonlyRootfs {
+		t.Error("create ReadonlyRootfs = false, want a read-only root filesystem")
+	}
+	if _, ok := created.HostConfig.Tmpfs[sandbox.WorkspacePath]; !ok {
+		t.Errorf("create Tmpfs = %v, want a %s workspace", created.HostConfig.Tmpfs, sandbox.WorkspacePath)
+	}
+	if created.HostConfig.NetworkMode != sandbox.NetworkNone {
+		t.Errorf("create NetworkMode = %q, want %q", created.HostConfig.NetworkMode, sandbox.NetworkNone)
+	}
 
 	instance, err := provider.Inspect(context.Background(), id)
 	if err != nil {
@@ -252,6 +272,15 @@ func TestDockerProviderAppliesDefaultResourcesToDirectSpec(t *testing.T) {
 		created.HostConfig.NanoCpus != sandbox.DefaultNanoCPUs ||
 		created.HostConfig.PidsLimit != sandbox.DefaultPIDsLimit {
 		t.Errorf("create HostConfig = %+v, want defaults even for a direct spec", created.HostConfig)
+	}
+	if created.User != sandbox.DefaultUser || !created.HostConfig.ReadonlyRootfs {
+		t.Errorf("create User/ReadonlyRootfs = %q/%v, want hardening even for a direct spec", created.User, created.HostConfig.ReadonlyRootfs)
+	}
+	if _, ok := created.HostConfig.Tmpfs[sandbox.WorkspacePath]; !ok {
+		t.Errorf("create Tmpfs = %v, want a workspace even for a direct spec", created.HostConfig.Tmpfs)
+	}
+	if created.HostConfig.NetworkMode != sandbox.NetworkNone {
+		t.Errorf("create NetworkMode = %q, want %q even for a direct spec", created.HostConfig.NetworkMode, sandbox.NetworkNone)
 	}
 }
 

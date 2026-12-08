@@ -4,96 +4,63 @@
 
 ## 步骤
 
-- 编号与标题：**2.3 终态回收 + 孤儿清理（按标签 + 超时）**。
-- 状态：**已完成**。依赖 2.1（Docker API 客户端）已完成，无阻塞、未跳步。
+- 编号与标题：**3.1 隔离加固（只读 rootfs、tmpfs 工作区、非 root、内存/CPU/PID 限制、网络白名单）**。
+- 状态：**已完成**。依赖 2.2（容器规格）已完成，无阻塞、未跳步；2.3 与 3.1 相互独立，未回改。
+- 上一轮反馈：节点因运行器 `exit status 2` 自动打回；工作区 clean、停在 2.3（`2b5ca6e`），本轮据此从 3.1 重新开始，未重复 2.3。
 
 ## 做了什么
 
-文档要求：按**标签**找到 sandbox 容器，在 run 进入终态时回收；对失去归属的
-**孤儿**容器按**超时**清理，证明「kill 控制面后不留野容器」。
+文档要求：把容器加固到「容器内 `touch /x` 失败；访问非白名单地址被拒」，具体五项：只读 rootfs、tmpfs 工作区、非 root、内存/CPU/PID 限制、网络白名单。2.2 已落地资源限制，本步补齐其余四项并保持资源限制不被绕过。
 
-1. **按标签发现容器（`DockerProvider.ListManaged`，`internal/runtime/sandbox/list.go`）**：
-   调 Docker `GET /containers/json?all=true&filters={"label":["levier.managed=sandbox"]}`，
-   把引擎返回的 `Id / Labels / State / Created` 映射成 `ManagedContainer`
-   （`RunID` 取 `levier.run` 标签，`Created` 秒级时间戳转 UTC）。
-   `all=true` 确保已退出的容器也能被回收，而不是只看到 running。发现的来源是引擎标签，
-   不是进程内存，所以控制面重启后仍能枚举到此前创建的容器。
-2. **终态回收 + 孤儿清理（`sandbox.Reaper`，`internal/runtime/sandbox/reaper.go`）**：
-   `NewReaper` 校验 `ContainerLister` 与 `ContainerStopper`，`OrphanAge` 缺省
-   `DefaultOrphanAge = 30m`，并支持注入时钟。`Reap(ctx)` 一次扫描，逐容器判定：
-   - run 存在且 `Terminal`（完成/失败/取消/超时）→ **立即 Stop**；
-   - run 已不存在（`Found=false`）且容器年龄 ≥ `OrphanAge` → 清理；
-   - 没有 `levier.run` 标签的容器，年龄 ≥ `OrphanAge` → 清理；
-   - run 仍活跃但容器已 `stopped` 且超龄 → 清理（run 已无法再用这口容器）；
-   - `MaxAge`（可选）作为硬上限：即使 run 状态仍显示活跃，超过该年龄也清理，
-     这是控制面在重启后丢了内存态临时凭据、run 被重新排队时清掉旧容器的最后兜底。
-   - 只处理 `levier.managed=sandbox` 的容器；list 结果里混入别的容器不会被误杀。
-   - 单个 run 查询/删除失败只计入 `ReapResult.Errors` 并继续扫描，不因一个坏容器中断整轮；
-     只有 list 失败才返回错误。`ReapResult` 分开统计 `Terminal` 与 `Orphans`，便于观测。
-3. **run 状态适配（`control.SandboxRunLookup`，`internal/controlplane/control/sandbox_reap.go`）**：
-   把 `runstore.GetRun` 适配为 `sandbox.RunLookup`——`ErrRunNotFound` 视为
-   `Found=false`（孤儿），其余错误原样上抛（瞬时数据库错误时不要误杀），
-   命中则以 `runstore.TerminalStatus` 判定是否终态。sandbox 包因此不反向依赖 runstore。
+1. **加固模型（`internal/runtime/sandbox/spec.go`）**：
+   - 新增 `Isolation{User, Tmpfs, Network}`、`NetworkPolicy{Mode, Allowlist}`，挂到 `Spec` 与 `Options`。
+   - 常量：`WorkspacePath=/workspace`、`TempPath=/tmp`、`DefaultUser=65534:65534`（nobody，非 root）、`NetworkNone=none`；默认 tmpfs 选项 `rw,noexec,nosuid,nodev,size=...`。
+   - `isolationWithDefaults` 只补空缺，保留调用方显式覆盖（如更大的 workspace、专用网络）；`SessionSpec` 与 `Spec.withIsolationDefaults` 都走同一函数，因此**手工构造的 `Spec` 也会被补上加固**，不能靠留零值创建未加固容器。
+   - 只读 rootfs 不提供关闭开关：`RunArgs` 与 Docker create 一律 `--read-only` / `ReadonlyRootfs=true`，从构造上就写不进去。
+2. **校验不变量（`Isolation.validate`）**：非 root（拒绝 `0`/`0:0`/`root`/空）、必须存在 `/workspace` tmpfs、tmpfs 路径必须是非根绝对路径、网络模式必填；allowlist 条目必须是 `host[:port]`（拒绝带 scheme、路径、空白）；**非空 allowlist 只允许配在专用用户自定义网络上**（`none/host/bridge/default/nat` 一律拒绝），避免“写了白名单而网络其实全放开”的假安全感。
+3. **Docker create 请求（`internal/runtime/sandbox/docker.go`）**：`Config` 增加 `User`、`WorkingDir=/workspace`；`HostConfig` 增加 `ReadonlyRootfs=true`、`Tmpfs`、`NetworkMode`；仍携带 2.2 的 `Memory/NanoCpus/PidsLimit`。`Launch` 在 `Validate` 前先补 `withIsolationDefaults`，校验后再补资源默认值，保持“负资源值仍报错”的原行为。
+4. **`docker run` 等价参数（`Spec.RunArgs`）**：追加 `--read-only`、`--user`、`--workdir /workspace`、`--tmpfs <path>:<opts>`、`--network <mode>`，与 API 请求表达同一份加固，供非 API 调用方复用。
 
-本步只做回收/清理：未做只读 rootfs/非 root/网络白名单（3.1），未做 3.2 验收矩阵。
-`Reaper` 是可直接接线到控制面启动/周期循环的组件（与 workflow reaper 的 `Reap`/循环模式一致）；
-当前仓库尚无 sandbox 的运行期装配（1.3 launcher 也未被 `cmd/levier` 设置），故本步以
-可复用组件 + 假引擎/假 lister 用例交付，装配留给后续验收步骤。
+本步只补齐 3.1 的空缺：未做 3.2 验收矩阵，未改动 1.x/2.x 的既有语义。
 
 ## 改动文件
 
-- `internal/runtime/sandbox/reaper.go` — 新增 `ManagedContainer`、`ContainerLister`、
-  `ContainerStopper`、`RunState`/`RunLookup`、`Reaper`/`ReaperConfig`/`ReapResult` 与 `Reap`。
-- `internal/runtime/sandbox/list.go` — 新增 `DockerProvider.ListManaged`（label 过滤）。
-- `internal/runtime/sandbox/reaper_test.go` — 终态回收、标签/超时孤儿清理、MaxAge 兜底、
-  查询错误继续、删除失败计数、忽略非托管容器、list 失败等用例。
-- `internal/runtime/sandbox/list_test.go` — 断言 `all=true`、label filter、字段映射与引擎错误。
-- `internal/controlplane/control/sandbox_reap.go` — 新增 `RunGetter` 与 `SandboxRunLookup`。
-- `internal/controlplane/control/sandbox_reap_test.go` — 终态/waiting/缺失/存储错误映射用例。
-- `docs/loop/progress.md` — 勾选 2.3 并写摘要。
+- `internal/runtime/sandbox/spec.go` — `NetworkPolicy`/`Isolation` 类型、加固常量、`isolationWithDefaults`、`Isolation.validate` 与非 root/allowlist 辅助校验；`RunArgs` 下发加固参数。
+- `internal/runtime/sandbox/docker.go` — create 请求新增 `User`/`WorkingDir`/`ReadonlyRootfs`/`Tmpfs`/`NetworkMode`；`Launch` 先补隔离默认值再校验。
+- `internal/runtime/sandbox/spec_test.go` — 默认加固、调用方覆盖、非法隔离（root/缺 workspace/相对或根 tmpfs/空网络/非法 allowlist）、`RunArgs` 加固参数、合法专用网络 allowlist 用例。
+- `internal/runtime/sandbox/docker_test.go` — create 请求断言非 root、只读 rootfs、workspace tmpfs、network none；直接构造 `Spec` 也必须被加固。
+- `docs/loop/progress.md` — 勾选 3.1 并写摘要。
+- `docs/loop/implementation.md` — 本文件，覆盖写入。
 
-未改 `docs/SANDBOX_PATH.md`、`docs/CODE_STYLE.md`、`go.mod`/`go.sum`；未新增依赖。
+未改 `docs/SANDBOX_PATH.md`、`docs/CODE_STYLE.md`、`docs/adr`；未改 `go.mod`/`go.sum`，未新增依赖。
 
 ## 关键设计取舍
 
-- **以引擎标签为真相，而非内存表**：控制面进程被杀后内存映射必然丢失；只有
-  `levier.managed/run/session` 标签还在容器上。因此回收从 `ListManaged` 开始，
-  这正是「kill 控制面后不留野容器」能成立的前提。
-- **终态与孤儿分开判定**：run 终态是确定的回收信号，立即删；run 缺失/无标签/已退出
-  则需要 `OrphanAge` 宽限，避免误删刚刚 launch、run 记录尚在写入的容器。
-- **`MaxAge` 是兜底而非主路径**：正常靠终态回收；只在 run 状态不可信（重启后丢凭据、
-  run 被重排队）时用绝对年龄兜底，不会被当成常规超时误杀长任务。
-- **查询失败不杀容器**：数据库瞬时错误返回给 reaper 计数并跳过，宁可晚删也不误删。
-- **sandbox 不依赖 runstore**：用 `RunLookup` 回调 + `RunState` 值类型保持运行时分层，
-  由 control 侧适配真实 store，依赖方向不反转。
+- **加固是默认且不可关闭，而不是可选项**：只读 rootfs 在渲染层写死；user/tmpfs/network 只在零值时补默认，保留显式非 root 覆盖。这样“忘记配置”得到的是安全态，而不是裸容器。
+- **网络白名单交由专用网络执行，容器规格只做契约与校验**：Docker Engine 本身不支持逐容器 egress 过滤，因此不假装在容器内拦截。缺省 `none` 直接拒绝所有出站（最安全）；需要回连网关时，调用方给 `NetworkPolicy{Mode: "<专用网络>", Allowlist: [...]}`，由该网络的 egress 规则执行白名单。`validate` 拒绝“有 allowlist 却挂在 `none/bridge/host` 上”的不一致配置，防止误以为已受控。
+- **非 root 用 uid:gid 而非用户名**：`65534:65534` 不依赖镜像内的 `/etc/passwd`，任何镜像都能生效；`/workspace` 作为 `WorkingDir`，写入落在 tmpfs 而非只读层。
+- **不引入 CapDrop/SecurityOpt 等额外手段**：严格对齐文档五项，避免超出本步范围或引入可能破坏运行时的策略；如需进一步加强应在后续明确立项。
+- **复用 2.2 的资源默认值路径**：内存/CPU/PID 仍由 `withDefaults`/`withResourceDefaults` 保证，未改数值与语义。
 
 ## 验证命令与结果
 
-环境：`go version go1.27.4 linux/amd64`；本环境**无 `make`、无 `docker`/`docker compose`**，
-按 Makefile 等价目标直接执行（`GOPROXY=https://goproxy.cn,direct GOSUMDB=off`）。
+环境：`go version go1.27.4 linux/amd64`；本沙箱**无 `make`、无 `docker`/`docker compose`**，按 Makefile 等价目标直接执行（`GOPROXY=https://goproxy.cn,direct`，`GOSUMDB=off`）。
 
-- `gofmt -l internal/runtime/sandbox internal/controlplane/control` → 无输出。
+- `gofmt -l internal/runtime/sandbox` → 无输出。
 - `go build ./...` → EXIT 0。
 - `go vet ./...` → EXIT 0。
-- `go test ./internal/runtime/sandbox ./internal/controlplane/control -count=1` → 两包均 `ok`；
-  新增 `TestReaperReclaimsTerminalRunContainers`、`TestReaperSweepsOrphansByLabelAndAge`、
-  `TestReaperHardCapReclaimsActiveContainer`、`TestDockerProviderListManagedFiltersByLabel`、
-  `TestSandboxRunLookupMapsTerminalState` 等全部 PASS；
-  `TestDockerProviderLiveLaunchAndStop` 因未设置 `LEVIER_DOCKER_TEST_IMAGE` 而 SKIP。
+- `go test ./internal/runtime/sandbox -count=1` → `ok`；新增 `TestSessionSpecHardensByDefault`、`TestSessionSpecKeepsCallerIsolationOverrides`、`TestValidateRejectsUnsafeIsolation`、`TestRunArgsRenderIsolation` 及扩充后的 Docker create 断言全部 PASS。
 - `go test ./... -count=1` → 仅 `cmd/levier` 两例失败：
   `TestStackUpDryRunFromOutsideRepository`、`TestUpDryRunStartsCoreServices`，stderr 均为
   `docker compose is not installed or not on PATH`；属本沙箱无 docker compose 的环境限制，
-  与本步无关，其余包全 `ok`。
+  与本步无关，其余包全 `ok`（含 `internal/runtime/sandbox`、`internal/controlplane/control`）。
 - `bash tests/checks/check_structure.sh` → `structure check: OK (16 units, 7 rules)`。
 - `bash tests/checks/check_deps.sh` → `dependency check: OK (9 packages with rules, 35 packages scanned)`。
 
 ## 遗留风险
 
-- **未在真实 Docker 上跑回收**：`ListManaged` 的查询形状与字段映射由假引擎用例证明；
-  真实引擎的 label filter / `Created` 解析需在有 Docker 的机器上跑 3.2 验收矩阵（场景 6）。
-- **周期循环尚未装配**：仓库当前没有 sandbox 运行期装配，`Reaper.Reap` 已可直接由
-  `time.Ticker` 调用，但「kill 控制面 → 重启 → 扫描」的端到端接线属于验收/装配阶段。
-- **`MaxAge` 需要按 run 最长执行时间配置**：设得过小会误杀合法长任务；缺省 0 表示不启用，
-  由装配方显式选择。
-- **跨主机共享引擎假设**：回收假设控制面与容器在同一个可访问的 Docker 引擎上；多引擎
-  场景需要逐引擎扫描，不在本步范围。
+- **未在真实 Docker 上验证隔离效果**：`touch /x` 失败、非白名单地址被拒属于 3.2 验收矩阵的真机场景；本步只保证规格正确下发，假引擎用例断言的是请求形状而非引擎实际执行。
+- **网络白名单依赖外部专用网络**：Docker 不提供容器级 egress ACL，白名单真正生效需要部署侧预建带过滤规则的用户自定义网络；缺省 `none` 会让容器完全无网络，接回网关前必须由装配方提供该网络（属 3.2/装配阶段）。
+- **非 root + 会话卷权限**：`/sessions` 由 uid 65534 写入，若宿主卷属主不是该 uid 可能写失败；需镜像或卷初始化配合，未在本步处理。
+- **只读 rootfs 对镜像的要求**：运行时若需写 `/var`、`~/.cache` 等只读层之外的路径会失败；已提供 `/tmp` 与 `/workspace` tmpfs，但 HOME/缓存路径需装配方设定。
+- **tmpfs 尺寸为默认值**：256m workspace / 64m /tmp 可能不适合大产物 run，调用方可显式覆盖，装配时应按需配置。

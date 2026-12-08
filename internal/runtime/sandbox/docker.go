@@ -83,6 +83,7 @@ func NewDockerProvider(cfg DockerConfig) (*DockerProvider, error) {
 // is the engine's container id. If the container is created but cannot start,
 // it is force-removed so a failed launch leaves nothing behind.
 func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) {
+	spec = spec.withIsolationDefaults()
 	if err := spec.Validate(); err != nil {
 		return "", err
 	}
@@ -232,6 +233,8 @@ func (p *DockerProvider) do(
 
 type dockerCreateRequest struct {
 	Image      string            `json:"Image"`
+	User       string            `json:"User,omitempty"`
+	WorkingDir string            `json:"WorkingDir,omitempty"`
 	Env        []string          `json:"Env,omitempty"`
 	Labels     map[string]string `json:"Labels,omitempty"`
 	Mounts     []dockerMount     `json:"Mounts,omitempty"`
@@ -245,19 +248,27 @@ type dockerMount struct {
 }
 
 type dockerHostConfig struct {
-	Memory    int64 `json:"Memory,omitempty"`
-	NanoCpus  int64 `json:"NanoCpus,omitempty"`
-	PidsLimit int64 `json:"PidsLimit,omitempty"`
+	Memory         int64             `json:"Memory,omitempty"`
+	NanoCpus       int64             `json:"NanoCpus,omitempty"`
+	PidsLimit      int64             `json:"PidsLimit,omitempty"`
+	ReadonlyRootfs bool              `json:"ReadonlyRootfs,omitempty"`
+	Tmpfs          map[string]string `json:"Tmpfs,omitempty"`
+	NetworkMode    string            `json:"NetworkMode,omitempty"`
 }
 
 func newCreateRequest(spec Spec) dockerCreateRequest {
 	request := dockerCreateRequest{
-		Image:  spec.Image,
-		Labels: spec.Labels,
+		Image:      spec.Image,
+		User:       strings.TrimSpace(spec.Isolation.User),
+		WorkingDir: WorkspacePath,
+		Labels:     spec.Labels,
 		HostConfig: dockerHostConfig{
-			Memory:    spec.Resources.MemoryBytes,
-			NanoCpus:  spec.Resources.NanoCPUs,
-			PidsLimit: spec.Resources.PIDsLimit,
+			Memory:         spec.Resources.MemoryBytes,
+			NanoCpus:       spec.Resources.NanoCPUs,
+			PidsLimit:      spec.Resources.PIDsLimit,
+			ReadonlyRootfs: true,
+			Tmpfs:          spec.Isolation.Tmpfs,
+			NetworkMode:    strings.TrimSpace(spec.Isolation.Network.Mode),
 		},
 	}
 

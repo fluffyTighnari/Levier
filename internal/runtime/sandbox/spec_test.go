@@ -188,6 +188,154 @@ func TestRunArgsAppliesDefaultsForDirectSpec(t *testing.T) {
 	}
 }
 
+func TestSessionSpecHardensByDefault(t *testing.T) {
+	spec, err := SessionSpec(Options{Image: "image"})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	if spec.Isolation.User != DefaultUser {
+		t.Errorf("Isolation.User = %q, want %q", spec.Isolation.User, DefaultUser)
+	}
+	if _, ok := spec.Isolation.Tmpfs[WorkspacePath]; !ok {
+		t.Errorf("Isolation.Tmpfs = %v, want a %s mount", spec.Isolation.Tmpfs, WorkspacePath)
+	}
+	if _, ok := spec.Isolation.Tmpfs[TempPath]; !ok {
+		t.Errorf("Isolation.Tmpfs = %v, want a %s mount", spec.Isolation.Tmpfs, TempPath)
+	}
+	if spec.Isolation.Network.Mode != NetworkNone {
+		t.Errorf("Isolation.Network.Mode = %q, want %q", spec.Isolation.Network.Mode, NetworkNone)
+	}
+	if err := spec.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
+func TestSessionSpecKeepsCallerIsolationOverrides(t *testing.T) {
+	spec, err := SessionSpec(Options{
+		Image: "image",
+		Isolation: Isolation{
+			User:  "10001:10001",
+			Tmpfs: map[string]string{WorkspacePath: "rw,noexec,nosuid,nodev,size=1g"},
+			Network: NetworkPolicy{
+				Mode:      "levier_sandbox",
+				Allowlist: []string{"levier:9090"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	if spec.Isolation.User != "10001:10001" {
+		t.Errorf("Isolation.User = %q, want caller override", spec.Isolation.User)
+	}
+	if got := spec.Isolation.Tmpfs[WorkspacePath]; got != "rw,noexec,nosuid,nodev,size=1g" {
+		t.Errorf("workspace tmpfs = %q, want caller override", got)
+	}
+	if _, ok := spec.Isolation.Tmpfs[TempPath]; !ok {
+		t.Errorf("Isolation.Tmpfs = %v, want the default %s mount preserved", spec.Isolation.Tmpfs, TempPath)
+	}
+	if spec.Isolation.Network.Mode != "levier_sandbox" || len(spec.Isolation.Network.Allowlist) != 1 {
+		t.Errorf("Isolation.Network = %+v, want the caller network", spec.Isolation.Network)
+	}
+	if err := spec.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
+func TestValidateRejectsUnsafeIsolation(t *testing.T) {
+	newValid := func(t *testing.T) Spec {
+		t.Helper()
+		spec, err := SessionSpec(Options{Image: "image"})
+		if err != nil {
+			t.Fatalf("SessionSpec() error = %v", err)
+		}
+		spec.Isolation.Tmpfs = cloneMap(spec.Isolation.Tmpfs)
+		return spec
+	}
+
+	cases := map[string]func(*Spec){
+		"root uid":            func(s *Spec) { s.Isolation.User = "0:0" },
+		"root name":           func(s *Spec) { s.Isolation.User = "root" },
+		"empty user":          func(s *Spec) { s.Isolation.User = " " },
+		"missing workspace":   func(s *Spec) { delete(s.Isolation.Tmpfs, WorkspacePath) },
+		"relative tmpfs":      func(s *Spec) { s.Isolation.Tmpfs["data"] = "rw" },
+		"root tmpfs":          func(s *Spec) { s.Isolation.Tmpfs["/"] = "rw" },
+		"empty network":       func(s *Spec) { s.Isolation.Network.Mode = " " },
+		"allowlist no filter": func(s *Spec) { s.Isolation.Network.Allowlist = []string{"levier:9090"} },
+		"empty allowlist": func(s *Spec) {
+			s.Isolation.Network.Mode = "levier_sandbox"
+			s.Isolation.Network.Allowlist = []string{" "}
+		},
+		"allowlist with url": func(s *Spec) {
+			s.Isolation.Network.Mode = "levier_sandbox"
+			s.Isolation.Network.Allowlist = []string{"http://levier"}
+		},
+		"allowlist with path": func(s *Spec) {
+			s.Isolation.Network.Mode = "levier_sandbox"
+			s.Isolation.Network.Allowlist = []string{"levier/9090"}
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			spec := newValid(t)
+			mutate(&spec)
+			if err := spec.Validate(); err == nil {
+				t.Fatalf("Validate() error = nil, want error")
+			}
+		})
+	}
+
+	allowlisted := newValid(t)
+	allowlisted.Isolation.Network = NetworkPolicy{Mode: "levier_sandbox", Allowlist: []string{"levier:9090"}}
+	if err := allowlisted.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v, want an allowlisted dedicated network to be accepted", err)
+	}
+}
+
+func TestRunArgsRenderIsolation(t *testing.T) {
+	spec, err := SessionSpec(Options{
+		Image: "image",
+		Isolation: Isolation{
+			User: "10001:10001",
+			Network: NetworkPolicy{
+				Mode:      "levier_sandbox",
+				Allowlist: []string{"levier:9090"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	args := spec.RunArgs()
+	for _, want := range [][2]string{
+		{"--read-only", ""},
+		{"--user", "10001:10001"},
+		{"--workdir", WorkspacePath},
+		{"--tmpfs", WorkspacePath + ":" + defaultWorkspaceTmpfs},
+		{"--tmpfs", TempPath + ":" + defaultTempTmpfs},
+		{"--network", "levier_sandbox"},
+	} {
+		if want[1] == "" {
+			if !hasFlag(args, want[0]) {
+				t.Fatalf("RunArgs() = %v, missing %q", args, want[0])
+			}
+			continue
+		}
+		if !hasPair(args, want[0], want[1]) {
+			t.Fatalf("RunArgs() = %v, missing %q %q", args, want[0], want[1])
+		}
+	}
+}
+
+func hasFlag(args []string, flag string) bool {
+	for _, arg := range args {
+		if arg == flag {
+			return true
+		}
+	}
+	return false
+}
+
 func hasPair(args []string, flag, value string) bool {
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] == flag && args[i+1] == value {
