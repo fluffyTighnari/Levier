@@ -18,9 +18,9 @@ import (
 // unix socket, a proxy socket, a scheduler elsewhere) stays behind the
 // interface; the control plane only sees Launch/Stop/Inspect.
 //
-// A real Docker-backed implementation lands in phase 2. Tests and the dispatch
-// seam use a fake, which is what makes launch-on-miss callable without a
-// daemon.
+// A Docker-backed implementation lives in sandbox.DockerProvider; tests and the
+// dispatch seam use a fake, which is what makes launch-on-miss callable without
+// a daemon.
 type SandboxProvider interface {
 	// Launch creates a sandbox from spec and returns its new container id.
 	Launch(ctx context.Context, spec sandbox.Spec) (id string, err error)
