@@ -4,71 +4,73 @@
 
 ## 步骤
 
-- 编号与标题：**1.1 SandboxProvider 接口** — `Launch(spec) / Stop(id) / Inspect(id)`。
-- 状态：**已完成**。文档标注依赖为「—」，无前置阻塞，未跳步。
+- 编号与标题：**1.2 临时 daemon 凭据** — hub 支持运行期注册一次性 daemon token。
+- 状态：**已完成**。依赖 1.1（`SandboxProvider` 抽象）已在上一轮完成，无阻塞、未跳步。
 
 ## 做了什么
 
-按文档 1.1 的「做什么 / 依赖 / 证明」实现一个与 Docker 无关的生命周期抽象：
+按文档 1.2 的「做什么 / 依赖 / 证明」给连接层加上**不来自配置文件**的 daemon 凭据：
 
-1. **接口**：在 `internal/runtime/ports/sandbox.go` 新增 `SandboxProvider`：
-   - `Launch(ctx, sandbox.Spec) (id string, error)` —— 由一个纯数据规格创建容器，返回新容器 id；
-   - `Stop(ctx, id) error` —— 拆掉容器，对「已经不存在」保持幂等（不报错），清理才能重试；
-   - `Inspect(ctx, id) (sandbox.Instance, error)` —— 读当前状态，容器不存在时返回 `sandbox.ErrNotFound`。
-   具体宿主差异（unix socket / 代理 socket / 其他调度）全部留在接口后，控制面只看到这三个操作。
-2. **观测状态**：在 `internal/runtime/sandbox/instance.go` 新增 `Instance{ID, Status}`、`Status`
-   （`running` / `stopped`）与 `ErrNotFound`。用「值 + ErrNotFound」区分「存在但已停」和「已不存在」，
-   避免零值 `Instance` 把两者混为一谈。`Instance.Running()` 提供判定辅助。
-3. **证明「一个假实现可被派发调用」**：新增 `internal/controlplane/control/sandbox_provider_test.go`
-   的 `TestDispatchLaunchesSandboxProviderOnAMiss`。用 `fakeSandboxProvider`（编译期断言
-   `var _ ports.SandboxProvider = (*fakeSandboxProvider)(nil)`）接到 0.3 已有的
-   `Config.EnsureDispatch` 缝上：选点全 miss 时派发经闭包构造 `sandbox.SessionSpec` 并调用
-   `provider.Launch`，run 以可重试 deferral 返回；假容器对应 daemon 连上后第二次派发成功、launch 仍只一次；
-   `Inspect` 报 running，`Stop` 后 `Inspect` 返回 `ErrNotFound`。
+1. **运行期令牌表**：在 `internal/runtime/connection/tokens.go` 新增
+   - `Hub.RegisterDaemonToken(daemonID, token string) error`：把一对 daemon 凭据登记到 Hub 的内存表；
+     只存在于进程内，重启即失效，供按需创建的 runtime（例如 launch-on-miss 起的 sandbox 容器）使用。
+   - `Hub.RevokeDaemonToken(daemonID string)`：删除运行期凭据，并关闭该 daemon 当前仍在连的流。
+   - 空 daemon id 或空 token 返回哨兵错误 `ErrInvalidDaemonToken`，避免登记「永远匹配空串」的凭据。
+2. **Hello 鉴权接入**：`Hub.Channel` 的认证从直接调用 `cfg.Authenticate` 改为
+   `authorizeDaemonToken`（`daemonhub.go:232`）。它**先查运行期令牌表**，再回落到静态 `Authenticator`：
+   - 运行期 token 与静态 token 同时可用，登记动态 token 不会放宽静态白名单；
+   - 动态表优先于静态 `Authenticator`，使撤销不会被静态名单掩盖。
+   - 常量时间比较复用 `crypto/subtle`，与 `cmd/levier` 的 `daemonAuthenticator` 保持一致。
+3. **撤销即时生效**：`RevokeDaemonToken` 在删除令牌后调用既有的 `Hub.Disconnect`，因此撤销同时作用于
+   「已用该 token 建立的连接」和「用同一 token 重连」，不需要等心跳/超时。
+4. **证明**：新增 `internal/runtime/connection/tokens_test.go`：
+   - `TestRuntimeRegisteredDaemonTokenPassesHello`：`Authenticate` 恒为 `false`（模拟静态文件里没有该凭据），
+     登记运行期 token 后假 daemon 通过 Hello 并出现在 Hub。
+   - `TestRevokeDaemonTokenRejectsReconnectAndLiveStream`：撤销后在线流被断开（`Count()==0`），
+     同一 token 重连返回 `Unauthenticated`。
+   - `TestRegisterDaemonTokenRejectsEmptyValues`：空值被拒。
 
-本步只落抽象与证明，**未**在生产路径接线 launch-on-miss（属 1.3），未引入 Docker 客户端（属 2.1）。
+本步只做**通用连接层能力**，未改动 launch-on-miss 接线（属 1.3），未触碰 Docker 实现（属 2.1）。
 
 ## 改动文件
 
-- `internal/runtime/ports/sandbox.go`（新增）— `SandboxProvider` 接口。
-- `internal/runtime/sandbox/instance.go`（新增）— `Instance` / `Status` / `ErrNotFound` / `Running()`。
-- `internal/controlplane/control/sandbox_provider_test.go`（新增）— 假 provider + 派发调用用例。
-- `docs/loop/progress.md` — 勾选 1.1 并写摘要。
+- `internal/runtime/connection/tokens.go`（新增）— 运行期令牌注册/撤销与 Hello 鉴权辅助。
+- `internal/runtime/connection/daemonhub.go` — `Hub` 增加 `tokensMu`/`tokens` 字段与初始化；`Channel` 改用 `authorizeDaemonToken`。
+- `internal/runtime/connection/tokens_test.go`（新增）— 非文件来源 token 通过 Hello、撤销拒绝、空值校验三个用例。
+- `docs/loop/progress.md` — 勾选 1.2 并写摘要。
 
-未引入新依赖（仅用标准库 `context`/`errors`/`fmt`），未改协议/存储层/生产接线。
+未引入新依赖（仅标准库 `crypto/subtle`/`errors`、仓内既有 `fakedaemon`），未改协议、配置或静态 token 路径。
 
 ## 关键设计取舍
 
-- **接口放 `ports` 而非 `sandbox`**：本仓把角色间边界集中在 `internal/runtime/ports`
-  （`RuntimePlacement`/`RuntimeTransport` 同处）；`ports` 已可 import 同级 runtime 包
-  （如 `runtime/connection`），故 `ports → sandbox` 不破坏分层，控制面依赖窄接口而非具体实现。
-- **`Inspect` 返回结构化 `Instance` + `ErrNotFound`**：后续 2.3 的终态回收需要区分「已退出待清理」
-  与「已被清掉」，用哨兵错误比裸 status 字符串更能表达「不存在」。
-- **`Stop` 幂等**：孤儿清理与重复 Stop 必须可重试，不把「已经没了」当失败。
-- **证明放在派发用例而非纯单元**：文档要求「可被派发调用」，因此经由真实 `Control.Handle`
-  的 miss→ensure→重试路径验证，而不是只对接口做静态断言。
+- **令牌表放在 `Hub` 内、按 daemonID 存储**：sandbox 容器每次启动有唯一 daemon id，一对凭据即可表达；
+  与静态 `map[string]string` 的 `daemon_tokens` 形状一致，1.3 接入时无需新概念。
+- **动态优先于静态 `Authenticator`**：若让静态先判，撤销一个恰好与静态同 id 的 token 时会被静态名单放行，
+  违背「撤销后立刻被拒」。动态优先保证撤销语义确定。
+- **撤销同时断开在连流**：文档要求「撤销后立刻被拒」，仅拒绝后续 Hello 会让坏凭据继续持有已有连接；
+  复用既有 `Disconnect` 成本极低且与 daemon 掉线处理路径一致（控制面据此重新排队 run）。
+- **不自动消耗（不单一使用即删）**：sandbox 容器在短暂断线后可能需要用同一凭据重连；
+  「一次性」在本步表达为「内存态、可随时撤销的临时凭据」，由持有者（1.3 接线/2.3 回收）决定何时撤销。
 
 ## 验证命令与结果
 
-环境：Go `go1.27.4`（系统 `/usr/local/bin/go`），无需额外安装。本环境**无 `make`**，
-故直接执行 Makefile 等价命令。
+环境：Go `go1.27.4`（系统 `/usr/local/bin/go`），本环境**无 `make`**，按 Makefile 等价目标直接执行。
 
+- `gofmt -l`（tracked `*.go`，排除 `gen/`）→ 无输出。
 - `go build ./...` → EXIT 0。
-- `go build -trimpath -o bin/levier ./cmd/levier` → EXIT 0。
-- `go test ./internal/controlplane/control/ ./internal/runtime/sandbox/ ./internal/runtime/ports/` → 全部 `ok`。
-- `go test ./internal/controlplane/control/ -run TestDispatchLaunchesSandboxProviderOnAMiss -v` → PASS。
-- `go vet ./internal/controlplane/control/ ./internal/runtime/sandbox/ ./internal/runtime/ports/` → EXIT 0。
-- `gofmt -l`（除 `gen/`）→ 无输出。
+- `go vet ./internal/runtime/connection/` → EXIT 0；`go vet ./...` → EXIT 0。
+- `go test ./internal/runtime/connection/ -count=1` → `ok`（含全部既有 Hub 用例）。
+- `go test ./internal/runtime/connection/ -run 'TestRuntimeRegisteredDaemonTokenPassesHello|TestRevokeDaemonTokenRejectsReconnectAndLiveStream|TestRegisterDaemonTokenRejectsEmptyValues' -v` → 3 个用例全部 PASS。
 - `bash tests/checks/check_structure.sh` → `structure check: OK (16 units, 7 rules)`。
 - `bash tests/checks/check_deps.sh` → `dependency check: OK (9 packages with rules, 35 packages scanned)`。
 - `go test ./...` → 仅 `cmd/levier` 两例失败：`TestStackUpDryRunFromOutsideRepository`、
   `TestUpDryRunStartsCoreServices`，stderr 均为 `docker compose is not installed or not on PATH`；
-  本沙箱无 docker compose，属环境限制，与本步无关，其余包全 `ok`。
+  属本沙箱无 docker compose 的环境限制，与本步无关，其余包全 `ok`。
 
 ## 遗留风险
 
-- **接口尚无生产调用点**：`ports.SandboxProvider` 目前只被测试引用；生产接线（按能力仅对
-  `sandbox` 触发、每次提交只 launch 一次、幂等去重）属于 1.3。
-- **无真实实现**：`Launch/Stop/Inspect` 的真实 Docker 客户端在 2.1 落地；本步只证明抽象可被派发调用。
-- **`Instance` 字段刻意保持最小**（仅 ID/Status）：2.3 若需按标签+超时清理孤儿，可能需扩展
-  Inspect 的返回（如 labels/createdAt），届时在 2.x 内演进，不影响本接口形状。
+- **尚无生产接线**：本步只提供 Hub 能力；由控制面在 launch 时登记 token、把 token 交给容器、
+  在回收时撤销，属 1.3（launch-on-miss）与 2.3（终态回收）。
+- **运行期令牌不跨进程/不持久**：多副本或控制面与 runtime-gateway 分进程部署时，需要 1.3 决定
+  如何把 token 送达实际承载 Hub 的副本（例如经内部 API）；本步不假设这一点。
+- **按 daemonID 单 token**：同一 daemon id 重新登记会覆盖旧 token；sandbox 每次容器 id 唯一，当前足够。

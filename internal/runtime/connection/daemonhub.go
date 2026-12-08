@@ -103,6 +103,9 @@ type Hub struct {
 
 	cfg Config
 
+	tokensMu sync.RWMutex
+	tokens   map[string]string
+
 	mu            sync.RWMutex
 	daemons       map[string]*daemonConn
 	ackMu         sync.Mutex
@@ -159,6 +162,7 @@ func New(cfg Config) *Hub {
 	}
 	hub := &Hub{
 		cfg:         cfg,
+		tokens:      make(map[string]string),
 		daemons:     make(map[string]*daemonConn),
 		acks:        make(map[string]chan *runtimev1.TaskAck),
 		onEnvelope:  cfg.OnEnvelope,
@@ -225,7 +229,7 @@ func (h *Hub) Channel(stream runtimev1.RuntimeService_ChannelServer) error {
 	if hello == nil {
 		return status.Error(codes.InvalidArgument, "first message must be hello")
 	}
-	if h.cfg.Authenticate == nil || !h.cfg.Authenticate(hello.GetDaemonId(), hello.GetAuthToken()) {
+	if !h.authorizeDaemonToken(hello.GetDaemonId(), hello.GetAuthToken()) {
 		// Reported on purpose: a daemon with a stale token retries forever, and the
 		// runtime side only sees "session ended". Without this the operator has no
 		// way to learn the connection was refused rather than dropped.
