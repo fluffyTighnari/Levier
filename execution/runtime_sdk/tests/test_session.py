@@ -5,6 +5,9 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -92,6 +95,64 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(decode_state(raw), {"step": 3})
         with self.assertRaises(ValueError):
             decode_state(b"[]")
+
+
+class CrossProcessTest(unittest.TestCase):
+    """The store's location is external, so a new process continues the session.
+
+    A sandbox is disposable: the container stops, and a fresh process — possibly a
+    new container mounting the same volume — has to pick the conversation back up.
+    Nothing survives except the directory the environment pointed it at.
+    """
+
+    def test_state_survives_a_process_swap_through_the_env_path(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sessions = root / "sessions"
+            config_path = root / "runtime.yaml"
+            config_path.write_text(
+                'middleware:\n'
+                '  address: "127.0.0.1:9090"\n'
+                '  auth_token: "token"\n'
+                'runtime:\n'
+                '  name: "react1"\n'
+                '  instance_id: "react-local-1"\n',
+                encoding="utf-8",
+            )
+
+            src = str(Path(__file__).resolve().parents[1] / "src")
+            env = dict(os.environ)
+            env["LEVIER_RUNTIME_CONFIG"] = str(config_path)
+            env["LEVIER_SESSION_STORE"] = "file"
+            env["LEVIER_SESSION_PATH"] = str(sessions)
+            env["PYTHONPATH"] = (
+                src + os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else src
+            )
+
+            save = (
+                "import asyncio, os\n"
+                "from levier_runtime.config import load_runtime_config\n"
+                "from levier_runtime.session import from_config\n"
+                "cfg = load_runtime_config(os.environ['LEVIER_RUNTIME_CONFIG'])\n"
+                "store = from_config(cfg.session_store, cfg.session_path)\n"
+                "asyncio.run(store.save('session-1', b'round-one'))\n"
+            )
+            # This process exits (the sandbox goes away) after writing one round.
+            subprocess.run([sys.executable, "-c", save], env=env, check=True)
+
+            load = (
+                "import asyncio, os, sys\n"
+                "from levier_runtime.config import load_runtime_config\n"
+                "from levier_runtime.session import from_config\n"
+                "cfg = load_runtime_config(os.environ['LEVIER_RUNTIME_CONFIG'])\n"
+                "store = from_config(cfg.session_store, cfg.session_path)\n"
+                "state = asyncio.run(store.load('session-1'))\n"
+                "sys.exit(0 if state == b'round-one' else 1)\n"
+            )
+            # A different process, same external path, still sees round one.
+            subprocess.run([sys.executable, "-c", load], env=env, check=True)
+
+            self.assertTrue((sessions / "session-1.session").exists())
 
 
 if __name__ == "__main__":

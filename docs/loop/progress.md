@@ -1,5 +1,5 @@
 - [x] 0.1 会话租约 — sessions.current_run_id 做 CAS 租约并接入派发门控：同会话第二个 run 保持 queued（可重试），持有者终态后释放
-- [ ] 0.2 会话存储外部化契约
+- [x] 0.2 会话存储外部化契约 — store 路径由 LEVIER_SESSION_STORE/PATH 外部提供、FileSessionStore 零代码；新增跨进程与 env 覆盖验证，换进程后第二轮会话仍接上
 - [ ] 0.3 派发重试抽象
 - [ ] 1.1 SandboxProvider 接口
 - [ ] 1.2 临时 daemon 凭据
