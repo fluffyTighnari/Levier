@@ -3,7 +3,7 @@
 - [x] 0.3 派发重试抽象 — 把“daemon 未就绪”统一成可重试的 dispatchDeferred，并加 EnsureDispatch 钩子：选点失败先确保资源就绪、返回可重试，新增假 daemon 用例
 - [x] 1.1 SandboxProvider 接口 — 在 ports 定义 Launch/Stop/Inspect 契约与 sandbox.Instance 状态；假实现经 EnsureDispatch 被派发调用（launch 一次、重试成功、Stop 幂等）
 - [x] 1.2 临时 daemon 凭据 — Hub 新增运行期 RegisterDaemonToken/RevokeDaemonToken（内存态、非文件来源）；Hello 先查动态令牌再回落静态 Authenticator，撤销即断开在连流并拒绝重连
-- [ ] 1.3 launch-on-miss 接线
+- [x] 1.3 launch-on-miss 接线 — 选点失败且 run 需 sandbox 时用 SandboxLauncher 调 Provider.Launch，按 run 去重（一次提交一次 launch），先注册临时 token 并注入容器 env，返回可重试；容器连上后派发成功
 - [ ] 2.1 Docker API 客户端
 - [ ] 2.2 容器规格
 - [ ] 2.3 终态回收 + 孤儿清理

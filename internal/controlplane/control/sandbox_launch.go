@@ -1,0 +1,222 @@
+// Levier — internal/controlplane/control
+//
+// Launch-on-miss: turn a sandbox placement miss into a container launch.
+//
+// Copyright 2026 The Levier Authors.
+package control
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/fluffyTighnari/levier/internal/contract/capability"
+	"github.com/fluffyTighnari/levier/internal/runtime/ports"
+	"github.com/fluffyTighnari/levier/internal/runtime/sandbox"
+	"github.com/fluffyTighnari/levier/internal/state/runstore"
+)
+
+// Container environment keys the sandbox daemon reads to reach the gateway and
+// present its credential. They match what `levier daemon` already honours, so a
+// launched container needs no special entry point.
+const (
+	envDaemonID    = "LEVIER_DAEMON_ID"
+	envDaemonToken = "LEVIER_DAEMON_TOKEN"
+	envGatewayAddr = "LEVIER_GRPC"
+)
+
+// DaemonTokenRegistrar registers and revokes short-lived daemon credentials.
+//
+// It is what a Hub provides (phase 1.2): a launch registers a token in memory,
+// hands the same pair to the container, and revokes it if the launch fails.
+type DaemonTokenRegistrar interface {
+	RegisterDaemonToken(daemonID, token string) error
+	RevokeDaemonToken(daemonID string)
+}
+
+// SandboxLaunchOptions configures the launch-on-miss ensure hook.
+type SandboxLaunchOptions struct {
+	// Provider creates and tears down sandbox containers. It is the phase 1.1
+	// boundary; a fake in tests, a Docker client in phase 2.1.
+	Provider ports.SandboxProvider
+	// Tokens registers the per-container daemon credential before the container
+	// starts, so its very first Hello is accepted.
+	Tokens DaemonTokenRegistrar
+	// Image is the runtime image a sandbox container is created from.
+	Image string
+	// GatewayAddr is the gRPC address the container dials back to.
+	GatewayAddr string
+	// Env and Labels are extra container settings merged under the launch-time
+	// session wiring. The session store env is owned by sandbox.SessionSpec.
+	Env       map[string]string
+	Labels    map[string]string
+	Resources sandbox.Resources
+	// NewToken mints one credential. Optional; defaults to a random token.
+	NewToken func() (string, error)
+}
+
+// SandboxLauncher is the concrete EnsureDispatch hook for sandbox runs.
+//
+// On a placement miss it launches one container for the run, registers the
+// daemon credential that container will use, and returns nil so dispatch stays
+// retryable. The next attempt finds the now-connected daemon and succeeds.
+//
+// A run is launched at most once: repeated retries while the container is still
+// booting must not create a second container. The map is keyed by run id because
+// one submission is exactly one run; a vanished container is phase 2.3's concern.
+type SandboxLauncher struct {
+	provider    ports.SandboxProvider
+	tokens      DaemonTokenRegistrar
+	image       string
+	gatewayAddr string
+	env         map[string]string
+	labels      map[string]string
+	resources   sandbox.Resources
+	newToken    func() (string, error)
+
+	mu       sync.Mutex
+	launched map[string]string
+}
+
+// NewSandboxLauncher validates the options and returns a ready hook.
+func NewSandboxLauncher(opts SandboxLaunchOptions) (*SandboxLauncher, error) {
+	if opts.Provider == nil {
+		return nil, errors.New("sandbox launcher: provider is required")
+	}
+	if opts.Tokens == nil {
+		return nil, errors.New("sandbox launcher: daemon token registrar is required")
+	}
+	if strings.TrimSpace(opts.Image) == "" {
+		return nil, errors.New("sandbox launcher: image is required")
+	}
+	newToken := opts.NewToken
+	if newToken == nil {
+		newToken = randomDaemonToken
+	}
+	return &SandboxLauncher{
+		provider:    opts.Provider,
+		tokens:      opts.Tokens,
+		image:       opts.Image,
+		gatewayAddr: opts.GatewayAddr,
+		env:         cloneStringMap(opts.Env),
+		labels:      cloneStringMap(opts.Labels),
+		resources:   opts.Resources,
+		newToken:    newToken,
+		launched:    make(map[string]string),
+	}, nil
+}
+
+// EnsureDispatch implements the Config.EnsureDispatch hook.
+//
+// It is a no-op for runs that do not require a sandbox: only a sandbox run's
+// missing runtime is something a container launch can fix.
+func (l *SandboxLauncher) EnsureDispatch(
+	ctx context.Context,
+	run runstore.Run,
+	request PlacementRequest,
+) error {
+	if !slices.Contains(request.RequiredCapabilities, capability.Sandbox) {
+		return nil
+	}
+	if !l.claim(run.RunID) {
+		// Already launched (or a launch is in flight) for this run. The retry
+		// still defers; the container just needs more time to connect.
+		return nil
+	}
+
+	daemonID := sandboxDaemonID(run.RunID)
+	token, err := l.newToken()
+	if err != nil {
+		l.forget(run.RunID)
+		return fmt.Errorf("sandbox: mint daemon token: %w", err)
+	}
+	// Register before launch so the container's first Hello is accepted; revoke
+	// on any later failure so a broken launch leaves no usable credential.
+	if err := l.tokens.RegisterDaemonToken(daemonID, token); err != nil {
+		l.forget(run.RunID)
+		return fmt.Errorf("sandbox: register daemon token: %w", err)
+	}
+
+	spec, err := sandbox.SessionSpec(sandbox.Options{
+		Image:     l.image,
+		RunID:     run.RunID,
+		SessionID: run.SessionID,
+		Env:       l.containerEnv(daemonID, token),
+		Labels:    l.labels,
+		Resources: l.resources,
+	})
+	if err != nil {
+		l.tokens.RevokeDaemonToken(daemonID)
+		l.forget(run.RunID)
+		return fmt.Errorf("sandbox: build spec: %w", err)
+	}
+
+	if _, err := l.provider.Launch(ctx, spec); err != nil {
+		l.tokens.RevokeDaemonToken(daemonID)
+		l.forget(run.RunID)
+		return fmt.Errorf("sandbox: launch: %w", err)
+	}
+
+	l.mu.Lock()
+	l.launched[run.RunID] = daemonID
+	l.mu.Unlock()
+	return nil
+}
+
+// claim reserves the run so a concurrent or repeated miss does not launch twice.
+// It returns false when the run was already claimed.
+func (l *SandboxLauncher) claim(runID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.launched[runID]; ok {
+		return false
+	}
+	// Empty value means "launch in flight"; the daemon id is filled on success.
+	l.launched[runID] = ""
+	return true
+}
+
+// forget releases a claim so a later retry may try again.
+func (l *SandboxLauncher) forget(runID string) {
+	l.mu.Lock()
+	delete(l.launched, runID)
+	l.mu.Unlock()
+}
+
+// containerEnv merges the caller's env with the launch-time daemon wiring. The
+// launch-time keys win: they are what makes the container reachable.
+func (l *SandboxLauncher) containerEnv(daemonID, token string) map[string]string {
+	env := cloneStringMap(l.env)
+	env[envDaemonID] = daemonID
+	env[envDaemonToken] = token
+	if l.gatewayAddr != "" {
+		env[envGatewayAddr] = l.gatewayAddr
+	}
+	return env
+}
+
+// sandboxDaemonID is the stable daemon id for one run's container. It is derived
+// from the run id so the credential can be registered before launch.
+func sandboxDaemonID(runID string) string { return "sandbox-" + runID }
+
+// randomDaemonToken returns a fresh 256-bit hex credential.
+func randomDaemonToken() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+func cloneStringMap(values map[string]string) map[string]string {
+	clone := make(map[string]string, len(values))
+	for key, value := range values {
+		clone[key] = value
+	}
+	return clone
+}
