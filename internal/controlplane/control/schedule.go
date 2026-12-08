@@ -108,6 +108,18 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 			requiredCaps = legacy
 		}
 	}
+	// A session may have only one run in flight. Take the session's lease before
+	// reserving a daemon; if another run of the same session holds it, leave this
+	// run queued (a retryable error) instead of interleaving two histories.
+	if slices.Contains(requiredCaps, capability.Session) && run.SessionID != "" && c.cfg.SessionLeases != nil {
+		acquired, err := c.cfg.SessionLeases.AcquireSessionRun(ctx, run.SessionID, run.RunID)
+		if err != nil {
+			return fmt.Errorf("acquire session lease: %w", err)
+		}
+		if !acquired {
+			return fmt.Errorf("%w: session %q is held by another run", errSessionLeaseHeld, run.SessionID)
+		}
+	}
 	placement := PlacementRequest{
 		Runtime:              runtimeType(run.Runtime),
 		RuntimeName:          run.RuntimeName,
@@ -293,6 +305,29 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 // session volume, so the run can still continue once it reconnects.
 var errSessionDaemonPending = errors.New("session daemon not connected yet")
 
+// errSessionLeaseHeld means another run of the same session is still active.
+//
+// It is retryable: the run stays queued and is dispatched once the holder
+// finishes and releases the session lease.
+var errSessionLeaseHeld = errors.New("session is held by another run")
+
+// releaseSessionLease frees the session lease held by a finished run.
+//
+// Best effort: AcquireSessionRun also reclaims the lease once the holder is
+// terminal, so a failed release only leaves current_run_id briefly stale.
+func (c *Control) releaseSessionLease(ctx context.Context, run runstore.Run) {
+	if c.cfg.SessionLeases == nil || run.SessionID == "" {
+		return
+	}
+	if err := c.cfg.SessionLeases.ReleaseSessionRun(ctx, run.SessionID, run.RunID); err != nil {
+		c.log.Warn("control release session lease failed",
+			observe.FieldRunID, run.RunID,
+			observe.FieldSessionID, run.SessionID,
+			"err", err,
+		)
+	}
+}
+
 // sessionDaemonGraceAttempts is how many dispatch attempts a session run gets
 // before its daemon is considered gone rather than restarting. The dispatch
 // backoff makes this a few tens of seconds.
@@ -326,6 +361,7 @@ func (c *Control) failSessionRun(
 	c.appendMWError(ctx, failed, string(errs.CodeSessionStateUnavailable), message)
 	c.cancelTasks(ctx, run.RunID, "session state unavailable")
 	c.publishCompleted(run.AppID, run.RunID, runstore.StatusFailed, failed.Attempt)
+	c.releaseSessionLease(ctx, run)
 	c.log.Warn("control session state unavailable",
 		observe.FieldRunID, run.RunID,
 		observe.FieldTraceID, run.TraceID,

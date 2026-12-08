@@ -233,6 +233,41 @@ func (f *fakeSessions) SetSessionDaemon(_ context.Context, sessionID, daemonID s
 	return nil
 }
 
+// fakeSessionLeases models the single-holder CAS over a session.
+type fakeSessionLeases struct {
+	mu           sync.Mutex
+	holder       string
+	acquireCalls int
+	releaseCalls int
+}
+
+func (f *fakeSessionLeases) AcquireSessionRun(_ context.Context, _, runID string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.acquireCalls++
+	if f.holder != "" && f.holder != runID {
+		return false, nil
+	}
+	f.holder = runID
+	return true, nil
+}
+
+func (f *fakeSessionLeases) ReleaseSessionRun(_ context.Context, _, runID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.releaseCalls++
+	if f.holder == runID {
+		f.holder = ""
+	}
+	return nil
+}
+
+func (f *fakeSessionLeases) held() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.holder
+}
+
 func (f *fakeScheduler) Pick(request PlacementRequest) (string, bool) {
 	f.request = request
 	return f.id, f.ok

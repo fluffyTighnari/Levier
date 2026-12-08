@@ -56,6 +56,9 @@ type Config struct {
 	Checkpoints          CheckpointStore
 	// Sessions locates the daemon that holds a session's conversation.
 	Sessions SessionDirectory
+	// SessionLeases serializes runs of one session so only one is active at a
+	// time. Optional: when nil, dispatch does not gate on the lease.
+	SessionLeases SessionLeases
 	// Approvals records the decision when a person answers a tool approval.
 	Approvals       ApprovalDecider
 	DaemonAvailable func(daemonID string) bool
@@ -115,6 +118,17 @@ type RunStore interface {
 type SessionDirectory interface {
 	GetSession(ctx context.Context, sessionID string) (runstore.Session, error)
 	SetSessionDaemon(ctx context.Context, sessionID, daemonID string) error
+}
+
+// SessionLeases serializes runs that share a session.
+//
+// Two runs of one session must not execute at the same time: they would both
+// read the same conversation and write different continuations, branching it.
+// AcquireSessionRun is a compare-and-swap that returns false while another
+// active run of the session holds the lease.
+type SessionLeases interface {
+	AcquireSessionRun(ctx context.Context, sessionID, runID string) (bool, error)
+	ReleaseSessionRun(ctx context.Context, sessionID, runID string) error
 }
 
 // MaterialAssembler supplies TaskAssign tools and MCP bindings.

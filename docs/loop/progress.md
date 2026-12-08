@@ -1,1 +1,11 @@
-- [x] 2.2 的关键点 — 新增 sandbox 容器规格：会话卷 levier_sessions:/sessions、LEVIER_SESSION_STORE/PATH env、资源限制与标签，含单测
+- [x] 0.1 会话租约 — sessions.current_run_id 做 CAS 租约并接入派发门控：同会话第二个 run 保持 queued（可重试），持有者终态后释放
+- [ ] 0.2 会话存储外部化契约
+- [ ] 0.3 派发重试抽象
+- [ ] 1.1 SandboxProvider 接口
+- [ ] 1.2 临时 daemon 凭据
+- [ ] 1.3 launch-on-miss 接线
+- [ ] 2.1 Docker API 客户端
+- [ ] 2.2 容器规格
+- [ ] 2.3 终态回收 + 孤儿清理
+- [ ] 3.1 隔离加固
+- [ ] 3.2 验收矩阵

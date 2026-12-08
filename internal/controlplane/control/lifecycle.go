@@ -345,6 +345,7 @@ func (c *Control) CancelRun(ctx context.Context, runID, reason string) (runstore
 	c.cancelTasks(ctx, runID, reason)
 	c.cancelLocalTools(run.AppID, runID, string(errs.CodeRunCancelled), reason)
 	c.publishCompleted(run.AppID, runID, runstore.StatusCancelled, run.Attempt)
+	c.releaseSessionLease(ctx, run)
 	c.log.Info("control run cancelled",
 		observe.FieldRunID, run.RunID,
 		observe.FieldTraceID, run.TraceID,
@@ -386,6 +387,7 @@ func (c *Control) handleTimeout(ctx context.Context, runID string) error {
 	c.cancelTasks(ctx, runID, "timeout")
 	c.cancelLocalTools(run.AppID, runID, string(errs.CodeRunTimeout), "run timed out")
 	c.publishCompleted(run.AppID, runID, runstore.StatusTimeout, timedOut.Attempt)
+	c.releaseSessionLease(ctx, run)
 	c.log.Info("control run timed out",
 		observe.FieldRunID, run.RunID,
 		observe.FieldTraceID, run.TraceID,
@@ -425,6 +427,7 @@ func (c *Control) handleWaitTimeout(ctx context.Context, runID string) error {
 	c.appendMWStatus(ctx, expired, runstore.StatusTimeout, "wait_timeout")
 	c.cancelLocalTools(run.AppID, runID, string(errs.CodeRunTimeout), "wait deadline expired")
 	c.publishCompleted(run.AppID, runID, runstore.StatusTimeout, expired.Attempt)
+	c.releaseSessionLease(ctx, run)
 	c.log.Info("control run wait deadline expired",
 		observe.FieldRunID, run.RunID,
 		observe.FieldTraceID, run.TraceID,

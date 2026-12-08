@@ -1105,3 +1105,95 @@ func TestRunTenantScopeAndFilter(t *testing.T) {
 		}
 	}
 }
+
+func createSessionRun(t *testing.T, store *Store, appID, sessionID string) Run {
+	t.Helper()
+	run, err := store.CreateRun(context.Background(), Run{
+		RunID:        id.New(),
+		AppID:        appID,
+		Runtime:      "longterm",
+		RuntimeName:  "echo1",
+		SessionID:    sessionID,
+		RequiredCaps: []string{"session"},
+		Params:       json.RawMessage(`{}`),
+		Input:        json.RawMessage(`[]`),
+	})
+	if err != nil {
+		t.Fatalf("CreateRun() error = %v", err)
+	}
+	return run
+}
+
+// A session lease admits exactly one run at a time and frees once released.
+func TestAcquireSessionRunSerializesRuns(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	app := createApp(t, store)
+	sessionID := "session-lease-" + id.New()
+	if _, err := store.EnsureSession(ctx, sessionID, app.AppID, ""); err != nil {
+		t.Fatalf("EnsureSession() error = %v", err)
+	}
+	runA := createSessionRun(t, store, app.AppID, sessionID)
+	runB := createSessionRun(t, store, app.AppID, sessionID)
+
+	ok, err := store.AcquireSessionRun(ctx, sessionID, runA.RunID)
+	if err != nil || !ok {
+		t.Fatalf("AcquireSessionRun(A) = %v, %v; want true, nil", ok, err)
+	}
+	ok, err = store.AcquireSessionRun(ctx, sessionID, runB.RunID)
+	if err != nil {
+		t.Fatalf("AcquireSessionRun(B) error = %v", err)
+	}
+	if ok {
+		t.Fatal("B acquired the lease while A was still active")
+	}
+
+	if err := store.ReleaseSessionRun(ctx, sessionID, runA.RunID); err != nil {
+		t.Fatalf("ReleaseSessionRun(A) error = %v", err)
+	}
+	ok, err = store.AcquireSessionRun(ctx, sessionID, runB.RunID)
+	if err != nil || !ok {
+		t.Fatalf("AcquireSessionRun(B after release) = %v, %v; want true, nil", ok, err)
+	}
+}
+
+// Concurrent claims of one session produce a single winner: the CAS does not
+// let two runs both believe they own the conversation.
+func TestAcquireSessionRunConcurrentSingleWinner(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	app := createApp(t, store)
+	sessionID := "session-race-" + id.New()
+	if _, err := store.EnsureSession(ctx, sessionID, app.AppID, ""); err != nil {
+		t.Fatalf("EnsureSession() error = %v", err)
+	}
+	const racers = 6
+	runs := make([]Run, racers)
+	for i := range runs {
+		runs[i] = createSessionRun(t, store, app.AppID, sessionID)
+	}
+	results := make([]bool, racers)
+	var wg sync.WaitGroup
+	for i := range runs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			acquired, err := store.AcquireSessionRun(ctx, sessionID, runs[i].RunID)
+			if err != nil {
+				t.Errorf("AcquireSessionRun(%d) error = %v", i, err)
+				return
+			}
+			results[i] = acquired
+		}(i)
+	}
+	wg.Wait()
+	winners := 0
+	for _, acquired := range results {
+		if acquired {
+			winners++
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("lease winners = %d, want exactly 1", winners)
+	}
+}
