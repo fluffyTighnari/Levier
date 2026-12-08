@@ -1,7 +1,7 @@
 - [x] 0.1 会话租约 — sessions.current_run_id 做 CAS 租约并接入派发门控：同会话第二个 run 保持 queued（可重试），持有者终态后释放
 - [x] 0.2 会话存储外部化契约 — store 路径由 LEVIER_SESSION_STORE/PATH 外部提供、FileSessionStore 零代码；新增跨进程与 env 覆盖验证，换进程后第二轮会话仍接上
 - [x] 0.3 派发重试抽象 — 把“daemon 未就绪”统一成可重试的 dispatchDeferred，并加 EnsureDispatch 钩子：选点失败先确保资源就绪、返回可重试，新增假 daemon 用例
-- [ ] 1.1 SandboxProvider 接口
+- [x] 1.1 SandboxProvider 接口 — 在 ports 定义 Launch/Stop/Inspect 契约与 sandbox.Instance 状态；假实现经 EnsureDispatch 被派发调用（launch 一次、重试成功、Stop 幂等）
 - [ ] 1.2 临时 daemon 凭据
 - [ ] 1.3 launch-on-miss 接线
 - [ ] 2.1 Docker API 客户端

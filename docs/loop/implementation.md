@@ -4,70 +4,71 @@
 
 ## 步骤
 
-- 编号与标题：**0.3 派发重试抽象** — 把「daemon 还没连上」泛化成可重试原因 + 一个 ensure 钩子。
-- 状态：**已完成**。依赖为文档标注的「现有 `errSessionDaemonPending`」，本轮在其上抽象，未跳步。
+- 编号与标题：**1.1 SandboxProvider 接口** — `Launch(spec) / Stop(id) / Inspect(id)`。
+- 状态：**已完成**。文档标注依赖为「—」，无前置阻塞，未跳步。
 
 ## 做了什么
 
-按文档 0.3 的「做什么 / 依赖 / 证明」实现：
+按文档 1.1 的「做什么 / 依赖 / 证明」实现一个与 Docker 无关的生命周期抽象：
 
-1. **把「资源未就绪」泛化成统一的可重试原因**：新增 `dispatchDeferredError`（`schedule.go`），
-   包装具体 cause 并实现 `Unwrap`。这样「会话 daemon 在重连」「sandbox 还没起来」等
-   「现在选不到，但重试能成」的失败都以同一形状返回，dispatch 不再在每个返回点各造 sentinel。
-   `errSessionDaemonPending` 保留为具体 cause，仍可用 `errors.Is` 精确匹配（旧用例不回退）；
-   新增 `isDispatchDeferred` 判别该形状。
-2. **一个 ensure 钩子**：`Config` 新增可选 `EnsureDispatch(ctx, run, request)` 字段，由 `Control`
-   在可重试的选点失败时调用一次，给上层一个「把资源弄起来」的机会（1.3 的 launch-on-miss
-   将在此接 `SandboxProvider.Launch`）。钩子失败只记 warn 并照常返回可重试 deferral——
-   资源也可能自行就绪，不因 ensure 失败把 run 判死。
-3. **接线点**：会话 sticky daemon 未连上（grace 内）与「选点无任何 eligible daemon」两处
-   改为经 `deferDispatch` 返回；ack 超时/被拒属于 dispatch 层重试，语义不同，保持原样。
+1. **接口**：在 `internal/runtime/ports/sandbox.go` 新增 `SandboxProvider`：
+   - `Launch(ctx, sandbox.Spec) (id string, error)` —— 由一个纯数据规格创建容器，返回新容器 id；
+   - `Stop(ctx, id) error` —— 拆掉容器，对「已经不存在」保持幂等（不报错），清理才能重试；
+   - `Inspect(ctx, id) (sandbox.Instance, error)` —— 读当前状态，容器不存在时返回 `sandbox.ErrNotFound`。
+   具体宿主差异（unix socket / 代理 socket / 其他调度）全部留在接口后，控制面只看到这三个操作。
+2. **观测状态**：在 `internal/runtime/sandbox/instance.go` 新增 `Instance{ID, Status}`、`Status`
+   （`running` / `stopped`）与 `ErrNotFound`。用「值 + ErrNotFound」区分「存在但已停」和「已不存在」，
+   避免零值 `Instance` 把两者混为一谈。`Instance.Running()` 提供判定辅助。
+3. **证明「一个假实现可被派发调用」**：新增 `internal/controlplane/control/sandbox_provider_test.go`
+   的 `TestDispatchLaunchesSandboxProviderOnAMiss`。用 `fakeSandboxProvider`（编译期断言
+   `var _ ports.SandboxProvider = (*fakeSandboxProvider)(nil)`）接到 0.3 已有的
+   `Config.EnsureDispatch` 缝上：选点全 miss 时派发经闭包构造 `sandbox.SessionSpec` 并调用
+   `provider.Launch`，run 以可重试 deferral 返回；假容器对应 daemon 连上后第二次派发成功、launch 仍只一次；
+   `Inspect` 报 running，`Stop` 后 `Inspect` 返回 `ErrNotFound`。
+
+本步只落抽象与证明，**未**在生产路径接线 launch-on-miss（属 1.3），未引入 Docker 客户端（属 2.1）。
 
 ## 改动文件
 
-- `internal/controlplane/control/control.go` — `Config` 增加 `EnsureDispatch` 钩子字段（可选）。
-- `internal/controlplane/control/schedule.go` — 新增 `dispatchDeferredError` / `isDispatchDeferred`
-  / `deferDispatch`；会话 pending 与选点 miss 路径改用之。
-- `internal/controlplane/control/schedule_ensure_test.go` — 新增假 daemon 用例
-  `TestHandleEnsuresAReadyDaemonOnAMiss`：无 daemon 时 ensure 拉起假 daemon、返回可重试
-  deferral 且不失败；重试后成功派发。另加 `TestSessionDaemonPendingIsADispatchDeferral`
-  证明会话原因仍可 `errors.Is` 且归入统一 deferral 形状。
-- `docs/loop/progress.md` — 勾选 0.3 并写摘要。
+- `internal/runtime/ports/sandbox.go`（新增）— `SandboxProvider` 接口。
+- `internal/runtime/sandbox/instance.go`（新增）— `Instance` / `Status` / `ErrNotFound` / `Running()`。
+- `internal/controlplane/control/sandbox_provider_test.go`（新增）— 假 provider + 派发调用用例。
+- `docs/loop/progress.md` — 勾选 1.1 并写摘要。
 
-未引入新依赖，未改协议/存储层。
+未引入新依赖（仅用标准库 `context`/`errors`/`fmt`），未改协议/存储层/生产接线。
 
 ## 关键设计取舍
 
-- **只抽象「可重试未就绪」，不动真失败路径**：ack 超时、daemon 拒绝等仍走原有逻辑，
-  避免把「daemon 在但不干活」误当成「资源没起来」去触发 ensure。
-- **ensure 放 Control 而非 Scheduler**：选点失败与 run 的必需能力在 `Handle` 里最完整，
-  钩子拿到 `PlacementRequest`（含 `RequiredCapabilities`），1.3 可据此只对 `sandbox` 触发 Launch。
-- **钩子 best effort**：ensure 出错仍返回可重试 deferral，让 workflow 的退避重试兜底；
-  否则一次瞬时 launch 失败会把本可恢复的 run 直接判死。
-- **保留具体 sentinel 作为 cause**：`dispatchDeferredError` 只做形状统一，不吞掉原因，
-  现有 `errors.Is(err, errSessionDaemonPending)` 断言与错误串（含 "no eligible daemon"）不变。
+- **接口放 `ports` 而非 `sandbox`**：本仓把角色间边界集中在 `internal/runtime/ports`
+  （`RuntimePlacement`/`RuntimeTransport` 同处）；`ports` 已可 import 同级 runtime 包
+  （如 `runtime/connection`），故 `ports → sandbox` 不破坏分层，控制面依赖窄接口而非具体实现。
+- **`Inspect` 返回结构化 `Instance` + `ErrNotFound`**：后续 2.3 的终态回收需要区分「已退出待清理」
+  与「已被清掉」，用哨兵错误比裸 status 字符串更能表达「不存在」。
+- **`Stop` 幂等**：孤儿清理与重复 Stop 必须可重试，不把「已经没了」当失败。
+- **证明放在派发用例而非纯单元**：文档要求「可被派发调用」，因此经由真实 `Control.Handle`
+  的 miss→ensure→重试路径验证，而不是只对接口做静态断言。
 
 ## 验证命令与结果
 
-环境：Go `go1.27.4`（系统 `/usr/local/bin/go`），无需额外安装。
+环境：Go `go1.27.4`（系统 `/usr/local/bin/go`），无需额外安装。本环境**无 `make`**，
+故直接执行 Makefile 等价命令。
 
 - `go build ./...` → EXIT 0。
-- `go test ./internal/controlplane/control/` → `ok`（全包通过）。
-- `go test ./internal/controlplane/control/ -run 'TestHandleEnsuresAReadyDaemonOnAMiss|TestSessionDaemonPendingIsADispatchDeferral|TestHandleWaitsForARestartingSessionDaemon|TestHandleQueuesSecondRunOfAHeldSession|TestHandleNoDaemonRetries' -v`
-  → 5 个用例全部 PASS（含新假 daemon 用例与会话不回退用例）。
+- `go build -trimpath -o bin/levier ./cmd/levier` → EXIT 0。
+- `go test ./internal/controlplane/control/ ./internal/runtime/sandbox/ ./internal/runtime/ports/` → 全部 `ok`。
+- `go test ./internal/controlplane/control/ -run TestDispatchLaunchesSandboxProviderOnAMiss -v` → PASS。
+- `go vet ./internal/controlplane/control/ ./internal/runtime/sandbox/ ./internal/runtime/ports/` → EXIT 0。
+- `gofmt -l`（除 `gen/`）→ 无输出。
+- `bash tests/checks/check_structure.sh` → `structure check: OK (16 units, 7 rules)`。
+- `bash tests/checks/check_deps.sh` → `dependency check: OK (9 packages with rules, 35 packages scanned)`。
 - `go test ./...` → 仅 `cmd/levier` 两例失败：`TestStackUpDryRunFromOutsideRepository`、
   `TestUpDryRunStartsCoreServices`，stderr 均为 `docker compose is not installed or not on PATH`；
   本沙箱无 docker compose，属环境限制，与本步无关，其余包全 `ok`。
-- `go vet ./internal/controlplane/control/` → EXIT 0。
-- `gofmt -l`（含新文件）→ 无输出。
-- `bash tests/checks/check_structure.sh` → `structure check: OK (16 units, 7 rules)`。
-- `bash tests/checks/check_deps.sh` → `dependency check: OK (9 packages with rules, 35 packages scanned)`。
 
 ## 遗留风险
 
-- **「一次提交只触发一次 launch」尚未实现**：0.3 只提供 ensure 钩子与可重试形状；去重/幂等
-  属于 1.3 的 launch-on-miss 接线，届时需保证同一 run 的多次重试不重复拉起容器。
-- **ensure 对会话 sticky 也会被调用**：当前 `deferDispatch` 对会话 pending 同样触发钩子；
-  1.3 的钩子需按能力（仅 `sandbox`）与幂等自行过滤，避免为纯 session 恢复做无意义 launch。
-- **尚无真实 Provider**：本步只用假 daemon 证明钩子被调用且重试能成功；真正 `Launch/Stop/Inspect`
-  在 1.1、2.1 落地后接入。
+- **接口尚无生产调用点**：`ports.SandboxProvider` 目前只被测试引用；生产接线（按能力仅对
+  `sandbox` 触发、每次提交只 launch 一次、幂等去重）属于 1.3。
+- **无真实实现**：`Launch/Stop/Inspect` 的真实 Docker 客户端在 2.1 落地；本步只证明抽象可被派发调用。
+- **`Instance` 字段刻意保持最小**（仅 ID/Status）：2.3 若需按标签+超时清理孤儿，可能需扩展
+  Inspect 的返回（如 labels/createdAt），届时在 2.x 内演进，不影响本接口形状。
