@@ -1,0 +1,1 @@
+- [x] 2.2 的关键点 — 新增 sandbox 容器规格：会话卷 levier_sessions:/sessions、LEVIER_SESSION_STORE/PATH env、资源限制与标签，含单测
