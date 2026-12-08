@@ -4,83 +4,70 @@
 
 ## 步骤
 
-- 编号与标题：**0.2 会话存储外部化契约** — store 路径由外部提供，换进程可续。
-- 状态：**已完成**。类型为文档标注的「通用（零代码）」：`FileSessionStore` 已支持
-  从外部目录读写、原子写（临时文件 + rename）、按 session id 一文件，本轮不需要改
-  任何产品代码，只补上把「换进程能续」这条假设真正跑出来的验证。
+- 编号与标题：**0.3 派发重试抽象** — 把「daemon 还没连上」泛化成可重试原因 + 一个 ensure 钩子。
+- 状态：**已完成**。依赖为文档标注的「现有 `errSessionDaemonPending`」，本轮在其上抽象，未跳步。
 
 ## 做了什么
 
-按文档 0.2 的「做什么 / 依赖 / 证明」验证「store 路径由外部提供，换进程可续」：
+按文档 0.3 的「做什么 / 依赖 / 证明」实现：
 
-1. **环境变量把 store 外部化（配置层证据）**：`load_runtime_config` 的 `_apply_env`
-   已把 `LEVIER_SESSION_STORE` / `LEVIER_SESSION_PATH` 写入 `runtime.session.*`，
-   解析为 `RuntimeConfig.session_store` / `session_path`。新增 `test_config.py`
-   用例 `test_session_store_path_comes_from_env` 断言语义：跑一次配置即得到
-   `store=file`、`path=/sessions`，证明路径由启动方通过环境给出，而非写死在代码里。
-2. **换进程后会话仍接上（运行时层证据）**：新增
-   `test_session.py::CrossProcessTest.test_state_survives_a_process_swap_through_the_env_path`。
-   该用例用同一份 `runtime.yaml` + 同一组 `LEVIER_SESSION_STORE/PATH` 启动**两个独立
-   子进程**：
-   - 进程 1：`load_runtime_config → from_config → FileSessionStore → save('session-1', ...)`
-     后退出（模拟容器/进程销毁）。
-   - 进程 2：全新进程、同一外部路径，重新 `load_runtime_config → from_config → load`
-     并断言读回 `round-one`（模拟新容器挂同一宿主卷继续第二轮）。
-   两个子进程用同一个解释器 `sys.executable`，`PYTHONPATH` 指向 SDK `src`；父进程不持有
-   任何内存态，唯一跨进程载体就是环境指定的目录，从而闭合文档的「杀进程 → 换新进程 →
-   第二轮仍接上」。
+1. **把「资源未就绪」泛化成统一的可重试原因**：新增 `dispatchDeferredError`（`schedule.go`），
+   包装具体 cause 并实现 `Unwrap`。这样「会话 daemon 在重连」「sandbox 还没起来」等
+   「现在选不到，但重试能成」的失败都以同一形状返回，dispatch 不再在每个返回点各造 sentinel。
+   `errSessionDaemonPending` 保留为具体 cause，仍可用 `errors.Is` 精确匹配（旧用例不回退）；
+   新增 `isDispatchDeferred` 判别该形状。
+2. **一个 ensure 钩子**：`Config` 新增可选 `EnsureDispatch(ctx, run, request)` 字段，由 `Control`
+   在可重试的选点失败时调用一次，给上层一个「把资源弄起来」的机会（1.3 的 launch-on-miss
+   将在此接 `SandboxProvider.Launch`）。钩子失败只记 warn 并照常返回可重试 deferral——
+   资源也可能自行就绪，不因 ensure 失败把 run 判死。
+3. **接线点**：会话 sticky daemon 未连上（grace 内）与「选点无任何 eligible daemon」两处
+   改为经 `deferDispatch` 返回；ack 超时/被拒属于 dispatch 层重试，语义不同，保持原样。
 
 ## 改动文件
 
-- `execution/runtime_sdk/tests/test_config.py` — 新增
-  `test_session_store_path_comes_from_env`（env → `RuntimeConfig.session_store/path`）。
-- `execution/runtime_sdk/tests/test_session.py` — 新增 `CrossProcessTest`，用两个
-  子进程验证外部路径上的状态跨进程续接（导入 `os` / `subprocess` / `sys`）。
-- `docs/loop/progress.md` — 勾选 0.2 并写摘要。
+- `internal/controlplane/control/control.go` — `Config` 增加 `EnsureDispatch` 钩子字段（可选）。
+- `internal/controlplane/control/schedule.go` — 新增 `dispatchDeferredError` / `isDispatchDeferred`
+  / `deferDispatch`；会话 pending 与选点 miss 路径改用之。
+- `internal/controlplane/control/schedule_ensure_test.go` — 新增假 daemon 用例
+  `TestHandleEnsuresAReadyDaemonOnAMiss`：无 daemon 时 ensure 拉起假 daemon、返回可重试
+  deferral 且不失败；重试后成功派发。另加 `TestSessionDaemonPendingIsADispatchDeferral`
+  证明会话原因仍可 `errors.Is` 且归入统一 deferral 形状。
+- `docs/loop/progress.md` — 勾选 0.3 并写摘要。
 
-未改任何生产代码（`FileSessionStore` / `from_config` / `config.py` 均原样复用）。
+未引入新依赖，未改协议/存储层。
 
 ## 关键设计取舍
 
-- **零代码，只加验证**：文档把 0.2 定为通用零代码步骤，实现已存在。本轮把「声称支持」
-  换成「实测支持」，避免后面 2.2 的容器卷接的是没验证过的前提。
-- **用真子进程而非同进程新实例**：已有 `test_round_trip_survives_a_new_store_instance`
-  只证明「同进程内重建对象能读到」。0.2 的证明要求「换进程」，因此真正起两个
-  `python -c` 子进程，进程 1 退出后进程 2 再读，排除任何进程内缓存。
-- **走完整 env → config → store 链路**：子进程不直接读 `os.environ` 拼 store，而是
-  `load_runtime_config` 解析 YAML + env 覆盖后再 `from_config`，与
-  `react_runtime/__main__.py`、`langgraph_runtime/__main__.py` 的真实接线一致。
-- **不需要产品代码改动**：`FileSessionStore` 的「路径可注入、目录自动创建、原子写、
-  按 id 分文件」正好满足外部化契约；并发写安全由 0.1 的会话租约在派发层串行化保证，
-  不在本步范围。
+- **只抽象「可重试未就绪」，不动真失败路径**：ack 超时、daemon 拒绝等仍走原有逻辑，
+  避免把「daemon 在但不干活」误当成「资源没起来」去触发 ensure。
+- **ensure 放 Control 而非 Scheduler**：选点失败与 run 的必需能力在 `Handle` 里最完整，
+  钩子拿到 `PlacementRequest`（含 `RequiredCapabilities`），1.3 可据此只对 `sandbox` 触发 Launch。
+- **钩子 best effort**：ensure 出错仍返回可重试 deferral，让 workflow 的退避重试兜底；
+  否则一次瞬时 launch 失败会把本可恢复的 run 直接判死。
+- **保留具体 sentinel 作为 cause**：`dispatchDeferredError` 只做形状统一，不吞掉原因，
+  现有 `errors.Is(err, errSessionDaemonPending)` 断言与错误串（含 "no eligible daemon"）不变。
 
 ## 验证命令与结果
 
-环境：Python 用平台工具链 `3.12.16`
-（`/home/lilex/LoopForge/.data/cli/toolchain/.../python/bin/python3`，系统 `python3` 为
-3.11 且无 pip/无 protobuf）；先用该工具链 `pip install protobuf PyYAML grpcio` 安装
-SDK 依赖。Go 用 `go1.27.4`。`make` 在沙箱内不可用，按 Makefile 等价命令执行。
+环境：Go `go1.27.4`（系统 `/usr/local/bin/go`），无需额外安装。
 
-- `PYTHONPATH="execution/agent_core/src:execution/runtime_sdk/src" python3 -m unittest discover -s execution/runtime_sdk/tests -p 'test_session.py' -v`
-  → **OK（13 tests）**，含新用例 `CrossProcessTest.test_state_survives_a_process_swap_through_the_env_path` PASS。
-- `PYTHONPATH="execution/agent_core/src:execution/runtime_sdk/src" python3 -m unittest discover -s execution/runtime_sdk/tests -p 'test_config.py' -v`
-  → **OK（10 tests）**，含新用例 `test_session_store_path_comes_from_env` PASS。
-- `PYTHONPATH="execution/agent_core/src:execution/runtime_sdk/src" python3 -m unittest discover -s execution/runtime_sdk/tests`
-  → **OK（155 tests, 1 skipped）**（补齐 grpcio 后全绿）。
 - `go build ./...` → EXIT 0。
-- `go vet ./...` → EXIT 0。
-- `gofmt -l $(git ls-files '*.go')` → 无输出。
+- `go test ./internal/controlplane/control/` → `ok`（全包通过）。
+- `go test ./internal/controlplane/control/ -run 'TestHandleEnsuresAReadyDaemonOnAMiss|TestSessionDaemonPendingIsADispatchDeferral|TestHandleWaitsForARestartingSessionDaemon|TestHandleQueuesSecondRunOfAHeldSession|TestHandleNoDaemonRetries' -v`
+  → 5 个用例全部 PASS（含新假 daemon 用例与会话不回退用例）。
+- `go test ./...` → 仅 `cmd/levier` 两例失败：`TestStackUpDryRunFromOutsideRepository`、
+  `TestUpDryRunStartsCoreServices`，stderr 均为 `docker compose is not installed or not on PATH`；
+  本沙箱无 docker compose，属环境限制，与本步无关，其余包全 `ok`。
+- `go vet ./internal/controlplane/control/` → EXIT 0。
+- `gofmt -l`（含新文件）→ 无输出。
 - `bash tests/checks/check_structure.sh` → `structure check: OK (16 units, 7 rules)`。
 - `bash tests/checks/check_deps.sh` → `dependency check: OK (9 packages with rules, 35 packages scanned)`。
 
 ## 遗留风险
 
-- **跨宿主卷挂载尚未实测**：本步证明的是「同一台机器上换进程能续」。真正的 sandbox
-  场景是「换容器挂同一宿主卷」，取决于 2.2 的 `-v levier_sessions:/sessions` 挂载是否
-  被 Docker 正确接线，本步不覆盖；2.2 落地后应在验收矩阵第 2 条（换容器）实跑。
-- **并发写仍靠上层租约**：`FileSessionStore` 的 rename 是「后写赢」，本身不做并发互斥；
-  同会话并发写安全依赖 0.1 的派发租约串行化。若将来出现绕过租约的写路径，需重新评估。
-- **无 fsync**：原子写保证不出现半截文件，但未显式 `fsync` 目录/文件；极端掉电可能丢
-  最近一次写入。会话可重放/重试，文档允许“不丢卷即可”，暂不加固。
-- **SDK 依赖需在目标镜像内预装**：跨进程用例子进程依赖 `protobuf`/`PyYAML`/`grpcio`；
-  测试环境通过工具链 pip 安装，容器镜像需在 2.2/2.3 阶段确保这些依赖就位。
+- **「一次提交只触发一次 launch」尚未实现**：0.3 只提供 ensure 钩子与可重试形状；去重/幂等
+  属于 1.3 的 launch-on-miss 接线，届时需保证同一 run 的多次重试不重复拉起容器。
+- **ensure 对会话 sticky 也会被调用**：当前 `deferDispatch` 对会话 pending 同样触发钩子；
+  1.3 的钩子需按能力（仅 `sandbox`）与幂等自行过滤，避免为纯 session 恢复做无意义 launch。
+- **尚无真实 Provider**：本步只用假 daemon 证明钩子被调用且重试能成功；真正 `Launch/Stop/Inspect`
+  在 1.1、2.1 落地后接入。

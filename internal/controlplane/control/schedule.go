@@ -289,12 +289,17 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 	// a few dispatch attempts before declaring the state unreachable.
 	if placement.StickyDaemonID != "" {
 		if task.Attempt < sessionDaemonGraceAttempts {
-			return fmt.Errorf(
+			return c.deferDispatch(ctx, run, placement, fmt.Errorf(
 				"%w: session daemon %q is not connected yet",
 				errSessionDaemonPending, placement.StickyDaemonID,
-			)
+			))
 		}
 		return c.failSessionRun(ctx, run, placement.StickyDaemonID)
+	}
+	// A selection miss is a resource that is not ready yet, not a permanent
+	// failure: defer retryably and let the ensure hook bring it up.
+	if errors.Is(lastErr, errNoDaemon) {
+		return c.deferDispatch(ctx, run, placement, lastErr)
 	}
 	return lastErr
 }
@@ -310,6 +315,51 @@ var errSessionDaemonPending = errors.New("session daemon not connected yet")
 // It is retryable: the run stays queued and is dispatched once the holder
 // finishes and releases the session lease.
 var errSessionLeaseHeld = errors.New("session is held by another run")
+
+// dispatchDeferredError is the common shape of a retryable "resource not ready"
+// miss. Placement found no daemon now, but a retry can succeed once the resource
+// comes up: a session daemon that is reconnecting, or a sandbox that is still
+// launching.
+//
+// It wraps the concrete cause, so callers can still match the specific sentinel
+// with errors.Is while dispatch stops special-casing each individual reason.
+type dispatchDeferredError struct {
+	cause error
+}
+
+func (e *dispatchDeferredError) Error() string { return e.cause.Error() }
+
+func (e *dispatchDeferredError) Unwrap() error { return e.cause }
+
+// isDispatchDeferred reports whether err is a retryable dispatch deferral.
+func isDispatchDeferred(err error) bool {
+	var target *dispatchDeferredError
+	return errors.As(err, &target)
+}
+
+// deferDispatch turns a retryable miss into a deferral and gives the ensure hook
+// a chance to make the required runtime available before the next attempt.
+//
+// The hook is best effort: its failure is logged and the run still defers
+// retryably rather than failing, because the resource may come up on its own.
+func (c *Control) deferDispatch(
+	ctx context.Context,
+	run runstore.Run,
+	placement PlacementRequest,
+	cause error,
+) error {
+	if c.cfg.EnsureDispatch != nil {
+		if err := c.cfg.EnsureDispatch(ctx, run, placement); err != nil {
+			c.log.Warn("control ensure dispatch failed",
+				observe.FieldRunID, run.RunID,
+				observe.FieldTraceID, run.TraceID,
+				observe.FieldAppID, run.AppID,
+				"err", err,
+			)
+		}
+	}
+	return &dispatchDeferredError{cause: cause}
+}
 
 // releaseSessionLease frees the session lease held by a finished run.
 //
