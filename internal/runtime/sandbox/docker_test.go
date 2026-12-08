@@ -223,6 +223,38 @@ func TestDockerProviderLaunchStartsAndStopRemoves(t *testing.T) {
 	}
 }
 
+func TestDockerProviderAppliesDefaultResourcesToDirectSpec(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+
+	spec := sandbox.Spec{
+		Image: "levier-react:1.4.2",
+		Env: map[string]string{
+			sandbox.EnvSessionStore: sandbox.SessionStoreFile,
+			sandbox.EnvSessionPath:  sandbox.SessionPath,
+		},
+		Mounts: []sandbox.Mount{{Type: "volume", Source: sandbox.SessionVolume, Target: sandbox.SessionPath}},
+	}
+	if _, err := provider.Launch(context.Background(), spec); err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	engine.mu.Unlock()
+	if created.HostConfig.Memory != sandbox.DefaultMemoryBytes ||
+		created.HostConfig.NanoCpus != sandbox.DefaultNanoCPUs ||
+		created.HostConfig.PidsLimit != sandbox.DefaultPIDsLimit {
+		t.Errorf("create HostConfig = %+v, want defaults even for a direct spec", created.HostConfig)
+	}
+}
+
 func TestDockerProviderStopIsIdempotentOnMissingContainer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodDelete {

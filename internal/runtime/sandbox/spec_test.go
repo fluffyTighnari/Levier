@@ -167,6 +167,27 @@ func TestRunArgsRenderSessionWiring(t *testing.T) {
 	}
 }
 
+func TestRunArgsAppliesDefaultsForDirectSpec(t *testing.T) {
+	spec := Spec{
+		Image: "image",
+		Env: map[string]string{
+			EnvSessionStore: SessionStoreFile,
+			EnvSessionPath:  SessionPath,
+		},
+		Mounts: []Mount{{Type: "volume", Source: SessionVolume, Target: SessionPath}},
+	}
+	args := spec.RunArgs()
+	for _, want := range [][2]string{
+		{"--memory", "536870912"},
+		{"--cpus", "1"},
+		{"--pids-limit", "256"},
+	} {
+		if !hasPair(args, want[0], want[1]) {
+			t.Fatalf("RunArgs() = %v, want %q %q from defaults", args, want[0], want[1])
+		}
+	}
+}
+
 func hasPair(args []string, flag, value string) bool {
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] == flag && args[i+1] == value {

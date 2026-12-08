@@ -86,6 +86,7 @@ func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) 
 	if err := spec.Validate(); err != nil {
 		return "", err
 	}
+	spec = spec.withResourceDefaults()
 
 	resp, body, err := p.do(ctx, http.MethodPost, "/containers/create", nil, newCreateRequest(spec))
 	if err != nil {

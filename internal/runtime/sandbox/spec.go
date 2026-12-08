@@ -151,20 +151,29 @@ func (s Spec) RunArgs() []string {
 	for _, key := range sortedKeys(s.Env) {
 		args = append(args, "--env", key+"="+s.Env[key])
 	}
-	if s.Resources.MemoryBytes > 0 {
-		args = append(args, "--memory", strconv.FormatInt(s.Resources.MemoryBytes, 10))
+	resources := withDefaults(s.Resources)
+	if resources.MemoryBytes > 0 {
+		args = append(args, "--memory", strconv.FormatInt(resources.MemoryBytes, 10))
 	}
-	if s.Resources.NanoCPUs > 0 {
-		args = append(args, "--cpus", strconv.FormatFloat(float64(s.Resources.NanoCPUs)/1e9, 'f', -1, 64))
+	if resources.NanoCPUs > 0 {
+		args = append(args, "--cpus", strconv.FormatFloat(float64(resources.NanoCPUs)/1e9, 'f', -1, 64))
 	}
-	if s.Resources.PIDsLimit > 0 {
-		args = append(args, "--pids-limit", strconv.FormatInt(s.Resources.PIDsLimit, 10))
+	if resources.PIDsLimit > 0 {
+		args = append(args, "--pids-limit", strconv.FormatInt(resources.PIDsLimit, 10))
 	}
 	for _, key := range sortedKeys(s.Labels) {
 		args = append(args, "--label", key+"="+s.Labels[key])
 	}
 	args = append(args, s.Image)
 	return args
+}
+
+// withResourceDefaults fills zero limits with the same safe defaults SessionSpec
+// uses. Callers that build a Spec directly (not through SessionSpec) must not
+// be able to create an unlimited container just by leaving the fields zero.
+func (s Spec) withResourceDefaults() Spec {
+	s.Resources = withDefaults(s.Resources)
+	return s
 }
 
 func withDefaults(resources Resources) Resources {
