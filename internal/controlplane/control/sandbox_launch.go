@@ -66,9 +66,12 @@ type SandboxLaunchOptions struct {
 // daemon credential that container will use, and returns nil so dispatch stays
 // retryable. The next attempt finds the now-connected daemon and succeeds.
 //
-// A run is launched at most once: repeated retries while the container is still
-// booting must not create a second container. The map is keyed by run id because
-// one submission is exactly one run; a vanished container is phase 2.3's concern.
+// A run is launched at most once while its container lives: repeated retries
+// while the container is still booting must not create a second container. The
+// map is keyed by run id because one submission is exactly one run. A container
+// that has since been destroyed (a waiting run resumed after its container was
+// reclaimed, or a crashed container) is detected by Inspect and relaunched, so
+// the run is not stranded on a dead instance.
 type SandboxLauncher struct {
 	provider    ports.SandboxProvider
 	tokens      DaemonTokenRegistrar
@@ -81,6 +84,9 @@ type SandboxLauncher struct {
 
 	mu       sync.Mutex
 	launched map[string]string
+	// containers maps a run to the container id currently serving it, so a
+	// destroyed container can be detected and replaced.
+	containers map[string]string
 }
 
 // NewSandboxLauncher validates the options and returns a ready hook.
@@ -108,6 +114,7 @@ func NewSandboxLauncher(opts SandboxLaunchOptions) (*SandboxLauncher, error) {
 		resources:   opts.Resources,
 		newToken:    newToken,
 		launched:    make(map[string]string),
+		containers:  make(map[string]string),
 	}, nil
 }
 
@@ -122,6 +129,13 @@ func (l *SandboxLauncher) EnsureDispatch(
 ) error {
 	if !slices.Contains(request.RequiredCapabilities, capability.Sandbox) {
 		return nil
+	}
+	// A container that has since been destroyed cannot serve the run: drop the
+	// record so the claim below launches a fresh one. While the container is
+	// alive (or a launch is in flight) the record stands, so a booting container
+	// is never duplicated.
+	if l.containerGone(ctx, run.RunID) {
+		l.forget(run.RunID)
 	}
 	if !l.claim(run.RunID) {
 		// Already launched (or a launch is in flight) for this run. The retry
@@ -156,7 +170,8 @@ func (l *SandboxLauncher) EnsureDispatch(
 		return fmt.Errorf("sandbox: build spec: %w", err)
 	}
 
-	if _, err := l.provider.Launch(ctx, spec); err != nil {
+	containerID, err := l.provider.Launch(ctx, spec)
+	if err != nil {
 		l.tokens.RevokeDaemonToken(daemonID)
 		l.forget(run.RunID)
 		return fmt.Errorf("sandbox: launch: %w", err)
@@ -164,8 +179,37 @@ func (l *SandboxLauncher) EnsureDispatch(
 
 	l.mu.Lock()
 	l.launched[run.RunID] = daemonID
+	l.containers[run.RunID] = containerID
 	l.mu.Unlock()
 	return nil
+}
+
+// containerGone reports whether the container recorded for a run no longer
+// exists or has stopped. A run whose container is gone needs a fresh container;
+// one whose container is still booting or running does not. An inspect error
+// other than "not found" is treated as "still there" so a transient engine
+// problem does not spawn a duplicate.
+func (l *SandboxLauncher) containerGone(ctx context.Context, runID string) bool {
+	l.mu.Lock()
+	containerID := l.containers[runID]
+	l.mu.Unlock()
+	if containerID == "" {
+		return false
+	}
+	instance, err := l.provider.Inspect(ctx, containerID)
+	if errors.Is(err, sandbox.ErrNotFound) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	if instance.Running() {
+		return false
+	}
+	// A stopped container can never serve the run again; remove it before the
+	// relaunch so a fresh container replaces it instead of piling up.
+	_ = l.provider.Stop(ctx, containerID)
+	return true
 }
 
 // claim reserves the run so a concurrent or repeated miss does not launch twice.
@@ -185,6 +229,7 @@ func (l *SandboxLauncher) claim(runID string) bool {
 func (l *SandboxLauncher) forget(runID string) {
 	l.mu.Lock()
 	delete(l.launched, runID)
+	delete(l.containers, runID)
 	l.mu.Unlock()
 }
 

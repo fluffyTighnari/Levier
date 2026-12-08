@@ -4,63 +4,97 @@
 
 ## 步骤
 
-- 编号与标题：**3.1 隔离加固（只读 rootfs、tmpfs 工作区、非 root、内存/CPU/PID 限制、网络白名单）**。
-- 状态：**已完成**。依赖 2.2（容器规格）已完成，无阻塞、未跳步；2.3 与 3.1 相互独立，未回改。
-- 上一轮反馈：节点因运行器 `exit status 2` 自动打回；工作区 clean、停在 2.3（`2b5ca6e`），本轮据此从 3.1 重新开始，未重复 2.3。
+- 编号与标题：**3.2 验收矩阵**（`docs/SANDBOX_PATH.md` 阶段 3：客观验收矩阵，见文档末节）。
+- 状态：**已完成**。依赖（0.1–3.1）均已完成，无阻塞、未跳步。
+- 上一轮反馈：节点因运行器 `exit status 2` 自动打回；工作区 clean、停在 3.1（`8f632a1`），本轮据此从 3.2 继续，未重复 3.1。
 
 ## 做了什么
 
-文档要求：把容器加固到「容器内 `touch /x` 失败；访问非白名单地址被拒」，具体五项：只读 rootfs、tmpfs 工作区、非 root、内存/CPU/PID 限制、网络白名单。2.2 已落地资源限制，本步补齐其余四项并保持资源限制不被绕过。
+文档把 3.2 定义为「验收矩阵（见下）」「全部通过」，矩阵含 7 条场景。本轮把矩阵落成
+可执行的用例与一份说明文档，并修复矩阵暴露的一个真实缺口：
 
-1. **加固模型（`internal/runtime/sandbox/spec.go`）**：
-   - 新增 `Isolation{User, Tmpfs, Network}`、`NetworkPolicy{Mode, Allowlist}`，挂到 `Spec` 与 `Options`。
-   - 常量：`WorkspacePath=/workspace`、`TempPath=/tmp`、`DefaultUser=65534:65534`（nobody，非 root）、`NetworkNone=none`；默认 tmpfs 选项 `rw,noexec,nosuid,nodev,size=...`。
-   - `isolationWithDefaults` 只补空缺，保留调用方显式覆盖（如更大的 workspace、专用网络）；`SessionSpec` 与 `Spec.withIsolationDefaults` 都走同一函数，因此**手工构造的 `Spec` 也会被补上加固**，不能靠留零值创建未加固容器。
-   - 只读 rootfs 不提供关闭开关：`RunArgs` 与 Docker create 一律 `--read-only` / `ReadonlyRootfs=true`，从构造上就写不进去。
-2. **校验不变量（`Isolation.validate`）**：非 root（拒绝 `0`/`0:0`/`root`/空）、必须存在 `/workspace` tmpfs、tmpfs 路径必须是非根绝对路径、网络模式必填；allowlist 条目必须是 `host[:port]`（拒绝带 scheme、路径、空白）；**非空 allowlist 只允许配在专用用户自定义网络上**（`none/host/bridge/default/nat` 一律拒绝），避免“写了白名单而网络其实全放开”的假安全感。
-3. **Docker create 请求（`internal/runtime/sandbox/docker.go`）**：`Config` 增加 `User`、`WorkingDir=/workspace`；`HostConfig` 增加 `ReadonlyRootfs=true`、`Tmpfs`、`NetworkMode`；仍携带 2.2 的 `Memory/NanoCpus/PidsLimit`。`Launch` 在 `Validate` 前先补 `withIsolationDefaults`，校验后再补资源默认值，保持“负资源值仍报错”的原行为。
-4. **`docker run` 等价参数（`Spec.RunArgs`）**：追加 `--read-only`、`--user`、`--workdir /workspace`、`--tmpfs <path>:<opts>`、`--network <mode>`，与 API 请求表达同一份加固，供非 API 调用方复用。
+1. **新增验收文档 `docs/SANDBOX_ACCEPTANCE.md`**：逐条列出 7 个场景、对应测试、
+   证明内容与状态；给出确定性用例与真实 Docker 用例的运行命令。明确区分「内存引擎
+   证明接线」与「真实引擎证明执行」，避免把请求形状当成引擎行为。
+2. **确定性验收用例（场景 1–6）**：`internal/controlplane/control/sandbox_acceptance_test.go`
+   用内存引擎 `acceptanceProvider`（实现 Launch/Stop/Inspect/ListManaged）组合真实的
+   `SandboxLauncher`、`Control`、`Reaper`：
+   - **场景 1 生命周期**：miss→launch 一个容器→daemon 连上后派发→run 终态→reaper 按标签回收→`Inspect` 返回 `ErrNotFound`。
+   - **场景 2 会话跨容器**：两轮各起新容器并回收上一轮容器，断言两轮 spec 挂同一
+     `levier_sessions:/sessions`、同一 `LEVIER_SESSION_PATH`；字节级「换进程仍读回」
+     由 0.2 的 `test_session.py` 子进程用例证明，两者合起来即「第二轮记得第一轮」。
+   - **场景 3 等待恢复**：run 进入 waiting、容器被销毁、`ResumeRun` 重排后，下一次 miss
+     重新拉起新容器并派发成功。
+   - **场景 4 工具回环**：sandbox 身份的 daemon 发 `ToolCallRequest`，控制面路由到 App
+     工具并把结果回到同一连接。
+   - **场景 5 会话并发**：租约被其他 run 持有时，第二个 run 保持 `queued` 且**不触发
+     第二次 launch**；释放后正常派发。
+   - **场景 6 重启清孤儿**：全新 reaper 无内存簿记，仅凭 `levier.managed` 标签与年龄，
+     清理 run 行已丢失的孤儿容器。
+3. **修补 launch-on-miss 缺口（场景 3 暴露）**：`SandboxLauncher` 原先按 run 永久去重，
+   容器被销毁后同一 run（resume 复用 runID）不会再有容器。现在额外记录 run→容器 id，
+   每次 miss 先 `Inspect`：不存在或已停止则清理记录并重新 launch；仍在运行或在途则保持
+   去重，boot 窗口不会重复起容器。这是让「容器可销毁 + resume 继续」成立的最小修补。
+4. **场景 7 冷启动**：`internal/runtime/sandbox/acceptance_live_test.go` 提供 opt-in
+   `TestSandboxAcceptanceLiveColdStart`，在真实引擎下测量 `create+start` 到 running 的
+   延迟并 `t.Logf`；无 `LEVIER_DOCKER_TEST_IMAGE` 时跳过。
 
-本步只补齐 3.1 的空缺：未做 3.2 验收矩阵，未改动 1.x/2.x 的既有语义。
+本步只做 3.2：未改 `docs/SANDBOX_PATH.md` 的内容与顺序，未回改 1.x/2.x 语义（仅修补上述
+launcher 生命周期缺口），未改 `docs/loop/review.md`、`docs/loop/user-summary.md`。
 
 ## 改动文件
 
-- `internal/runtime/sandbox/spec.go` — `NetworkPolicy`/`Isolation` 类型、加固常量、`isolationWithDefaults`、`Isolation.validate` 与非 root/allowlist 辅助校验；`RunArgs` 下发加固参数。
-- `internal/runtime/sandbox/docker.go` — create 请求新增 `User`/`WorkingDir`/`ReadonlyRootfs`/`Tmpfs`/`NetworkMode`；`Launch` 先补隔离默认值再校验。
-- `internal/runtime/sandbox/spec_test.go` — 默认加固、调用方覆盖、非法隔离（root/缺 workspace/相对或根 tmpfs/空网络/非法 allowlist）、`RunArgs` 加固参数、合法专用网络 allowlist 用例。
-- `internal/runtime/sandbox/docker_test.go` — create 请求断言非 root、只读 rootfs、workspace tmpfs、network none；直接构造 `Spec` 也必须被加固。
-- `docs/loop/progress.md` — 勾选 3.1 并写摘要。
+- `internal/controlplane/control/sandbox_acceptance_test.go`（新增）— 场景 1–6 的内存引擎
+  验收用例与 `acceptanceProvider`。
+- `internal/controlplane/control/sandbox_launch.go` — 记录 run→containerID；miss 时
+  `Inspect` 检测容器已消失/停止并重新 launch；`containerGone` 辅助函数。
+- `internal/runtime/sandbox/acceptance_live_test.go`（新增）— 场景 7 opt-in 冷启动测量。
+- `docs/SANDBOX_ACCEPTANCE.md`（新增）— 7 条验收矩阵与运行方式。
+- `docs/loop/progress.md` — 勾选 3.2 并写摘要。
 - `docs/loop/implementation.md` — 本文件，覆盖写入。
 
-未改 `docs/SANDBOX_PATH.md`、`docs/CODE_STYLE.md`、`docs/adr`；未改 `go.mod`/`go.sum`，未新增依赖。
+未改 `docs/CODE_STYLE.md`、`docs/adr`；未改 `go.mod`/`go.sum`，未新增依赖（仅用标准库）。
 
 ## 关键设计取舍
 
-- **加固是默认且不可关闭，而不是可选项**：只读 rootfs 在渲染层写死；user/tmpfs/network 只在零值时补默认，保留显式非 root 覆盖。这样“忘记配置”得到的是安全态，而不是裸容器。
-- **网络白名单交由专用网络执行，容器规格只做契约与校验**：Docker Engine 本身不支持逐容器 egress 过滤，因此不假装在容器内拦截。缺省 `none` 直接拒绝所有出站（最安全）；需要回连网关时，调用方给 `NetworkPolicy{Mode: "<专用网络>", Allowlist: [...]}`，由该网络的 egress 规则执行白名单。`validate` 拒绝“有 allowlist 却挂在 `none/bridge/host` 上”的不一致配置，防止误以为已受控。
-- **非 root 用 uid:gid 而非用户名**：`65534:65534` 不依赖镜像内的 `/etc/passwd`，任何镜像都能生效；`/workspace` 作为 `WorkingDir`，写入落在 tmpfs 而非只读层。
-- **不引入 CapDrop/SecurityOpt 等额外手段**：严格对齐文档五项，避免超出本步范围或引入可能破坏运行时的策略；如需进一步加强应在后续明确立项。
-- **复用 2.2 的资源默认值路径**：内存/CPU/PID 仍由 `withDefaults`/`withResourceDefaults` 保证，未改数值与语义。
+- **确定性用例用内存引擎组合真实组件，而不是为验收另写一套逻辑**：`acceptanceProvider`
+  只实现引擎表面，launcher/control/reaper 都是生产代码，因此断言的是真实接线而非测试替身。
+- **场景 2 拆成「挂载契约」+「跨进程持久化」两半**：容器卷由本用例断言两轮同卷同路径，
+  字节可读回由 0.2 的子进程用例断言；合起来等价于「换容器后第二轮记得第一轮」，避免在
+  Go 测试里重造 Python 的 `FileSessionStore`。
+- **场景 3 的修补放在 launcher 而非 reaper**：reaper 负责回收，launcher 负责「run 需要
+  容器时容器是否存在」。让 launcher 在 miss 时自检容器，既覆盖 resume，也覆盖容器崩溃，
+  且不改变 boot 期间的去重语义（in-flight 标记仍生效）。
+- **`Inspect` 的瞬时错误不触发重拉**：只有明确 `ErrNotFound` 或已停止才重拉，引擎暂时
+  不可达时保持 defer，避免因一次抖动产生重复容器。
+- **场景 7 只测 `create+start`**：「首个事件」还需镜像内 daemon 连回网关，属于真实栈
+  部署；沙箱无 Docker，提供可复跑测量入口并诚实标注状态。
 
 ## 验证命令与结果
 
-环境：`go version go1.27.4 linux/amd64`；本沙箱**无 `make`、无 `docker`/`docker compose`**，按 Makefile 等价目标直接执行（`GOPROXY=https://goproxy.cn,direct`，`GOSUMDB=off`）。
+环境：`go version go1.27.4 linux/amd64`；本沙箱**无 `make`、无 `docker`/`docker compose`**，
+按 Makefile 等价目标直接执行。命令均在 `/workspace/repo` 下运行。
 
-- `gofmt -l internal/runtime/sandbox` → 无输出。
+- `gofmt -l internal/controlplane/control internal/runtime/sandbox` → 无输出。
 - `go build ./...` → EXIT 0。
 - `go vet ./...` → EXIT 0。
-- `go test ./internal/runtime/sandbox -count=1` → `ok`；新增 `TestSessionSpecHardensByDefault`、`TestSessionSpecKeepsCallerIsolationOverrides`、`TestValidateRejectsUnsafeIsolation`、`TestRunArgsRenderIsolation` 及扩充后的 Docker create 断言全部 PASS。
+- `go test ./internal/controlplane/control -run TestSandboxAcceptance -count=1 -v` →
+  场景 1–6 全部 `PASS`。
+- `go test ./internal/runtime/sandbox ./internal/controlplane/control -count=1` → 两包均 `ok`。
 - `go test ./... -count=1` → 仅 `cmd/levier` 两例失败：
   `TestStackUpDryRunFromOutsideRepository`、`TestUpDryRunStartsCoreServices`，stderr 均为
-  `docker compose is not installed or not on PATH`；属本沙箱无 docker compose 的环境限制，
-  与本步无关，其余包全 `ok`（含 `internal/runtime/sandbox`、`internal/controlplane/control`）。
-- `bash tests/checks/check_structure.sh` → `structure check: OK (16 units, 7 rules)`。
-- `bash tests/checks/check_deps.sh` → `dependency check: OK (9 packages with rules, 35 packages scanned)`。
+  `docker compose is not installed or not on PATH`；属沙箱无 docker compose 的环境限制，
+  与本步无关；其余包全部 `ok`。
+- 场景 7 与真实引擎用例因无 Docker 未执行，默认 `Skip`（需 `LEVIER_DOCKER_TEST_IMAGE`）。
 
 ## 遗留风险
 
-- **未在真实 Docker 上验证隔离效果**：`touch /x` 失败、非白名单地址被拒属于 3.2 验收矩阵的真机场景；本步只保证规格正确下发，假引擎用例断言的是请求形状而非引擎实际执行。
-- **网络白名单依赖外部专用网络**：Docker 不提供容器级 egress ACL，白名单真正生效需要部署侧预建带过滤规则的用户自定义网络；缺省 `none` 会让容器完全无网络，接回网关前必须由装配方提供该网络（属 3.2/装配阶段）。
-- **非 root + 会话卷权限**：`/sessions` 由 uid 65534 写入，若宿主卷属主不是该 uid 可能写失败；需镜像或卷初始化配合，未在本步处理。
-- **只读 rootfs 对镜像的要求**：运行时若需写 `/var`、`~/.cache` 等只读层之外的路径会失败；已提供 `/tmp` 与 `/workspace` tmpfs，但 HOME/缓存路径需装配方设定。
-- **tmpfs 尺寸为默认值**：256m workspace / 64m /tmp 可能不适合大产物 run，调用方可显式覆盖，装配时应按需配置。
+- **场景 1/6 的引擎真实执行未在本环境跑**：隔离与生命周期在真实 Docker 上仍需
+  `LEVIER_DOCKER_TEST_IMAGE` 跑 opt-in 用例；CI/部署机应纳入。
+- **场景 7 未包含「首个事件」**：只测 `create+start`，镜像内 daemon 连回网关、模型首个
+  事件的端到端延迟需真实栈测量并记录。
+- **launcher 自检增加一次 Inspect**：每次 dispatch miss 会多一次引擎查询；命中已有容器时
+  可接受，若 miss 频率很高需关注引擎调用成本。
+- **容器规格默认 `network=none`**：真实部署需装配带 egress 规则的用户自定义网络，否则
+  容器无法连回 `LEVIER_GRPC`；属装配阶段遗留（与 3.1 一致）。
+- **会话卷权限**：非 root（65534）写 `/sessions` 依赖宿主卷属主；镜像/卷初始化需配合。

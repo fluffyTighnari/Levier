@@ -8,4 +8,4 @@
 - [x] 2.2 容器规格 — SessionSpec 提供会话卷 levier_sessions:/sessions、强制 LEVIER_SESSION_STORE/PATH env、资源限制与 managed/run/session 标签；补齐零资源在 RunArgs 与 Docker 客户端边界的默认值，容器内 /sessions 指向宿主卷由 create 请求与假引擎用例证明
 - [x] 2.3 终态回收 + 孤儿清理 — 新增 sandbox.Reaper 按 levier.managed 标签发现容器：run 终态立即回收，run 丢失/无 run 标签/已退出且超龄清理，MaxAge 兜底；DockerProvider.ListManaged 走 label 过滤，control.SandboxRunLookup 映射 runstore 终态，假引擎+假 lister 用例覆盖
 - [x] 3.1 隔离加固 — 新增 Isolation（只读 rootfs、非 root 用户、/workspace 与 /tmp tmpfs、默认 none 的网络策略+allowlist 校验）；Docker create 与 RunArgs 同步下发，直接构造的 Spec 也被强制补默认值，防止绕过加固
-- [ ] 3.2 验收矩阵
+- [x] 3.2 验收矩阵 — 新增 docs/SANDBOX_ACCEPTANCE.md 与场景 1–6 的确定性用例（生命周期/会话跨容器/等待恢复/工具回环/会话并发/重启清孤儿），场景 7 提供 opt-in 冷启动测量；并修补 resume 后旧容器已销毁时 launcher 重新拉起
