@@ -452,4 +452,6 @@ Windows 默认 npipe: FAIL（dial unix /var/run/docker.sock）
   - `TestDockerProviderLiveLaunchAndStop` PASS
   - `TestDockerProviderLiveNetworkNoneCannotReachGateway` PASS（专用网络可达，`none` 不可达）
   - `go test ./...`、Postgres + race PASS
-- **仍未覆盖**：`TestSandboxLiveHelloAndTerminal` 需要运行中的 `levier serve` + 提交一个 sandbox run，属于完整栈验收；本轮未启动该栈。
+- **完整栈复验**：用 `levier serve` + 由当前分支重建的 `levier-runtime:fix` 镜像 + 临时 PostgreSQL，提交一个 `runtime: "sandbox"` 的 run；`TestSandboxLiveHelloAndTerminal` PASS（容器 Hello、`sandbox` 能力、TaskAssign、终态）。
+- **镜像要求**：runtime 镜像必须由当前分支重建；旧镜像不包含 `sandbox_enabled`，不会 advertise `sandbox`。
+- **测试注意事项**：该用例按 `sandbox-<run_id>` 找 daemon；如果已有其他 sandbox daemon 在线，scheduler 可能把 run 分给它，测试会因 daemon id 不是新 run 的而失败。完整栈复验应在没有其他 sandbox daemon 的干净状态跑，或把用例改为读取 `assigned_daemon_id`。
