@@ -1,55 +1,60 @@
 VERDICT: PASS
 
-# 审查报告 — P0-4 会话卷不可写
+# 审查报告 — P1-4 控制面重启后的 launcher 去重
 
-审查对象：`P0-4 会话卷不可写`（修复清单 `docs/SANDBOX_FIXES.md`）
-审查提交：`186d11c fix(sandbox): make the session volume writable for the non-root runtime`（工作区仅剩 `docs/loop/*` 交接文档改动，产品代码 clean，未 push，符合预期）
-独立审查员：B（只审查本条目，不修改产品代码；仅覆盖本文件）
+- 条目：`P1-4 控制面重启后的 launcher 去重`（`docs/SANDBOX_FIXES.md` §2）
+- 交付提交：`ce7c6b2 fix(sandbox): adopt existing containers after a launcher restart`
+- 基线提交：`d82c424 test(sandbox): add the real Docker e2e matrix`
+- 审查范围：仅本条目；未修改产品代码，仅覆盖本文件。
+- 环境：本沙箱有 `go1.27.4`，无 `make`/`docker`，按任务书改用等价 `go` 命令；本条为控制面内存/假引擎逻辑，无需真实 Docker 即可确定性验证。
 
 ## 结论摘要
 
-P0-4 的「修复」「验收」「涉及」逐项达成：`Launch` 在创建运行容器前调用 `ensureSessionVolumeWritable`，用同一镜像、同一会话卷创建一次性 `0:0` init 容器执行 `chown -R -- <runtime user> /sessions`，以 `/wait` 读取退出码，非 0 即以 `sandbox: initialize session volume: ...` 中止且不创建运行容器；运行容器仍为 `65534:65534` 且 `Validate` 继续拒绝 root。init 容器只读 rootfs、`network=none`，带 `levier.managed=sandbox` 与 run/session 标签，正常路径 wait+delete 回收。假引擎测试确定性覆盖 init 以 root 运行、chown 目标、同卷挂载、只读/无网、可回收标签、失败中止、运行容器非 root；另有 opt-in 真实 Docker 跨容器读写用例，本沙箱无 Docker 已 SKIP。构建、vet、定向与全量 Go 测试通过（仅剩两个与 docker compose 缺失相关的既有环境失败）。无越界改动，判 PASS。
+P1-4 的「修复」「验收」「涉及」逐项达成：采用文档给出的第二种方案，`SandboxLauncher` 在构造时把实现了 `ListManaged` 的 provider 接为可选 `sandbox.ContainerLister`；`EnsureDispatch` 在 `claim` 前调用 `adoptExisting`，按 `levier.managed=sandbox` 列表并按 `levier.run=<run_id>` 命中，运行中的同 run 容器被收养记入 `launched`/`containers`，因此重启后新进程不再重复 launch；命中的遗留容器若已停止则先 `Stop` 再由后续 `claim` 创建唯一替代；列表失败直接返回错误保守延后，不冒险重复创建；reaper 仍作为最终兜底。新增的三个确定性用例覆盖收养不重复、停机遗留替换、列表失败不 launch，并验证收养的容器最终被 reaper 回收。构建、vet、定向/包级/全量测试通过（全量仅剩 `cmd/levier` 两个与 docker compose 缺失相关的既有环境失败），race 通过。无越界改动，判 PASS。
 
 ## 逐条核对表
 
 | 文档要求 | 是否满足 | 证据 |
 | --- | --- | --- |
-| 修复方案 1（首选）：启动 runtime 前跑一次性 root init，对 session 目录 `chown` 到运行用户 | 满足 | `docker.go:179-192` `Launch` 在 `createAndStart` 前调用 `ensureSessionVolumeWritable`；`docker.go:232-276` 用 `User: InitUser("0:0")` 的 init 容器执行 `chown -R -- "$0" "$1"`（用户/路径以 `sh -c` 位置参数传入，避免拼接）；`spec.go:55` `InitUser="0:0"` |
-| 只处理会话卷（`/sessions`），不误伤其它挂载 | 满足 | `spec.go:119-127` `Spec.SessionMount()` 仅返回 `Target==SessionPath` 的挂载；`docker.go:233-239` 无会话挂载即直接返回、不跑 init |
-| init 用同一镜像、同一会话卷，rootfs 只读、无网络 | 满足 | `docker.go:241-260`：`Image: spec.Image`、`Mounts` 复用 `mount` 的 Type/Source/Target、`ReadonlyRootfs: true`、`NetworkMode: NetworkNone`；测试断言见 `docker_test.go:291-338` |
-| init 结束后等待退出码，失败即中止且不启动 runtime | 满足 | `docker.go:262-276` `createAndStart`→`waitContainer`（POST `/containers/{id}/wait`，`docker.go:291-309`）读取 `StatusCode`，非 0 返回错误；测试 `TestDockerProviderAbortsLaunchWhenSessionInitFails`（`docker_test.go:340-364`）断言失败时不创建运行容器 |
-| init 容器可被 reaper 回收（崩溃兜底） | 满足 | `docker.go:280-289` `sessionInitLabels` 写入 `levier.managed=sandbox` 及 run/session 标签；`docker.go:265` `defer p.removeBestEffort(id)` 正常路径回收；测试断言标签 `docker_test.go:321-325` |
-| 容器内仍为非 root，不允许为权限退回 root | 满足 | 运行容器 `User` 取 `spec.Isolation.User`（默认 `DefaultUser=65534:65534`，`spec.go`、`withIsolationDefaults`），init 的 root 仅在独立一次性容器；测试断言 `mainCreated.User == DefaultUser`（`docker_test.go:327-329`）；`Validate` 继续拒绝 root 运行时 |
-| 验收场景 2/3：容器 A 写 `/sessions/<session>/state`，销毁后容器 B 同卷同路径读回 | 部分满足（opt-in 真实引擎，待 CI） | 新增 `session_live_test.go:23-69` `TestDockerProviderLiveSessionVolumeSurvivesContainerSwap`：Launch 触发 init→Stop，再以 `DefaultUser` 探针 A 写、探针 B 读回；本沙箱无 Docker，`SKIP`（仅需 `LEVIER_DOCKER_TEST_IMAGE`） |
-| 真实 Docker 测试覆盖验收场景 | 存在，opt-in 跳过，真实引擎待 CI 验证 | `session_live_test.go:23`；`go test ... -run TestDockerProviderLiveSessionVolumeSurvivesContainerSwap` 输出 SKIP |
-| 涉及 `spec.go` / `docker.go` | 满足 | `spec.go` 新增 `InitUser`、`SessionMount`；`docker.go` 新增 init/createAndStart/waitContainer/labels 与 `Entrypoint` 字段 |
-| 涉及 `internal/controlplane/control/sandbox_launch.go` | 无需改动（合理） | 会话卷挂载与 `DefaultUser` 已由 `SessionSpec`/`Launch` 统一提供，`sandbox_launch.go` 经 `SessionSpec` 自动继承，无需改动；功能核对无缺口 |
-| 涉及「真实 Docker 测试」 | 满足 | 新增 `session_live_test.go` 并纳入 opt-in 用例 |
+| 修复方案：`EnsureDispatch` 在 claim 前按标签发现已有容器则复用（或启动时按 managed+run 标签重建索引） | 满足 | `sandbox_launch.go:178-185`：`if !l.known(run.RunID) { adopted, err := l.adoptExisting(...) ... }` 位于 `l.claim(run.RunID)`（`:187`）之前；`adoptExisting` 用 `sandbox.LabelManaged`/`RunID` 过滤 |
+| 按 `levier.managed=sandbox` 列表、按 `levier.run=<run_id>` 命中 | 满足 | `adoptExisting`（`sandbox_launch.go:281-320`）调用 `lister.ListManaged`，跳过 `Labels[LabelManaged] != ManagedSandbox`（`:290`）与 `container.RunID != runID`（`:293`）；`DockerProvider.ListManaged` 用 `levier.managed=sandbox` 引擎过滤（`list.go:23-33`），`RunID` 取 `Labels[LabelRun]`（`list.go:71`） |
+| provider 自动接入，无需额外装配（可选接口） | 满足 | `sandbox_launch.go:135-139` 构造时 `opts.Provider.(sandbox.ContainerLister)` 类型断言；`DockerProvider` 实现 `ListManaged`（`list.go:23`），生产 provider 自动成为 lister |
+| 收养运行中容器，重启后不重复 launch | 满足 | `sandbox_launch.go:300-309`：`Running()` 时写入 `launched[runID]=sandboxDaemonID(runID)`、`containers[runID]=container.ID` 并返回 `true`，`EnsureDispatch` 随即 `return nil` 不进入 launch |
+| 已停止的遗留容器替换为唯一替代（死实例不复用） | 满足 | `sandbox_launch.go:295-299`：非 running 时 `provider.Stop` 后 `continue`，函数返回 `false`，`EnsureDispatch` 继续走到 `claim`→`Launch` 创建替代 |
+| 列表失败保守延后，不盲目 launch | 满足 | `sandbox_launch.go:287-289`：`ListManaged` 出错包 `sandbox: list managed containers` 返回；`EnsureDispatch`（`:179-182`）直接返回该错误，未进入 `claim`/`Launch`；测试断言 `launches=0` |
+| 保留 reaper 作为最终兜底 | 满足 | 收养只记 `launched`/`containers`，不改 reaper；测试 `TestSandboxLauncherAdoptsContainerAcrossRestart`（`sandbox_restart_test.go:56-72`）用终态 lookup 让 reaper `Stopped=1,Terminal=1` 并断言容器 `ErrNotFound` |
+| 验收：容器启动后、Hello 前重启不产生第二个容器 | 满足（确定性假引擎） | `TestSandboxLauncherAdoptsContainerAcrossRestart`（`sandbox_restart_test.go:22-75`）：旧 launcher 先 launch（`launchCount=1`），新建 launcher 携带同一 provider（无内存记录）后 `EnsureDispatch`，`launchCount` 仍为 1，重复漏派也不增加 |
+| 验收：旧容器最终被 reaper 清理 | 满足 | 同上用例末尾 reaper 回收断言 |
+| 涉及 `internal/controlplane/control/sandbox_launch.go` | 满足 | 本提交新增 `lister`、`known`、`adoptExisting` 与 `EnsureDispatch` 收养分支 |
+| 涉及测试与进度/实现文档 | 满足 | 新增 `sandbox_restart_test.go`；`progress.md` 仅将 P1-4 由 `[ ]` 改 `[x]`；`implementation.md` 追加 P1-4 段落；新增 `step-notes/P1-4.md` |
 
 ## 越界与规范检查
 
-- 未改动 `docs/SANDBOX_FIXES.md`、`docs/SANDBOX_PATH.md`、`docs/CODE_STYLE.md`、`docs/adr`（`git diff d51f0b8 186d11c --stat --` 上述路径为空）。
-- `docs/loop/progress.md` 仅把 P0-4 由 `[ ]` 勾为 `[x]`，其余条目保持未完成；`docs/loop/implementation.md` 改写为 P0-4，描述与实际代码基本一致。
-- 未顺带实现 P0-5/P1 等其它条目；未新增依赖（`go.mod`/`go.sum` 未变，仅复用既有标准库）。
-- init 命令以 `sh -c` 位置参数传递用户与路径，未拼接 shell 字符串；`gofmt -l internal/runtime/sandbox` 无输出，`go vet` 通过。
+- 提交 `ce7c6b2` 仅触及 `internal/controlplane/control/sandbox_launch.go`、`internal/controlplane/control/sandbox_restart_test.go` 与 `docs/loop/{implementation.md,progress.md,step-notes/P1-4.md}`；未改动 `docs/SANDBOX_FIXES.md`、`docs/SANDBOX_PATH.md`（`git diff ce7c6b2^ ce7c6b2 --stat` 上述路径为空）。
+- 未顺手实现其它条目；`progress.md` 仅勾选 P1-4，其余条目状态不变。
+- 未新增依赖：提交未触及 `go.mod`/`go.sum`；测试仅引用既有 `acceptanceProvider`/`newAcceptanceReaper`/`sandbox` 符号。
+- 与仓库风格一致：`gofmt -l` 对两个改动 Go 文件无输出；`go vet` 退出 0；注释风格与相邻代码一致。
+- `implementation.md` 与 `progress.md` 的描述（收养流程、停止替换、列表失败延后、reaper 兜底、验证命令）与实际改动一致。
+- 说明：工作区另有上一轮遗留的未提交 `docs/loop/*`（`step-notes/P0-5`、`P1-1`、`P1-2`、`user-summary`、旧 `review.md`），非本提交、非产品代码；本次仅覆盖 `review.md`。
 
 ## 执行命令与结果
 
-```sh
-gofmt -l internal/runtime/sandbox                         # 无输出，PASS
-go build ./...                                            # 退出 0，PASS
-go vet ./internal/runtime/sandbox ./internal/controlplane/control ./cmd/levier  # 退出 0，PASS
-go test ./internal/runtime/sandbox ./internal/controlplane/control -count=1     # 两包 ok，PASS
-go test ./internal/runtime/sandbox -count=1 -v \
-  -run 'ChownsSessionVolumeBeforeLaunch|AbortsLaunchWhenSessionInitFails|LaunchStartsAndStopRemoves|LaunchCleansUpWhenStartFails|LiveSessionVolumeSurvivesContainerSwap'
-# TestDockerProviderLiveSessionVolumeSurvivesContainerSwap SKIP（未设 LEVIER_DOCKER_TEST_IMAGE，本沙箱无 docker）
-# 其余全部 PASS
-go test ./... -count=1                                    # FAIL 仅 cmd/levier 两个 dry-run 用例
-#   TestStackUpDryRunFromOutsideRepository / TestUpDryRunStartsCoreServices
-#   原因：stack/up: docker compose is not installed or not on PATH（环境缺 docker compose，既有失败，与 P0-4 无关）
-```
+在 `repo`（分支 `feature/fix-20261209-0312-1a3224`，HEAD `ce7c6b2`）内执行；镜像无 `make`/`docker`，改用等价 `go` 命令：
 
-环境说明：当前沙箱无 `make`、无 `docker`。P0-4 的锁定顺序/所有权参数/失败中止/非 root 由假引擎确定性覆盖；真实 Docker 的 `/wait`、`chown -R` 与跨容器卷读写**真实引擎待 CI 验证**（`TestDockerProviderLiveSessionVolumeSurvivesContainerSwap`，需 `LEVIER_DOCKER_TEST_IMAGE`）。
+```sh
+go build ./...                                                  # 退出 0，PASS
+go vet ./internal/controlplane/control ./internal/runtime/sandbox ./cmd/levier  # 退出 0，PASS
+gofmt -l internal/controlplane/control/sandbox_launch.go \
+         internal/controlplane/control/sandbox_restart_test.go  # 无输出，PASS
+go test ./internal/controlplane/control \
+  -run 'TestSandboxLauncherAdoptsContainerAcrossRestart|TestSandboxLauncherReplacesStoppedContainerAfterRestart|TestSandboxLauncherReportsListFailureAfterRestart' \
+  -count=1 -v                                                   # 3 个用例全部 PASS
+go test ./internal/controlplane/control ./internal/runtime/sandbox -count=1  # 两包 ok，PASS
+go test -race ./internal/controlplane/control ./internal/runtime/sandbox -count=1  # 两包 ok，PASS
+go test ./... -count=1                                          # 仅 cmd/levier 两个既有环境用例失败
+# FAIL: TestStackUpDryRunFromOutsideRepository / TestUpDryRunStartsCoreServices
+# 原因：stack: docker compose is not installed or not on PATH（本沙箱无 compose，与本条无关）
+```
 
 ## 必须修复项
 
@@ -57,5 +62,5 @@ go test ./... -count=1                                    # FAIL 仅 cmd/levier 
 
 ## 可选建议（不阻塞）
 
-- `docs/loop/implementation.md` 称 `dockerCreateRequest` 增加 `Entrypoint`/`Cmd`，实际仅新增 `Entrypoint`（`Cmd` 只出现在测试解码结构里）。当前 init 未清空镜像 Cmd，`sh -c` 会把镜像 Cmd 当作多余位置参数而忽略，功能无影响；建议后续把该句改为只提 `Entrypoint`，或显式清空 init 的 `Cmd` 以避免对镜像 CMD 的隐含依赖。
-- init 每次 Launch 对整个 `/sessions` 递归 `chown -R`；会话较多时开销随卷增长，可后续收敛为仅初始化 `<SessionPath>/<session_id>` 子目录（文档方案 1 的另一种写法），非功能问题。
+- 收养的容器沿用旧 token（已随进程丢失），无法重新 Hello；本轮按验收只保证“不重复容器”、由 reaper 兜底清理。若后续要求重启后无缝续连，可另行持久化短期凭据。
+- `adoptExisting` 目前按 `ListManaged` 全量扫描再过滤；容器量大时可考虑引擎侧同时按 `levier.run` 过滤，减少列表开销（非正确性问题）。
