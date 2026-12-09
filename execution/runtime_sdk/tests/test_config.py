@@ -99,6 +99,35 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.session_store, "file")
         self.assertEqual(config.session_path, "/sessions")
 
+    def test_sandbox_flag_defaults_off(self) -> None:
+        config = load_runtime_config(self.write(VALID))
+        self.assertFalse(config.sandbox_enabled)
+
+    def test_sandbox_flag_from_yaml_and_env(self) -> None:
+        yaml_config = VALID.replace(
+            '  max_concurrent_runs: 4',
+            '  sandbox:\n    enabled: true\n  max_concurrent_runs: 4',
+        )
+        self.assertTrue(load_runtime_config(self.write(yaml_config)).sandbox_enabled)
+
+        # The sandbox launcher sets this env inside the container.
+        config = load_runtime_config(
+            self.write(VALID),
+            environ={"LEVIER_RUNTIME_SANDBOX": "true"},
+        )
+        self.assertTrue(config.sandbox_enabled)
+        overridden = load_runtime_config(
+            self.write(yaml_config),
+            environ={"LEVIER_RUNTIME_SANDBOX": "false"},
+        )
+        self.assertFalse(overridden.sandbox_enabled)
+
+    def test_sandbox_section_must_be_a_mapping(self) -> None:
+        with self.assertRaises(ConfigError):
+            load_runtime_config(
+                self.write(VALID.replace('  max_concurrent_runs: 4', '  sandbox: "yes"'))
+            )
+
     def test_requires_instance_id(self) -> None:
         content = VALID.replace('  instance_id: "echo-local-1"\n', "")
         with self.assertRaises(ConfigError):

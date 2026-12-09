@@ -12,6 +12,9 @@ runtime:
   name: "react1"
   instance_id: "daemon-local-1"
   type: "normal"
+  # Set by the sandbox launcher (LEVIER_RUNTIME_SANDBOX=true) inside a container.
+  sandbox:
+    enabled: false
   max_concurrent_runs: 4
   labels:
     pool: "local"

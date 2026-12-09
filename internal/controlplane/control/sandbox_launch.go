@@ -21,13 +21,18 @@ import (
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 )
 
-// Container environment keys the sandbox daemon reads to reach the gateway and
-// present its credential. They match what `levier daemon` already honours, so a
-// launched container needs no special entry point.
+// Container environment keys the runtime SDK reads to reach the gateway and
+// present its credential. They are the same names a hand-started runtime uses
+// (see execution/runtime_sdk config), so the container needs no special entry
+// point. envRuntimeSandbox tells the runtime it is running inside a sandbox so
+// its declared capabilities include sandbox without dropping the others.
 const (
-	envDaemonID    = "LEVIER_DAEMON_ID"
-	envDaemonToken = "LEVIER_DAEMON_TOKEN"
-	envGatewayAddr = "LEVIER_GRPC"
+	envRuntimeInstanceID  = "LEVIER_RUNTIME_INSTANCE_ID"
+	envRuntimeToken       = "LEVIER_RUNTIME_TOKEN"
+	envMiddlewareAddress  = "LEVIER_MIDDLEWARE_ADDRESS"
+	envRuntimeName        = "LEVIER_RUNTIME_NAME"
+	envRuntimeSandbox     = "LEVIER_RUNTIME_SANDBOX"
+	envRuntimeSandboxTrue = "true"
 )
 
 // DaemonTokenRegistrar registers and revokes short-lived daemon credentials.
@@ -165,7 +170,7 @@ func (l *SandboxLauncher) EnsureDispatch(
 		Image:     l.image,
 		RunID:     run.RunID,
 		SessionID: run.SessionID,
-		Env:       l.containerEnv(daemonID, token),
+		Env:       l.containerEnv(run, request, daemonID, token),
 		Labels:    l.labels,
 		Resources: l.resources,
 		Isolation: l.isolation,
@@ -239,15 +244,31 @@ func (l *SandboxLauncher) forget(runID string) {
 	l.mu.Unlock()
 }
 
-// containerEnv merges the caller's env with the launch-time daemon wiring. The
-// launch-time keys win: they are what makes the container reachable.
-func (l *SandboxLauncher) containerEnv(daemonID, token string) map[string]string {
+// containerEnv merges the caller's env with the launch-time runtime wiring. The
+// launch-time keys win: they are what makes the container reachable and keeps
+// its identity in agreement with the registered daemon credential. The runtime
+// name comes from the run (falling back to the placement request) so the
+// container announces the same name the scheduler looked for.
+func (l *SandboxLauncher) containerEnv(
+	run runstore.Run,
+	request PlacementRequest,
+	daemonID, token string,
+) map[string]string {
 	env := cloneStringMap(l.env)
-	env[envDaemonID] = daemonID
-	env[envDaemonToken] = token
+	env[envRuntimeInstanceID] = daemonID
+	env[envRuntimeToken] = token
 	if l.gatewayAddr != "" {
-		env[envGatewayAddr] = l.gatewayAddr
+		env[envMiddlewareAddress] = l.gatewayAddr
 	}
+	if name := strings.TrimSpace(run.RuntimeName); name != "" {
+		env[envRuntimeName] = name
+	} else if name := strings.TrimSpace(request.RuntimeName); name != "" {
+		env[envRuntimeName] = name
+	}
+	// Declare the sandbox capability in the runtime itself; the SDK merges it
+	// with the capabilities its driver derives, so checkpoint/waiting/session
+	// are not lost.
+	env[envRuntimeSandbox] = envRuntimeSandboxTrue
 	return env
 }
 

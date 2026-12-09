@@ -69,14 +69,20 @@ func TestDispatchLaunchesSandboxProviderOnAMiss(t *testing.T) {
 	if got := launched.Env[sandbox.EnvSessionStore]; got != sandbox.SessionStoreFile {
 		t.Fatalf("%s = %q, want %q", sandbox.EnvSessionStore, got, sandbox.SessionStoreFile)
 	}
-	if got := launched.Env[envDaemonID]; got != sandboxDaemonID("run-1") {
-		t.Fatalf("%s = %q, want %q", envDaemonID, got, sandboxDaemonID("run-1"))
+	if got := launched.Env[envRuntimeInstanceID]; got != sandboxDaemonID("run-1") {
+		t.Fatalf("%s = %q, want %q", envRuntimeInstanceID, got, sandboxDaemonID("run-1"))
 	}
-	if got := launched.Env[envDaemonToken]; got != "token-1" {
-		t.Fatalf("%s = %q, want token-1", envDaemonToken, got)
+	if got := launched.Env[envRuntimeToken]; got != "token-1" {
+		t.Fatalf("%s = %q, want token-1", envRuntimeToken, got)
 	}
-	if got := launched.Env[envGatewayAddr]; got != "gateway:9090" {
-		t.Fatalf("%s = %q, want gateway:9090", envGatewayAddr, got)
+	if got := launched.Env[envMiddlewareAddress]; got != "gateway:9090" {
+		t.Fatalf("%s = %q, want gateway:9090", envMiddlewareAddress, got)
+	}
+	if got := launched.Env[envRuntimeName]; got != "echo1" {
+		t.Fatalf("%s = %q, want echo1", envRuntimeName, got)
+	}
+	if got := launched.Env[envRuntimeSandbox]; got != "true" {
+		t.Fatalf("%s = %q, want true", envRuntimeSandbox, got)
 	}
 	if got := launched.Labels[sandbox.LabelRun]; got != "run-1" {
 		t.Fatalf("%s = %q, want run-1", sandbox.LabelRun, got)
@@ -293,3 +299,56 @@ func (f *fakeTokenRegistrar) wasRevoked(daemonID string) bool {
 
 var _ ports.SandboxProvider = (*fakeSandboxProvider)(nil)
 var _ DaemonTokenRegistrar = (*fakeTokenRegistrar)(nil)
+
+// TestSandboxContainerEnvContract pins the container environment to the names
+// the Python runtime actually reads. The old LEVIER_DAEMON_* / LEVIER_GRPC keys
+// were silently ignored, so the container fell back to the image defaults and
+// connected with the wrong identity and token.
+func TestSandboxContainerEnvContract(t *testing.T) {
+	run := newRun()
+	run.Runtime = "sandbox"
+	run.RuntimeName = "react-sandbox"
+	run.RequiredCaps = []string{capability.Sandbox}
+	run.SessionID = "session-1"
+	provider := &fakeSandboxProvider{}
+	tokens := newFakeTokenRegistrar()
+	launcher, err := NewSandboxLauncher(SandboxLaunchOptions{
+		Provider:    provider,
+		Tokens:      tokens,
+		Image:       "levier-react:test",
+		GatewayAddr: "levier:9090",
+		NewToken:    func() (string, error) { return "token-1", nil },
+	})
+	if err != nil {
+		t.Fatalf("NewSandboxLauncher() error = %v", err)
+	}
+
+	request := PlacementRequest{
+		RuntimeName:          "react-sandbox",
+		RequiredCapabilities: []string{capability.Sandbox},
+	}
+	if err := launcher.EnsureDispatch(context.Background(), run, request); err != nil {
+		t.Fatalf("EnsureDispatch() error = %v", err)
+	}
+
+	env := provider.lastSpec.Env
+	want := map[string]string{
+		envRuntimeInstanceID:    sandboxDaemonID("run-1"),
+		envRuntimeToken:         "token-1",
+		envMiddlewareAddress:    "levier:9090",
+		envRuntimeName:          "react-sandbox",
+		envRuntimeSandbox:       "true",
+		sandbox.EnvSessionStore: sandbox.SessionStoreFile,
+		sandbox.EnvSessionPath:  sandbox.SessionPath,
+	}
+	for key, value := range want {
+		if got := env[key]; got != value {
+			t.Errorf("%s = %q, want %q", key, got, value)
+		}
+	}
+	for _, retired := range []string{"LEVIER_DAEMON_ID", "LEVIER_DAEMON_TOKEN", "LEVIER_GRPC"} {
+		if value, ok := env[retired]; ok {
+			t.Errorf("retired env %s = %q is still set", retired, value)
+		}
+	}
+}

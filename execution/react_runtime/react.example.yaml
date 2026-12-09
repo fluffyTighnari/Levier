@@ -20,6 +20,11 @@ runtime:
   session:
     store: "file"
     path: "/var/lib/levier/sessions"
+  # Set by the sandbox launcher (LEVIER_RUNTIME_SANDBOX=true) when this process
+  # runs inside a container. It adds the `sandbox` capability on top of whatever
+  # the agent derives; it never replaces checkpoint/waiting/session.
+  sandbox:
+    enabled: false
   max_concurrent_runs: 4
   labels:
     pool: "local"
