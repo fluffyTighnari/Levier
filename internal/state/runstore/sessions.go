@@ -69,6 +69,99 @@ func (s *Store) SetSessionDaemon(ctx context.Context, sessionID, daemonID string
 	return nil
 }
 
+// AcquireSessionRun makes runID the single active run of sessionID.
+//
+// The sessions.current_run_id column is a lease: a session may have only one
+// run in flight at a time. Two runs of the same session writing the same
+// conversation concurrently would not merge into one history, they would branch
+// it, so the second run must wait instead of starting on top of the first.
+//
+// The check and the write run in one transaction with the session row locked,
+// which makes this a compare-and-swap: concurrent callers serialize on the row
+// and exactly one wins while the current holder is still active. A holder that
+// has already finished (any terminal status) does not block the next run, so a
+// crashed or completed run never wedges its session.
+//
+// It returns false when another active run still holds the session; the caller
+// must keep its run queued and retry later.
+func (s *Store) AcquireSessionRun(ctx context.Context, sessionID, runID string) (bool, error) {
+	if s == nil || s.pool == nil {
+		return false, fmt.Errorf("runstore: postgres pool is nil")
+	}
+	if sessionID == "" || runID == "" {
+		return false, fmt.Errorf("%w: session_id and run_id are required", ErrInvalidRun)
+	}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return false, fmt.Errorf("acquire session run: begin: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(context.Background())
+	}()
+
+	var current string
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(current_run_id, '')
+		FROM sessions
+		WHERE session_id = $1
+		FOR UPDATE
+	`, sessionID).Scan(&current); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, ErrSessionNotFound
+		}
+		return false, fmt.Errorf("acquire session run: lock session: %w", err)
+	}
+	if current != "" && current != runID {
+		var active bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM runs
+				WHERE run_id = $1
+				  AND status IN ('queued', 'assigned', 'running', 'waiting')
+			)
+		`, current).Scan(&active); err != nil {
+			return false, fmt.Errorf("acquire session run: check holder: %w", err)
+		}
+		if active {
+			return false, nil
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE sessions
+		SET current_run_id = $2, updated_at = now()
+		WHERE session_id = $1
+	`, sessionID, runID); err != nil {
+		return false, fmt.Errorf("acquire session run: update: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("acquire session run: commit: %w", err)
+	}
+	return true, nil
+}
+
+// ReleaseSessionRun frees a session's lease when runID still holds it.
+//
+// It is idempotent and safe to call for a run that never held the lease. A
+// missing release is not fatal: AcquireSessionRun reclaims the lease once the
+// holder is terminal. Releasing keeps current_run_id honest for readers.
+func (s *Store) ReleaseSessionRun(ctx context.Context, sessionID, runID string) error {
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("runstore: postgres pool is nil")
+	}
+	if sessionID == "" || runID == "" {
+		return fmt.Errorf("%w: session_id and run_id are required", ErrInvalidRun)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE sessions
+		SET current_run_id = NULL, updated_at = now()
+		WHERE session_id = $1 AND current_run_id = $2
+	`, sessionID, runID); err != nil {
+		return fmt.Errorf("release session run: %w", err)
+	}
+	return nil
+}
+
 // GetSession returns one longterm session.
 func (s *Store) GetSession(ctx context.Context, sessionID string) (Session, error) {
 	if s == nil || s.pool == nil {

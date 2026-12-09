@@ -108,6 +108,18 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 			requiredCaps = legacy
 		}
 	}
+	// A session may have only one run in flight. Take the session's lease before
+	// reserving a daemon; if another run of the same session holds it, leave this
+	// run queued (a retryable error) instead of interleaving two histories.
+	if slices.Contains(requiredCaps, capability.Session) && run.SessionID != "" && c.cfg.SessionLeases != nil {
+		acquired, err := c.cfg.SessionLeases.AcquireSessionRun(ctx, run.SessionID, run.RunID)
+		if err != nil {
+			return fmt.Errorf("acquire session lease: %w", err)
+		}
+		if !acquired {
+			return fmt.Errorf("%w: session %q is held by another run", errSessionLeaseHeld, run.SessionID)
+		}
+	}
 	placement := PlacementRequest{
 		Runtime:              runtimeType(run.Runtime),
 		RuntimeName:          run.RuntimeName,
@@ -277,12 +289,17 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 	// a few dispatch attempts before declaring the state unreachable.
 	if placement.StickyDaemonID != "" {
 		if task.Attempt < sessionDaemonGraceAttempts {
-			return fmt.Errorf(
+			return c.deferDispatch(ctx, run, placement, fmt.Errorf(
 				"%w: session daemon %q is not connected yet",
 				errSessionDaemonPending, placement.StickyDaemonID,
-			)
+			))
 		}
 		return c.failSessionRun(ctx, run, placement.StickyDaemonID)
+	}
+	// A selection miss is a resource that is not ready yet, not a permanent
+	// failure: defer retryably and let the ensure hook bring it up.
+	if errors.Is(lastErr, errNoDaemon) {
+		return c.deferDispatch(ctx, run, placement, lastErr)
 	}
 	return lastErr
 }
@@ -292,6 +309,74 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 // It is retryable on purpose: a restarted runtime keeps its daemon id and its
 // session volume, so the run can still continue once it reconnects.
 var errSessionDaemonPending = errors.New("session daemon not connected yet")
+
+// errSessionLeaseHeld means another run of the same session is still active.
+//
+// It is retryable: the run stays queued and is dispatched once the holder
+// finishes and releases the session lease.
+var errSessionLeaseHeld = errors.New("session is held by another run")
+
+// dispatchDeferredError is the common shape of a retryable "resource not ready"
+// miss. Placement found no daemon now, but a retry can succeed once the resource
+// comes up: a session daemon that is reconnecting, or a sandbox that is still
+// launching.
+//
+// It wraps the concrete cause, so callers can still match the specific sentinel
+// with errors.Is while dispatch stops special-casing each individual reason.
+type dispatchDeferredError struct {
+	cause error
+}
+
+func (e *dispatchDeferredError) Error() string { return e.cause.Error() }
+
+func (e *dispatchDeferredError) Unwrap() error { return e.cause }
+
+// isDispatchDeferred reports whether err is a retryable dispatch deferral.
+func isDispatchDeferred(err error) bool {
+	var target *dispatchDeferredError
+	return errors.As(err, &target)
+}
+
+// deferDispatch turns a retryable miss into a deferral and gives the ensure hook
+// a chance to make the required runtime available before the next attempt.
+//
+// The hook is best effort: its failure is logged and the run still defers
+// retryably rather than failing, because the resource may come up on its own.
+func (c *Control) deferDispatch(
+	ctx context.Context,
+	run runstore.Run,
+	placement PlacementRequest,
+	cause error,
+) error {
+	if c.cfg.EnsureDispatch != nil {
+		if err := c.cfg.EnsureDispatch(ctx, run, placement); err != nil {
+			c.log.Warn("control ensure dispatch failed",
+				observe.FieldRunID, run.RunID,
+				observe.FieldTraceID, run.TraceID,
+				observe.FieldAppID, run.AppID,
+				"err", err,
+			)
+		}
+	}
+	return &dispatchDeferredError{cause: cause}
+}
+
+// releaseSessionLease frees the session lease held by a finished run.
+//
+// Best effort: AcquireSessionRun also reclaims the lease once the holder is
+// terminal, so a failed release only leaves current_run_id briefly stale.
+func (c *Control) releaseSessionLease(ctx context.Context, run runstore.Run) {
+	if c.cfg.SessionLeases == nil || run.SessionID == "" {
+		return
+	}
+	if err := c.cfg.SessionLeases.ReleaseSessionRun(ctx, run.SessionID, run.RunID); err != nil {
+		c.log.Warn("control release session lease failed",
+			observe.FieldRunID, run.RunID,
+			observe.FieldSessionID, run.SessionID,
+			"err", err,
+		)
+	}
+}
 
 // sessionDaemonGraceAttempts is how many dispatch attempts a session run gets
 // before its daemon is considered gone rather than restarting. The dispatch
@@ -326,6 +411,7 @@ func (c *Control) failSessionRun(
 	c.appendMWError(ctx, failed, string(errs.CodeSessionStateUnavailable), message)
 	c.cancelTasks(ctx, run.RunID, "session state unavailable")
 	c.publishCompleted(run.AppID, run.RunID, runstore.StatusFailed, failed.Attempt)
+	c.releaseSessionLease(ctx, run)
 	c.log.Warn("control session state unavailable",
 		observe.FieldRunID, run.RunID,
 		observe.FieldTraceID, run.TraceID,

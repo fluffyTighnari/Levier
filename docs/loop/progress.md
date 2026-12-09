@@ -1,0 +1,11 @@
+- [x] 0.1 会话租约 — sessions.current_run_id 做 CAS 租约并接入派发门控：同会话第二个 run 保持 queued（可重试），持有者终态后释放
+- [x] 0.2 会话存储外部化契约 — store 路径由 LEVIER_SESSION_STORE/PATH 外部提供、FileSessionStore 零代码；新增跨进程与 env 覆盖验证，换进程后第二轮会话仍接上
+- [x] 0.3 派发重试抽象 — 把“daemon 未就绪”统一成可重试的 dispatchDeferred，并加 EnsureDispatch 钩子：选点失败先确保资源就绪、返回可重试，新增假 daemon 用例
+- [x] 1.1 SandboxProvider 接口 — 在 ports 定义 Launch/Stop/Inspect 契约与 sandbox.Instance 状态；假实现经 EnsureDispatch 被派发调用（launch 一次、重试成功、Stop 幂等）
+- [x] 1.2 临时 daemon 凭据 — Hub 新增运行期 RegisterDaemonToken/RevokeDaemonToken（内存态、非文件来源）；Hello 先查动态令牌再回落静态 Authenticator，撤销即断开在连流并拒绝重连
+- [x] 1.3 launch-on-miss 接线 — 选点失败且 run 需 sandbox 时用 SandboxLauncher 调 Provider.Launch，按 run 去重（一次提交一次 launch），先注册临时 token 并注入容器 env，返回可重试；容器连上后派发成功
+- [x] 2.1 Docker API 客户端 — 新增 sandbox.DockerProvider（标准库 HTTP over unix/代理 socket 或 tcp/http）：create+start、force remove（404 幂等）、inspect 映射 running/stopped/ErrNotFound，启动失败自动清理；假引擎测试覆盖，真实引擎用例按 LEVIER_DOCKER_TEST_IMAGE 可选
+- [x] 2.2 容器规格 — SessionSpec 提供会话卷 levier_sessions:/sessions、强制 LEVIER_SESSION_STORE/PATH env、资源限制与 managed/run/session 标签；补齐零资源在 RunArgs 与 Docker 客户端边界的默认值，容器内 /sessions 指向宿主卷由 create 请求与假引擎用例证明
+- [x] 2.3 终态回收 + 孤儿清理 — 新增 sandbox.Reaper 按 levier.managed 标签发现容器：run 终态立即回收，run 丢失/无 run 标签/已退出且超龄清理，MaxAge 兜底；DockerProvider.ListManaged 走 label 过滤，control.SandboxRunLookup 映射 runstore 终态，假引擎+假 lister 用例覆盖
+- [x] 3.1 隔离加固 — 新增 Isolation（只读 rootfs、非 root 用户、/workspace 与 /tmp tmpfs、默认 none 的网络策略+allowlist 校验）；Docker create 与 RunArgs 同步下发，直接构造的 Spec 也被强制补默认值，防止绕过加固
+- [x] 3.2 验收矩阵 — 新增 docs/SANDBOX_ACCEPTANCE.md 与场景 1–6 的确定性用例（生命周期/会话跨容器/等待恢复/工具回环/会话并发/重启清孤儿），场景 7 提供 opt-in 冷启动测量；并修补 resume 后旧容器已销毁时 launcher 重新拉起

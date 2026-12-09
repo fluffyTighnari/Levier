@@ -481,6 +481,7 @@ func (c *Control) handleEvent(env *runtimev1.Envelope) {
 		}
 		c.cancelTasks(ctx, env.GetRunId(), "run terminal")
 		c.publishCompleted(run.AppID, env.GetRunId(), status, int(env.GetAttempt()))
+		c.releaseSessionLease(ctx, run)
 	}
 }
 

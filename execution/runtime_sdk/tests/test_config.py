@@ -86,6 +86,19 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.middleware.auth_token, "env-token")
         self.assertEqual(config.labels["region"], "cn")
 
+    def test_session_store_path_comes_from_env(self) -> None:
+        # The store lives outside the process: whoever starts the runtime hands it
+        # a path through the environment, not through code baked into the image.
+        config = load_runtime_config(
+            self.write(VALID),
+            environ={
+                "LEVIER_SESSION_STORE": "file",
+                "LEVIER_SESSION_PATH": "/sessions",
+            },
+        )
+        self.assertEqual(config.session_store, "file")
+        self.assertEqual(config.session_path, "/sessions")
+
     def test_requires_instance_id(self) -> None:
         content = VALID.replace('  instance_id: "echo-local-1"\n', "")
         with self.assertRaises(ConfigError):

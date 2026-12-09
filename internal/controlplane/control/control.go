@@ -56,6 +56,16 @@ type Config struct {
 	Checkpoints          CheckpointStore
 	// Sessions locates the daemon that holds a session's conversation.
 	Sessions SessionDirectory
+	// SessionLeases serializes runs of one session so only one is active at a
+	// time. Optional: when nil, dispatch does not gate on the lease.
+	SessionLeases SessionLeases
+	// EnsureDispatch, when set, is called once when a dispatch misses every
+	// eligible daemon and the failure is retryable. It is the seam for
+	// launch-on-miss: the hook may bring the required runtime up (for example a
+	// sandbox container) so the retried dispatch can find it. A hook error is
+	// logged and the run still defers retryably; making resources available is
+	// best effort, not a reason to fail the run.
+	EnsureDispatch func(ctx context.Context, run runstore.Run, request PlacementRequest) error
 	// Approvals records the decision when a person answers a tool approval.
 	Approvals       ApprovalDecider
 	DaemonAvailable func(daemonID string) bool
@@ -115,6 +125,17 @@ type RunStore interface {
 type SessionDirectory interface {
 	GetSession(ctx context.Context, sessionID string) (runstore.Session, error)
 	SetSessionDaemon(ctx context.Context, sessionID, daemonID string) error
+}
+
+// SessionLeases serializes runs that share a session.
+//
+// Two runs of one session must not execute at the same time: they would both
+// read the same conversation and write different continuations, branching it.
+// AcquireSessionRun is a compare-and-swap that returns false while another
+// active run of the session holds the lease.
+type SessionLeases interface {
+	AcquireSessionRun(ctx context.Context, sessionID, runID string) (bool, error)
+	ReleaseSessionRun(ctx context.Context, sessionID, runID string) error
 }
 
 // MaterialAssembler supplies TaskAssign tools and MCP bindings.

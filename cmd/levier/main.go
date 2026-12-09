@@ -329,6 +329,7 @@ func runServer(args []string) {
 		ModelProviders: registry,
 		Checkpoints:    runs,
 		Sessions:       runs,
+		SessionLeases:  runs,
 		Approvals:      toolApprovals,
 		Metrics:        metrics,
 	}

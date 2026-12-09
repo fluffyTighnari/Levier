@@ -1,0 +1,452 @@
+// Levier — internal/runtime/sandbox
+//
+// Docker Engine API client tests: create/start, remove, inspect, error mapping.
+//
+// Copyright 2026 The Levier Authors.
+package sandbox_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/fluffyTighnari/levier/internal/runtime/ports"
+	"github.com/fluffyTighnari/levier/internal/runtime/sandbox"
+)
+
+var _ ports.SandboxProvider = (*sandbox.DockerProvider)(nil)
+
+type recordedCall struct {
+	method string
+	path   string
+	query  string
+}
+
+type createBody struct {
+	Image      string            `json:"Image"`
+	User       string            `json:"User"`
+	WorkingDir string            `json:"WorkingDir"`
+	Env        []string          `json:"Env"`
+	Labels     map[string]string `json:"Labels"`
+	Mounts     []struct {
+		Type   string `json:"Type"`
+		Source string `json:"Source"`
+		Target string `json:"Target"`
+	} `json:"Mounts"`
+	HostConfig struct {
+		Memory         int64             `json:"Memory"`
+		NanoCpus       int64             `json:"NanoCpus"`
+		PidsLimit      int64             `json:"PidsLimit"`
+		ReadonlyRootfs bool              `json:"ReadonlyRootfs"`
+		Tmpfs          map[string]string `json:"Tmpfs"`
+		NetworkMode    string            `json:"NetworkMode"`
+	} `json:"HostConfig"`
+}
+
+type fakeEngine struct {
+	mu      sync.Mutex
+	calls   []recordedCall
+	created createBody
+	exists  bool
+	running bool
+}
+
+func (f *fakeEngine) record(r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, recordedCall{method: r.Method, path: r.URL.Path, query: r.URL.RawQuery})
+}
+
+func (f *fakeEngine) callsSnapshot() []recordedCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]recordedCall(nil), f.calls...)
+}
+
+func (f *fakeEngine) handler(t *testing.T) http.Handler {
+	t.Helper()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.record(r)
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/create":
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("read create body: %v", err)
+			}
+			if err := json.Unmarshal(body, &f.created); err != nil {
+				t.Errorf("decode create body: %v", err)
+			}
+			f.mu.Lock()
+			f.exists = true
+			f.running = false
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"Id":"cid-1","Warnings":[]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/cid-1/start":
+			f.mu.Lock()
+			f.running = true
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.43/containers/cid-1/json":
+			f.mu.Lock()
+			exists, running := f.exists, f.running
+			f.mu.Unlock()
+			if !exists {
+				writeDockerError(w, http.StatusNotFound, "No such container: cid-1")
+				return
+			}
+			status := "exited"
+			if running {
+				status = "running"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"Id":    "cid-1",
+				"State": map[string]any{"Status": status, "Running": running},
+			})
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.43/containers/cid-1":
+			f.mu.Lock()
+			existed := f.exists
+			f.exists = false
+			f.running = false
+			f.mu.Unlock()
+			if !existed {
+				writeDockerError(w, http.StatusNotFound, "No such container: cid-1")
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected docker request %s %s", r.Method, r.URL.Path)
+			writeDockerError(w, http.StatusNotFound, "unexpected")
+		}
+	})
+}
+
+func writeDockerError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
+}
+
+func newSessionSpec(t *testing.T, image string) sandbox.Spec {
+	t.Helper()
+	spec, err := sandbox.SessionSpec(sandbox.Options{
+		Image:     image,
+		RunID:     "run-1",
+		SessionID: "session-1",
+		Env:       map[string]string{"LEVIER_DAEMON_ID": "sandbox-run-1"},
+	})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	return spec
+}
+
+func TestDockerProviderLaunchStartsAndStopRemoves(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+
+	spec := newSessionSpec(t, "levier-react:1.4.2")
+	id, err := provider.Launch(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+	if id != "cid-1" {
+		t.Fatalf("Launch() id = %q, want cid-1", id)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	engine.mu.Unlock()
+
+	if created.Image != "levier-react:1.4.2" {
+		t.Errorf("create Image = %q", created.Image)
+	}
+	if !contains(created.Env, "LEVIER_SESSION_STORE=file") {
+		t.Errorf("create Env = %v, want file session store", created.Env)
+	}
+	if !contains(created.Env, "LEVIER_SESSION_PATH=/sessions") {
+		t.Errorf("create Env = %v, want /sessions session path", created.Env)
+	}
+	if !contains(created.Env, "LEVIER_DAEMON_ID=sandbox-run-1") {
+		t.Errorf("create Env = %v, want daemon wiring", created.Env)
+	}
+	if len(created.Mounts) != 1 || created.Mounts[0].Type != "volume" ||
+		created.Mounts[0].Source != sandbox.SessionVolume || created.Mounts[0].Target != sandbox.SessionPath {
+		t.Errorf("create Mounts = %+v, want the durable session volume", created.Mounts)
+	}
+	if created.Labels[sandbox.LabelRun] != "run-1" || created.Labels[sandbox.LabelSession] != "session-1" {
+		t.Errorf("create Labels = %v, want run/session labels", created.Labels)
+	}
+	if created.HostConfig.Memory != sandbox.DefaultMemoryBytes ||
+		created.HostConfig.NanoCpus != sandbox.DefaultNanoCPUs ||
+		created.HostConfig.PidsLimit != sandbox.DefaultPIDsLimit {
+		t.Errorf("create HostConfig = %+v, want defaults", created.HostConfig)
+	}
+	if created.User != sandbox.DefaultUser {
+		t.Errorf("create User = %q, want non-root %q", created.User, sandbox.DefaultUser)
+	}
+	if created.WorkingDir != sandbox.WorkspacePath {
+		t.Errorf("create WorkingDir = %q, want %q", created.WorkingDir, sandbox.WorkspacePath)
+	}
+	if !created.HostConfig.ReadonlyRootfs {
+		t.Error("create ReadonlyRootfs = false, want a read-only root filesystem")
+	}
+	if _, ok := created.HostConfig.Tmpfs[sandbox.WorkspacePath]; !ok {
+		t.Errorf("create Tmpfs = %v, want a %s workspace", created.HostConfig.Tmpfs, sandbox.WorkspacePath)
+	}
+	if created.HostConfig.NetworkMode != sandbox.NetworkNone {
+		t.Errorf("create NetworkMode = %q, want %q", created.HostConfig.NetworkMode, sandbox.NetworkNone)
+	}
+
+	instance, err := provider.Inspect(context.Background(), id)
+	if err != nil {
+		t.Fatalf("Inspect() error = %v", err)
+	}
+	if !instance.Running() || instance.ID != "cid-1" {
+		t.Fatalf("Inspect() = %+v, want running cid-1", instance)
+	}
+
+	if err := provider.Stop(context.Background(), id); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+	if _, err := provider.Inspect(context.Background(), id); !errors.Is(err, sandbox.ErrNotFound) {
+		t.Fatalf("Inspect() after Stop error = %v, want ErrNotFound", err)
+	}
+
+	calls := engine.callsSnapshot()
+	if len(calls) != 5 {
+		t.Fatalf("calls = %+v, want create/start/inspect/delete/inspect", calls)
+	}
+	if calls[0].method != http.MethodPost || calls[0].path != "/v1.43/containers/create" {
+		t.Errorf("first call = %+v, want create", calls[0])
+	}
+	if calls[1].path != "/v1.43/containers/cid-1/start" {
+		t.Errorf("second call = %+v, want start", calls[1])
+	}
+	if calls[3].method != http.MethodDelete || calls[3].query != "force=true" {
+		t.Errorf("delete call = %+v, want force remove", calls[3])
+	}
+}
+
+func TestDockerProviderAppliesDefaultResourcesToDirectSpec(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+
+	spec := sandbox.Spec{
+		Image: "levier-react:1.4.2",
+		Env: map[string]string{
+			sandbox.EnvSessionStore: sandbox.SessionStoreFile,
+			sandbox.EnvSessionPath:  sandbox.SessionPath,
+		},
+		Mounts: []sandbox.Mount{{Type: "volume", Source: sandbox.SessionVolume, Target: sandbox.SessionPath}},
+	}
+	if _, err := provider.Launch(context.Background(), spec); err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	engine.mu.Unlock()
+	if created.HostConfig.Memory != sandbox.DefaultMemoryBytes ||
+		created.HostConfig.NanoCpus != sandbox.DefaultNanoCPUs ||
+		created.HostConfig.PidsLimit != sandbox.DefaultPIDsLimit {
+		t.Errorf("create HostConfig = %+v, want defaults even for a direct spec", created.HostConfig)
+	}
+	if created.User != sandbox.DefaultUser || !created.HostConfig.ReadonlyRootfs {
+		t.Errorf("create User/ReadonlyRootfs = %q/%v, want hardening even for a direct spec", created.User, created.HostConfig.ReadonlyRootfs)
+	}
+	if _, ok := created.HostConfig.Tmpfs[sandbox.WorkspacePath]; !ok {
+		t.Errorf("create Tmpfs = %v, want a workspace even for a direct spec", created.HostConfig.Tmpfs)
+	}
+	if created.HostConfig.NetworkMode != sandbox.NetworkNone {
+		t.Errorf("create NetworkMode = %q, want %q even for a direct spec", created.HostConfig.NetworkMode, sandbox.NetworkNone)
+	}
+}
+
+func TestDockerProviderStopIsIdempotentOnMissingContainer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			t.Errorf("method = %s, want DELETE", r.Method)
+		}
+		writeDockerError(w, http.StatusNotFound, "No such container: gone")
+	}))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+	if err := provider.Stop(context.Background(), "gone"); err != nil {
+		t.Fatalf("Stop() error = %v, want nil for a missing container", err)
+	}
+}
+
+func TestDockerProviderLaunchCleansUpWhenStartFails(t *testing.T) {
+	var mu sync.Mutex
+	var removed bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/create":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"Id":"cid-2"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/cid-2/start":
+			writeDockerError(w, http.StatusInternalServerError, "boom")
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.43/containers/cid-2":
+			mu.Lock()
+			removed = true
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected docker request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+	_, err = provider.Launch(context.Background(), newSessionSpec(t, "image"))
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("Launch() error = %v, want the start failure", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !removed {
+		t.Fatal("Launch() did not force-remove the created container after start failed")
+	}
+}
+
+func TestDockerProviderLaunchRejectsInvalidSpecBeforeCallingEngine(t *testing.T) {
+	called := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+	if _, err := provider.Launch(context.Background(), sandbox.Spec{}); err == nil {
+		t.Fatal("Launch() error = nil, want a spec validation error")
+	}
+	if called {
+		t.Fatal("Launch() called the engine with an invalid spec")
+	}
+}
+
+func TestDockerProviderInspectMapsExitedToStopped(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"Id":"cid-9","State":{"Status":"exited","Running":false}}`))
+	}))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+	instance, err := provider.Inspect(context.Background(), "cid-9")
+	if err != nil {
+		t.Fatalf("Inspect() error = %v", err)
+	}
+	if instance.Running() || instance.Status != sandbox.StatusStopped || instance.ID != "cid-9" {
+		t.Fatalf("Inspect() = %+v, want stopped cid-9", instance)
+	}
+}
+
+func TestDockerProviderEndpointForms(t *testing.T) {
+	t.Setenv("DOCKER_HOST", "")
+	cases := []struct {
+		name    string
+		host    string
+		wantErr bool
+	}{
+		{name: "default unix socket", host: ""},
+		{name: "explicit unix socket", host: "unix:///tmp/docker.sock"},
+		{name: "bare socket path", host: "/tmp/docker.sock"},
+		{name: "tcp endpoint", host: "tcp://127.0.0.1:2375"},
+		{name: "http endpoint", host: "http://127.0.0.1:2375"},
+		{name: "unix without path", host: "unix://", wantErr: true},
+		{name: "tcp without address", host: "tcp://", wantErr: true},
+		{name: "unsupported scheme", host: "ftp://example", wantErr: true},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: testCase.host})
+			if testCase.wantErr && err == nil {
+				t.Fatalf("NewDockerProvider(%q) error = nil, want error", testCase.host)
+			}
+			if !testCase.wantErr && err != nil {
+				t.Fatalf("NewDockerProvider(%q) error = %v", testCase.host, err)
+			}
+		})
+	}
+}
+
+// TestDockerProviderLiveLaunchAndStop exercises the real engine when one is
+// available. Set LEVIER_DOCKER_TEST_IMAGE to a long-running image to run it.
+func TestDockerProviderLiveLaunchAndStop(t *testing.T) {
+	image := strings.TrimSpace(os.Getenv("LEVIER_DOCKER_TEST_IMAGE"))
+	if image == "" {
+		t.Skip("set LEVIER_DOCKER_TEST_IMAGE to run against a real Docker engine")
+	}
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: os.Getenv("LEVIER_DOCKER_TEST_HOST")})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+	spec, err := sandbox.SessionSpec(sandbox.Options{Image: image, RunID: "live-test"})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+
+	ctx := context.Background()
+	id, err := provider.Launch(ctx, spec)
+	if err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+	defer func() { _ = provider.Stop(ctx, id) }()
+
+	if _, err := provider.Inspect(ctx, id); err != nil {
+		t.Fatalf("Inspect() error = %v", err)
+	}
+	if err := provider.Stop(ctx, id); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+	if _, err := provider.Inspect(ctx, id); !errors.Is(err, sandbox.ErrNotFound) {
+		t.Fatalf("Inspect() after Stop error = %v, want ErrNotFound", err)
+	}
+}
+
+func contains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
