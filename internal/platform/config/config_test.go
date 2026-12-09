@@ -279,3 +279,62 @@ func TestDurationUnmarshal(t *testing.T) {
 		t.Fatalf("PollInterval = %v", cfg.Workflow.PollInterval.Std())
 	}
 }
+
+func TestSandboxConfigDefaultsAndEnv(t *testing.T) {
+	cfg, err := Parse([]byte(validYAML))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if cfg.Sandbox.Enabled {
+		t.Fatal("Sandbox.Enabled default = true, want false")
+	}
+	if cfg.Sandbox.Network != "none" {
+		t.Fatalf("Sandbox.Network default = %q, want none", cfg.Sandbox.Network)
+	}
+	if cfg.Sandbox.OrphanAge.Std() != 30*time.Minute {
+		t.Fatalf("Sandbox.OrphanAge default = %v", cfg.Sandbox.OrphanAge.Std())
+	}
+	if cfg.Sandbox.ReapInterval.Std() != 10*time.Second {
+		t.Fatalf("Sandbox.ReapInterval default = %v", cfg.Sandbox.ReapInterval.Std())
+	}
+
+	values := map[string]string{
+		"LEVIER_SANDBOX_ENABLED":       "true",
+		"LEVIER_SANDBOX_IMAGE":         "levier/runtime:test",
+		"LEVIER_SANDBOX_GATEWAY_ADDR":  "gateway:9090",
+		"LEVIER_SANDBOX_NETWORK":       "levier_sandbox",
+		"LEVIER_SANDBOX_MEMORY_BYTES":  "268435456",
+		"LEVIER_SANDBOX_NANO_CPUS":     "500000000",
+		"LEVIER_SANDBOX_PIDS_LIMIT":    "128",
+		"LEVIER_SANDBOX_ORPHAN_AGE":    "15m",
+		"LEVIER_SANDBOX_MAX_AGE":       "2h",
+		"LEVIER_SANDBOX_REAP_INTERVAL": "5s",
+	}
+	if err := ApplyEnv(&cfg, func(key string) (string, bool) {
+		value, ok := values[key]
+		return value, ok
+	}); err != nil {
+		t.Fatalf("ApplyEnv() error = %v", err)
+	}
+	if !cfg.Sandbox.Enabled || cfg.Sandbox.Image != "levier/runtime:test" ||
+		cfg.Sandbox.GatewayAddr != "gateway:9090" || cfg.Sandbox.Network != "levier_sandbox" {
+		t.Fatalf("Sandbox env override = %+v", cfg.Sandbox)
+	}
+	if cfg.Sandbox.MemoryBytes != 268435456 || cfg.Sandbox.NanoCPUs != 500000000 || cfg.Sandbox.PIDsLimit != 128 {
+		t.Fatalf("Sandbox resource env override = %+v", cfg.Sandbox)
+	}
+	if cfg.Sandbox.OrphanAge.Std() != 15*time.Minute || cfg.Sandbox.MaxAge.Std() != 2*time.Hour ||
+		cfg.Sandbox.ReapInterval.Std() != 5*time.Second {
+		t.Fatalf("Sandbox duration env override = %+v", cfg.Sandbox)
+	}
+}
+
+func TestSandboxEnabledRequiresImageAndGateway(t *testing.T) {
+	_, err := Parse([]byte(validYAML + `
+sandbox:
+  enabled: true
+`))
+	if err == nil || !strings.Contains(err.Error(), "sandbox.image") || !strings.Contains(err.Error(), "sandbox.gateway_addr") {
+		t.Fatalf("Parse() error = %v, want required sandbox image and gateway", err)
+	}
+}

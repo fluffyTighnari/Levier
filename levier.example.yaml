@@ -66,6 +66,29 @@ workflow:
   recovery_delay: "10s"
   event_buffer: 256
 
+# Sandbox runtimes are disabled by default. Enabling them makes `levier serve`
+# launch one Docker container per sandbox run on a dispatch miss.
+sandbox:
+  enabled: false
+  # Runtime image a sandbox container runs.
+  # image: "levier/runtime:latest"
+  # Address the container dials back to so its daemon can connect.
+  # gateway_addr: "host.docker.internal:9090"
+  # Engine endpoint: unix socket, tcp://host:port, or http(s)://host:port.
+  # Empty falls back to DOCKER_HOST, then /var/run/docker.sock.
+  # docker_host: "unix:///var/run/docker.sock"
+  # docker_api_version: "v1.44"
+  # Network mode. "none" isolates the container; a reachable network is required
+  # for the container to call back to the gateway.
+  network: "none"
+  # Per-container limits; zero uses the sandbox defaults.
+  # memory_bytes: 536870912
+  # nano_cpus: 1000000000
+  # pids_limit: 256
+  orphan_age: "30m"
+  # max_age: "6h"
+  reap_interval: "10s"
+
 # Offline data maintenance is disabled by default.
 # Enable it only when you are ready to run `levier maintenance prune --yes`.
 retention:

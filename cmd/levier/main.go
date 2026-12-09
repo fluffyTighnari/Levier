@@ -209,6 +209,15 @@ func runServer(args []string) {
 	}
 
 	runs := runstore.New(pool)
+	if cfg.Sandbox.Enabled && hub == nil {
+		logger.Error("sandbox is enabled but this role has no local daemon hub; use roles: [all]")
+		os.Exit(1)
+	}
+	sandboxRT, err := buildSandboxRuntime(cfg.Sandbox, hub, runs, nil, logger)
+	if err != nil {
+		logger.Error("initialize sandbox runtime failed", "err", err)
+		os.Exit(1)
+	}
 	registry := register.New(pool)
 	resolvers := []register.SecretResolver{register.EnvSecretResolver{}}
 	if secretsPath := os.Getenv("LEVIER_SECRETS_FILE"); secretsPath != "" {
@@ -332,6 +341,7 @@ func runServer(args []string) {
 		SessionLeases:  runs,
 		Approvals:      toolApprovals,
 		Metrics:        metrics,
+		EnsureDispatch: sandboxRT.EnsureDispatch,
 	}
 	var controller *control.Control
 	var remotePlane *controlremote.Plane
@@ -369,6 +379,7 @@ func runServer(args []string) {
 	}
 	controller.Start(ctx)
 	defer controller.Close()
+	startSandboxReaper(ctx, sandboxRT.Reaper, cfg.Sandbox.ReapInterval.Std(), logger)
 	if internalServer != nil {
 		internalServer.Serve()
 	}

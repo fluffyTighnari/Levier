@@ -304,6 +304,12 @@ func (c *Control) Handle(ctx context.Context, task workflow.Task, _ workflow.Lea
 	return lastErr
 }
 
+// ErrSandboxNotConfigured means a run needs a sandbox container but the
+// deployment did not enable sandbox support. It is permanent: retries cannot
+// create a runtime that was never configured, so the run fails clearly instead
+// of cycling until the workflow gives up.
+var ErrSandboxNotConfigured = errors.New("sandbox is not configured")
+
 // errSessionDaemonPending means a session's daemon is not connected *yet*.
 //
 // It is retryable on purpose: a restarted runtime keeps its daemon id and its
@@ -350,6 +356,9 @@ func (c *Control) deferDispatch(
 ) error {
 	if c.cfg.EnsureDispatch != nil {
 		if err := c.cfg.EnsureDispatch(ctx, run, placement); err != nil {
+			if errors.Is(err, ErrSandboxNotConfigured) {
+				return c.failSandboxNotConfigured(ctx, run, err)
+			}
 			c.log.Warn("control ensure dispatch failed",
 				observe.FieldRunID, run.RunID,
 				observe.FieldTraceID, run.TraceID,
@@ -359,6 +368,40 @@ func (c *Control) deferDispatch(
 		}
 	}
 	return &dispatchDeferredError{cause: cause}
+}
+
+// failSandboxNotConfigured ends a sandbox run that this deployment can never
+// place. A missing runtime is not transient when the deployment has no sandbox
+// provider, so the App gets an explicit failure instead of an indefinite queue.
+func (c *Control) failSandboxNotConfigured(
+	ctx context.Context,
+	run runstore.Run,
+	cause error,
+) error {
+	failed, err := c.runs.Transition(ctx, runstore.Transition{
+		RunID:              run.RunID,
+		ExpectedStatus:     run.Status,
+		ToStatus:           runstore.StatusFailed,
+		ExpectedAttempt:    run.Attempt,
+		ExpectedLeaseEpoch: run.LeaseEpoch,
+	})
+	if err != nil {
+		if errors.Is(err, runstore.ErrRunNotAssignable) {
+			return nil
+		}
+		return fmt.Errorf("fail sandbox run: %w", err)
+	}
+	c.appendMWError(ctx, failed, string(errs.CodeNoDaemonAvailable), cause.Error())
+	c.cancelTasks(ctx, run.RunID, "sandbox is not configured")
+	c.publishCompleted(run.AppID, run.RunID, runstore.StatusFailed, failed.Attempt)
+	c.releaseSessionLease(ctx, run)
+	c.log.Warn("control sandbox is not configured",
+		observe.FieldRunID, run.RunID,
+		observe.FieldTraceID, run.TraceID,
+		observe.FieldAppID, run.AppID,
+		"err", cause,
+	)
+	return nil
 }
 
 // releaseSessionLease frees the session lease held by a finished run.

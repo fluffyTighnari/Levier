@@ -282,10 +282,33 @@
 
 ## 11. 控制面部署配置
 
-- `levier.example.yaml` — 控制面 YAML，包含 `http`、`grpc`、`database`、`workflow`、`retention`、`log` 六组配置。
+- `levier.example.yaml` — 控制面 YAML，包含 `http`、`grpc`、`database`、`workflow`、`retention`、`sandbox`、`log` 七组配置。
 - `LEVIER_DATABASE_URL` / `LEVIER_DATABASE_URL_FILE` — PostgreSQL DSN 或其 0600 文件。
 - `LEVIER_HTTP_ADMIN_TOKEN` / `LEVIER_HTTP_ADMIN_TOKEN_FILE` — 控制面 Admin token 或其文件。
 - `LEVIER_GRPC_DAEMON_TOKENS_FILE` — daemon token JSON 文件。
 - `LEVIER_ENVIRONMENT` — `development` / `production`；生产模式会拒绝示例默认 token。
 - `LEVIER_LOG_LEVEL` / `LEVIER_LOG_FORMAT` — 控制面日志级别和格式。
 - `LEVIER_RETENTION_ENABLED` / `LEVIER_RETENTION_RUN_DAYS` / `LEVIER_RETENTION_SESSION_DAYS` / `LEVIER_RETENTION_BATCH_SIZE` — retention 清理开关和参数。
+
+### Sandbox 容器
+
+`sandbox` 默认关闭。关闭时提交的 sandbox run 不会无限排队：首次派发 miss 即失败，事件流带 `sandbox is not configured`。启用后 `levier serve` 会在派发 miss 时启动一个容器，并用 reaper 按 run 终态和年龄回收。
+
+```yaml
+sandbox:
+  enabled: true
+  image: "levier/runtime:latest"
+  gateway_addr: "host.docker.internal:9090"  # 容器能回连的 gRPC 地址
+  docker_host: "unix:///var/run/docker.sock" # 空则用 DOCKER_HOST
+  network: "levier_sandbox"                  # 容器必须能到 gateway_addr
+  orphan_age: "30m"
+  max_age: "6h"
+  reap_interval: "10s"
+```
+
+- `LEVIER_SANDBOX_ENABLED` / `LEVIER_SANDBOX_IMAGE` / `LEVIER_SANDBOX_GATEWAY_ADDR` — 开关、镜像、回连地址。
+- `LEVIER_SANDBOX_DOCKER_HOST` / `LEVIER_SANDBOX_DOCKER_API_VERSION` — Docker endpoint 与 API 版本覆盖。
+- `LEVIER_SANDBOX_NETWORK` — 容器网络模式；默认 `none`，此时容器无法回连网关，只适合隔离测试。
+- `LEVIER_SANDBOX_MEMORY_BYTES` / `LEVIER_SANDBOX_NANO_CPUS` / `LEVIER_SANDBOX_PIDS_LIMIT` — 单容器资源上限。
+- `LEVIER_SANDBOX_ORPHAN_AGE` / `LEVIER_SANDBOX_MAX_AGE` / `LEVIER_SANDBOX_REAP_INTERVAL` — 孤儿年龄、最大年龄与回收周期。
+- 启用 sandbox 要求控制面进程自己持有 daemon hub（`roles: ["all"]`）；拆分角色部署时请把 sandbox 放在控制面单元。

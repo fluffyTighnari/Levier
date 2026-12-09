@@ -56,6 +56,9 @@ type SandboxLaunchOptions struct {
 	Env       map[string]string
 	Labels    map[string]string
 	Resources sandbox.Resources
+	// Isolation overrides the container hardening defaults. Zero fields fall
+	// back to the safe defaults; the network mode comes from deployment config.
+	Isolation sandbox.Isolation
 	// NewToken mints one credential. Optional; defaults to a random token.
 	NewToken func() (string, error)
 }
@@ -80,6 +83,7 @@ type SandboxLauncher struct {
 	env         map[string]string
 	labels      map[string]string
 	resources   sandbox.Resources
+	isolation   sandbox.Isolation
 	newToken    func() (string, error)
 
 	mu       sync.Mutex
@@ -112,6 +116,7 @@ func NewSandboxLauncher(opts SandboxLaunchOptions) (*SandboxLauncher, error) {
 		env:         cloneStringMap(opts.Env),
 		labels:      cloneStringMap(opts.Labels),
 		resources:   opts.Resources,
+		isolation:   opts.Isolation,
 		newToken:    newToken,
 		launched:    make(map[string]string),
 		containers:  make(map[string]string),
@@ -163,6 +168,7 @@ func (l *SandboxLauncher) EnsureDispatch(
 		Env:       l.containerEnv(daemonID, token),
 		Labels:    l.labels,
 		Resources: l.resources,
+		Isolation: l.isolation,
 	})
 	if err != nil {
 		l.tokens.RevokeDaemonToken(daemonID)
