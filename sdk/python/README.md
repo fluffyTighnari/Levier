@@ -67,7 +67,7 @@ pip install -e ./sdk/python
 Or install a release wheel from any directory:
 
 ```sh
-pip install levier_app-0.1.0-py3-none-any.whl
+pip install levier_app-0.2.0-py3-none-any.whl
 ```
 
 `LevierApp.run_cli(register_tools)` owns credential loading, argparse, logging,

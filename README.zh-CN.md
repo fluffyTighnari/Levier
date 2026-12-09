@@ -8,7 +8,7 @@ Levier 是 LLM Agent Run 的本地控制面。它负责调度 Run、路由工具
 
 它不是 Agent 框架。Runtime 循环和 App 工具仍由你掌握，Levier 只负责它们外面的 Run。
 
-当前版本：`0.1.0` · 下一个版本：`0.2.0`（准备中）· Python App + Python Runtime。
+当前版本：`0.2.0`· Python App + Python Runtime。
 
 ## 为什么它保持轻量
 

@@ -7,4 +7,4 @@ owns configuration and process composition.
 Copyright 2026 The Levier Authors.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

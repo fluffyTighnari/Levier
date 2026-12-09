@@ -36,7 +36,7 @@ class ChannelConfig:
     auth_token: str
     runtime_type: str = "normal"
     max_concurrent_runs: int = 4
-    version: str = "0.1.0"
+    version: str = "0.2.0"
     labels: dict[str, str] = field(default_factory=dict)
     capabilities: dict[str, str] = field(default_factory=dict)
     tls: bool = False

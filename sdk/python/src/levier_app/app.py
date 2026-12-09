@@ -29,7 +29,7 @@ from .errors import (
 from .http import LevierClient, Transport
 from .websocket import WebSocketClient, websocket_url
 
-SDK_VERSION = "0.1.0"
+SDK_VERSION = "0.2.0"
 PROTOCOL_VERSION = 2
 
 FEATURE_TOOL_CALL_V2 = "tool_call_v2"

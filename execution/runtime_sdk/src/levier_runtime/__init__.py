@@ -18,7 +18,7 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .config import ConfigError, MiddlewareConfig, RuntimeConfig, load_runtime_config
 from .context import RunContext, RuntimeUsageError, SubagentContext

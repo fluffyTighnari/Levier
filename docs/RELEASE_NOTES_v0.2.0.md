@@ -1,6 +1,6 @@
 # Levier v0.2.0 Release Notes
 
-> 状态：Release candidate 文档（2026-12-09）
+> 状态：Release 文档（2026-12-09）
 >
 > 基线：`v0.1.0`（2026-11-22）
 >

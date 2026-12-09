@@ -38,7 +38,7 @@ from levier_app import ToolExecutionError
 from .app import App
 from .tools import Tool, schema_from_function, tool
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 __all__ = [
     "App",

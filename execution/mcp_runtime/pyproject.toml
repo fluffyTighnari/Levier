@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "levier-mcp-runtime"
-version = "0.1.0"
+version = "0.2.0"
 description = "Independent MCP runtime process for the Levier execution layer"
 requires-python = ">=3.12"
 dependencies = [

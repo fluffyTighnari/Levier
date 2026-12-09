@@ -8,7 +8,7 @@ Levier is a local control plane for LLM agent runs. It schedules runs, routes to
 
 It is not an agent framework. You keep the runtime loop and the app tools; Levier owns the run around them.
 
-Current release: `0.1.0` · Next: `0.2.0` (in preparation) · Python App + Python Runtime.
+Current release: `0.2.0` · Python App + Python Runtime.
 
 ## Why it stays small
 
