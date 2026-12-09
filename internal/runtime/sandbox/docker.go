@@ -171,6 +171,11 @@ func parseDockerAPIVersion(version string) (int, int, bool) {
 // Launch creates the container described by spec and starts it. The returned id
 // is the engine's container id. If the container is created but cannot start,
 // it is force-removed so a failed launch leaves nothing behind.
+//
+// A session sandbox mounts a named volume owned by the engine's root user. The
+// runtime runs as an unprivileged user, so before it starts, a one-shot init
+// container takes root on the same volume and chowns the session directory to
+// the runtime user. The runtime container itself never runs as root.
 func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) {
 	spec = spec.withIsolationDefaults()
 	if err := spec.Validate(); err != nil {
@@ -178,7 +183,16 @@ func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) 
 	}
 	spec = spec.withResourceDefaults()
 
-	resp, body, err := p.do(ctx, http.MethodPost, "/containers/create", nil, newCreateRequest(spec))
+	if err := p.ensureSessionVolumeWritable(ctx, spec); err != nil {
+		return "", err
+	}
+	return p.createAndStart(ctx, newCreateRequest(spec))
+}
+
+// createAndStart is the create+start half of a launch. It is shared by the
+// session initializer and the real sandbox container.
+func (p *DockerProvider) createAndStart(ctx context.Context, request dockerCreateRequest) (string, error) {
+	resp, body, err := p.do(ctx, http.MethodPost, "/containers/create", nil, request)
 	if err != nil {
 		return "", err
 	}
@@ -209,6 +223,92 @@ func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) 
 		p.removeBestEffort(created.ID)
 		return "", dockerResponseError("start container", startResp, startBody)
 	}
+}
+
+// ensureSessionVolumeWritable runs a one-shot root container on the session
+// volume to chown the session directory to the runtime user. A named volume is
+// created root-owned, which makes a non-root runtime fail its first session
+// write; the init fixes ownership without ever making the runtime itself root.
+func (p *DockerProvider) ensureSessionVolumeWritable(ctx context.Context, spec Spec) error {
+	mount, ok := spec.SessionMount()
+	if !ok {
+		return nil
+	}
+	user := strings.TrimSpace(spec.Isolation.User)
+	if user == "" {
+		user = DefaultUser
+	}
+	// The user and path travel as positional parameters to `sh -c`, so neither
+	// is re-parsed as shell syntax.
+	request := dockerCreateRequest{
+		Image:      spec.Image,
+		User:       InitUser,
+		WorkingDir: "/",
+		Entrypoint: []string{"/bin/sh", "-c", `chown -R -- "$0" "$1"`, user, mount.Target},
+		Labels:     sessionInitLabels(spec),
+		Mounts: []dockerMount{{
+			Type:   mount.Type,
+			Source: mount.Source,
+			Target: mount.Target,
+		}},
+		HostConfig: dockerHostConfig{
+			ReadonlyRootfs: true,
+			NetworkMode:    NetworkNone,
+		},
+	}
+
+	id, err := p.createAndStart(ctx, request)
+	if err != nil {
+		return fmt.Errorf("sandbox: initialize session volume: %w", err)
+	}
+	// The init container is removed once it exits, on success and failure alike.
+	defer p.removeBestEffort(id)
+
+	status, err := p.waitContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sandbox: initialize session volume: %w", err)
+	}
+	if status != 0 {
+		return fmt.Errorf("sandbox: initialize session volume: init exited with status %d", status)
+	}
+	return nil
+}
+
+// sessionInitLabels marks the one-shot initializer as a managed container and
+// carries the run/session labels, so a control plane that crashes mid-init can
+// still discover and reap it instead of leaking a root container.
+func sessionInitLabels(spec Spec) map[string]string {
+	labels := map[string]string{LabelManaged: ManagedSandbox}
+	for _, key := range []string{LabelRun, LabelSession} {
+		if value := strings.TrimSpace(spec.Labels[key]); value != "" {
+			labels[key] = value
+		}
+	}
+	return labels
+}
+
+// waitContainer blocks until the container exits and returns its exit status.
+func (p *DockerProvider) waitContainer(ctx context.Context, id string) (int64, error) {
+	resp, body, err := p.do(ctx, http.MethodPost, containerPath(id, "/wait"), nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, dockerResponseError("wait container", resp, body)
+	}
+	var waited struct {
+		StatusCode int64 `json:"StatusCode"`
+		Error      *struct {
+			Message string `json:"Message"`
+		} `json:"Error"`
+	}
+	if err := json.Unmarshal(body, &waited); err != nil {
+		return 0, fmt.Errorf("docker: decode wait response: %w", err)
+	}
+	if waited.Error != nil && strings.TrimSpace(waited.Error.Message) != "" {
+		return waited.StatusCode, errors.New(waited.Error.Message)
+	}
+	return waited.StatusCode, nil
 }
 
 // Stop force-removes the container. A container that is already gone is not an
@@ -326,6 +426,7 @@ type dockerCreateRequest struct {
 	WorkingDir string            `json:"WorkingDir,omitempty"`
 	Env        []string          `json:"Env,omitempty"`
 	Labels     map[string]string `json:"Labels,omitempty"`
+	Entrypoint []string          `json:"Entrypoint,omitempty"`
 	Mounts     []dockerMount     `json:"Mounts,omitempty"`
 	HostConfig dockerHostConfig  `json:"HostConfig"`
 }

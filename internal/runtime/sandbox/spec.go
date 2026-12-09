@@ -49,6 +49,11 @@ const (
 	// not run as root, so this is the default and root is rejected outright.
 	DefaultUser = "65534:65534"
 
+	// InitUser is the root identity of the one-shot session-volume initializer.
+	// It exists only to chown the mounted volume to the sandbox user before the
+	// runtime starts; the runtime itself still runs as a non-root user.
+	InitUser = "0:0"
+
 	// NetworkNone denies all egress. A sandbox that must call back to the
 	// gateway attaches a dedicated, egress-filtered network instead; an
 	// allowlist is only meaningful on such a network.
@@ -106,6 +111,18 @@ type Spec struct {
 	Resources Resources
 	Isolation Isolation
 	Labels    map[string]string
+}
+
+// SessionMount returns the mount that carries the durable session volume, if
+// the spec has one. It is what the one-shot initializer chowns before the
+// runtime starts.
+func (s Spec) SessionMount() (Mount, bool) {
+	for _, mount := range s.Mounts {
+		if mount.Target == SessionPath {
+			return mount, true
+		}
+	}
+	return Mount{}, false
 }
 
 // Options are the caller-controlled parts of a sandbox container. The session
