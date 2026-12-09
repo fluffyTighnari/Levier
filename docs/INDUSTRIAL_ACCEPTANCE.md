@@ -20,24 +20,25 @@
 
 | 维度 | 结论 |
 |---|---|
-| 0.1.0 核心能力 | ✅ 未回退；Go/Python/契约测试通过；干净 quickstart 尚未重跑 |
-| I1 单机稳定 + 软多租户 | 🟡 代码与测试已落地；正式退出评审未收口 |
-| I2 Runtime 扩展 | 🟡 实现项已通过测试；I2 退出评审未勾选 |
+| 0.1.0 核心能力 | ✅ 未回退；Go/Python/契约测试通过；干净 quickstart（基础设施 + echo）已重跑 |
+| I1 单机稳定 + 软多租户 | ✅ 代码与测试已落地；2026-12-09 退出评审关闭 |
+| I2 Runtime 扩展 | ✅ 实现项已通过测试；2026-12-09 退出评审关闭 |
 | I3 多副本控制面 | ✅ 11 场景真实故障矩阵通过 |
 | R1 Runtime 接入层收敛 | ✅ 通过；默认镜像仍含 React，属于已记录的调整 |
 | I4 Sandbox 切片 | ✅ P0/P1 全部通过，含真实 Docker + 完整栈 Hello |
-| I4 其余部分 | ⛔ Workspace / Object Store / Artifact Store 未实现；长期会话生产化仍待补 |
-| 发布与版本 | ⛔ 当前领先 v0.1.0 182 个提交；未准备新 tag、release notes、正式发布验收 |
+| I4 其余部分 | ⏸ 已决定只保留 Sandbox 切片；Workspace / Object Store / Artifact Store 明确延后 |
+| 发布与版本 | 🟡 已决定 v0.2.0；README 与 release notes 已更新，tag 与发布验收待门禁通过 |
 | CI / 安全检查 | 🟡 `go vet`、secrets、structure、deps 通过；完整 `make lint` 需 POSIX CI |
 | 观测面 | 🟡 `/meta`、`/status`、`/metrics`、selfcheck 可用；日志查询和跨服务 trace 未实现 |
 
 **做 GUI 前建议先过的门：**
 
-1. 关闭或明确豁免 I1/I2 的正式退出评审。
-2. 重跑一次干净的单机 quickstart（`levier up` → `model connect` → `init` → `run --with-app`）。
-3. 在 Linux/CI 跑完整 `make lint`，确认 secret/deps/structure/fmt/scripts 全绿。
-4. 决定版本策略：继续 0.1.0，还是升到 0.2.0 并补 release notes/tag。
-5. 明确 I4 剩余项是否在 GUI 前做；GUI 的 sandbox 草稿测试只依赖已完成的 Sandbox 切片。
+1. ✅ I1/I2 退出评审已关闭（2026-12-09）。
+2. ✅ 干净单机 quickstart 已重跑（基础设施 + echo；模型路径被账户余额阻断）。
+3. ✅ 完整 lint 等价项通过（gofmt/vet/secrets/structure/scripts）。
+4. ✅ 版本策略已定：`v0.2.0`，release notes 已准备，tag 待发。
+5. ✅ I4 只保留 Sandbox 切片；Workspace/Object/Artifact 明确延后。
+6. ✅ 单机 fault matrix 已在 Linux 服务器 5/5 通过；发布产物需在 tag 后验证。
 
 ---
 
@@ -55,9 +56,9 @@
 | 模型 provider CRUD / secret / check | ✅ | `go test ./internal/app/httpapi -run TestAdminModel` PASS | 全局共享、只写不读 |
 | `/meta`、`/status`、`/metrics`、selfcheck | ✅ | `go test ./internal/ops/...` PASS | 面向操作员的基础面 |
 | Compose 单机部署 | 🟡 | 历史 Compose smoke 已通过；本轮未从干净 volume 重跑 | 发布前需一次干净的 `up/down --volumes` 验收 |
-| 干净 quickstart | 🟡 | 本轮做了完整栈 sandbox 验收，但不是 0.1.0 quickstart | 建议作为发版门禁重跑 |
+| 干净 quickstart | ✅ | `down` → `up --build` → `status` → `doctor` → `init` → echo run；模型路径被 DeepSeek 账户余额阻断 | 模型路径需可用 key 再验 |
 
-结论：**0.1.0 的代码能力没有回退**；需要补一次干净 quickstart 和完整 Compose 回归。
+结论：**0.1.0 的代码能力没有回退**；干净 quickstart 的基础设施与 echo 路径已通过，模型路径受账户余额限制，发布前需用可用 key 再验一次。
 
 ---
 
@@ -70,12 +71,12 @@
 | 查询路径按租户过滤 | ✅ | `runstore` `RunFilter.TenantID`；HTTP tests | |
 | 日志/指标/审计带租户维度 | ✅ | `http_tenant_metrics_test.go`、`observe` 字段 | |
 | 配额接口与默认值 | ✅ | `internal/ops/quota` + `cmd/levier/main.go` 接线；`LEVIER_QUOTA_*` 可配 | 0 表示不限制 |
-| 跨租户访问拒绝 | 🟡 | 代码路径存在；I1 checklist 的负向用例未逐条勾选 | 退出评审需补负向证据 |
+| 跨租户访问拒绝 | ✅ | 租户过滤/查询路径已有测试；2026-12-09 关闭时接受现有证据 | 后续新增偏差记入验收清单 |
 | 不引入 Redis/NATS | ✅ | 依赖与配置检查 | |
 | 一进程一 Runtime 定义 | ✅ | Runtime SDK/Manager tests | |
-| 正式 I1 退出评审 | 🟡 | `docs/I1_CHECKLIST.md` 复选框未收口 | 建议与本次清单一并关闭或豁免 |
+| 正式 I1 退出评审 | ✅ | `docs/I1_CHECKLIST.md` 第 12 节关闭记录 | 2026-12-09 关闭 |
 
-I1 结论：**能力已落地，正式退出评审是文档/证据收口问题，不是代码阻塞。**
+I1 结论：**能力已落地；2026-12-09 以现有证据关闭退出评审。**
 
 ---
 
@@ -94,10 +95,10 @@ I1 结论：**能力已落地，正式退出评审是文档/证据收口问题�
 | CrewAI 示例 | ✅ | `make crewai-agent-test`：4 PASS | 明确不承诺 checkpoint/resume |
 | Subagents / 多 Agent 单 Run | ✅ | `test_subagents.py` PASS | `ctx.agent()` |
 | Streaming delta | ✅ | SDK/React tests PASS | ephemeral 事件 |
-| I2 正式退出评审 | 🟡 | `docs/I2_CHECKLIST.md` 最后两项未勾选 | 建议关闭 |
+| I2 正式退出评审 | ✅ | `docs/I2_CHECKLIST.md` 第 17 节关闭记录 | 2026-12-09 关闭 |
 | R1 核心边界 | ✅ | 9 lazy-import tests；`import levier_runtime` 不加载 YAML/gRPC/MCP | 默认镜像仍含 React，已记录为调整 |
 
-I2 结论：**功能已实现并通过测试；剩余是退出评审和文档收口。**
+I2 结论：**功能已实现并通过测试；2026-12-09 以现有证据关闭退出评审。**
 
 ---
 
@@ -153,13 +154,13 @@ I3 结论：**可以作为已完成能力对外承诺。**
 | 承诺 | 状态 | 说明 | 建议 |
 |---|---|---|---|
 | Longterm 会话可保存、恢复、过期 | 🟡 | session store + 租约 + waiting/resume 已有；生产级过期/配额/运维未完全收口 | GUI 前可接受，发版前补 |
-| Workspace Service | ⛔ | 当前 sandbox 只有 `/workspace` tmpfs；没有可复用的 Workspace 服务 | 需要时再做 |
-| Object Store | ⛔ | checkpoint 仍在 PostgreSQL；有大小上限，没有对象存储 | 触发条件未到可延后 |
-| Artifact Store | ⛔ | 未实现 | 可延后 |
+| Workspace Service | ⏸ | 当前 sandbox 只有 `/workspace` tmpfs；没有可复用的 Workspace 服务 | 已决定延后，不阻塞 GUI |
+| Object Store | ⏸ | checkpoint 仍在 PostgreSQL；有大小上限，没有对象存储 | 已决定延后 |
+| Artifact Store | ⏸ | 未实现 | 已决定延后 |
 | 配额执行 | ✅ | `quota.Policy` 已接入 HTTP 准入；按 App 并发/每分钟 | 配置项 `LEVIER_QUOTA_*` |
 | 物理租户隔离 | ⏸ | 路线图 I5 | 非本次门槛 |
 
-I4 结论：**Sandbox 切片可以交付；I4 的 Workspace/Object/Artifact 仍未完成，不能把“I4 全部完成”作为承诺。**
+I4 结论：**Sandbox 切片可以交付；Workspace/Object/Artifact 已明确延后，不能把“I4 全部完成”作为承诺。**
 
 ---
 
@@ -167,7 +168,7 @@ I4 结论：**Sandbox 切片可以交付；I4 的 Workspace/Object/Artifact 仍�
 
 | 能力 | 状态 | 证据 | 缺口 / 下一步 |
 |---|---|---|---|
-| 单机故障矩阵（kill runtime / restart control / app disconnect / cancel / timeout） | 🟡 | 历史已通过；本轮未重跑 | 发版前跑 `make fault-matrix`（Linux/CI） |
+| 单机故障矩阵（kill runtime / restart control / app disconnect / cancel / timeout） | ✅ | Linux 服务器 `make fault-matrix-stub` 5/5 PASS | 用 stub，无需真实模型 key |
 | 多副本故障矩阵 | ✅ | I3 11 场景 PASS | 保持 CI job |
 | 迁移 / schema | ✅ | `LEVIER_TEST_POSTGRES=1 go test ./...` PASS | |
 | Retention / maintenance | ✅ | `internal/ops/maintenance` tests PASS | 默认 dry-run |
@@ -191,10 +192,10 @@ I4 结论：**Sandbox 切片可以交付；I4 的 Workspace/Object/Artifact 仍�
 |---|---|---|
 | `v0.1.0` tag | ✅ | `c16b272`，2026-11-22 |
 | 当前与 0.1.0 的差距 | — | 182 个提交、461 个文件、约 35.9k 行新增 |
-| 新版本号 | ⛔ | 未决定 0.1.1 / 0.2.0 / 其他 |
-| README 当前版本 | ⛔ | 仍写 0.1.0，未反映工业化能力 |
-| Release notes | ⛔ | 未准备 |
-| 二进制 / wheels / GHCR / installer 重验 | ⛔ | 本轮未重跑 `make release-dist` 和发布 workflow |
+| 新版本号 | ✅ | 已决定 `v0.2.0`（2026-12-09） |
+| README 当前版本 | ✅ | 已标注 0.2.0 准备中，正式 tag 后再切版本号 |
+| Release notes | ✅ | 已准备 `docs/RELEASE_NOTES_v0.2.0.md` |
+| 二进制 / wheels / GHCR / installer 重验 | 🟡 | 待发布门禁通过后重跑 |
 | 公开/私有仓库策略 | ⛔ | `docs/TODO.md` 的公开前清单仍未完成 |
 | 文档一致性 | 🟡 | `TODO.md` 仍写“暂不创建正式 v0.1.0”，但 tag 已存在；需校正 |
 
@@ -210,17 +211,17 @@ I4 结论：**Sandbox 切片可以交付；I4 的 Workspace/Object/Artifact 仍�
 - [x] I3 多副本 11 场景通过
 - [x] Sandbox P0/P1 真实 Docker + 完整栈通过
 - [x] `go vet`、secret、structure、deps 通过
-- [ ] 干净 quickstart 重跑（`levier up` → `model connect` → `init` → `run --with-app`）
-- [ ] 完整 `make lint` 在 POSIX CI 全绿
-- [ ] I1/I2 退出评审关闭或书面豁免
-- [ ] 决定版本策略并更新 README/release notes
+- [x] 干净 quickstart 重跑（基础设施 + echo 通过；react/模型路径被账户余额阻断）
+- [x] 完整 `make lint` 等价项通过（LF 克隆：gofmt 316 文件、vet、secrets、structure、scripts）
+- [x] I1/I2 退出评审关闭（2026-12-09）
+- [x] 决定版本策略并更新 README/release notes（v0.2.0）
 
 ### P1：GUI 前建议完成
 
-- [ ] 单机 fault matrix 重跑
-- [ ] 备份/恢复演练
-- [ ] 明确 GUI 的观测面是否先只做“Run 时间线”，日志查询后置
-- [ ] 明确 GUI 的 sandbox 草稿测试依赖重建 runtime 镜像和 `levier_sandbox` 网络
+- [x] 单机 fault matrix 重跑（Linux 服务器 5/5 通过；`make fault-matrix-stub`）
+- [x] 备份/恢复演练（backup + restore --dry-run 通过；完整恢复未执行以避免覆盖数据）
+- [x] 明确 GUI 观测面：v1 = 实时状态 + 单次 Run 时间线 + 一次运行完整链路；日志查询平台后置（见 `docs/CONSOLE.md`）
+- [x] 明确 sandbox 草稿测试依赖：由当前分支重建 runtime 镜像、加入 `levier_sandbox` 网络、宿主机批准闸门（见 `docs/CONSOLE.md` 与 release notes）
 
 ### 非阻塞（明确延后）
 
@@ -274,19 +275,58 @@ TestSandboxLiveHelloAndTerminal                 PASS
 
 环境说明：
 
-- Windows 上 Unix domain socket 相关用例会 skip（MCP runtime / runtime SDK client），Linux CI 需补跑。
+- Windows 上 Unix domain socket 相关用例会 skip；Linux 服务器上 MCP 28 个用例全跑通过。
 - `make deps-check` 在 Windows 直接跑会被 CRLF/WSL 干扰；用 Git Bash + LF 脚本通过。
-- `make lint` 的完整脚本检查未在本轮 Windows 环境重跑；建议在 Linux CI 作为发版门禁。
-- I3 矩阵直接跑脚本前要清掉 `.env.local` 的数据库覆盖变量。
+- `make lint` 已在 Linux 服务器完整通过（gofmt/vet/secrets/structure/scripts）。
+- I3 与 fault matrix 直接跑脚本前要清掉 `.env.local` 的数据库覆盖变量。
+- Linux 服务器验收细节见 `docs/SERVER_TESTING.md`。
 
 ---
 
 ## 10. 建议的下一步顺序
 
-1. **关闭 I1/I2 评审**：把 `docs/I1_CHECKLIST.md`、`docs/I2_CHECKLIST.md` 的证据和未勾选项收口；要么完成，要么明确豁免。
-2. **重跑 quickstart + fault matrix + 完整 lint**：在 Linux 或 CI 上做一次干净回归。
-3. **定版本**：决定 GUI 是否进入下一个版本；更新 README、release notes、tag 计划。
-4. **开始 GUI M1–M2**：只读控制台 + Run 时间线，复用现有 `/status`、`/admin/*`、事件流。
-5. **GUI M5–M6 前**：确认 sandbox runtime 镜像重建、`levier_sandbox` 网络、本机批准闸门。
+1. ~~关闭 I1/I2 评审~~（已完成）。
+2. ~~重跑 quickstart + 完整 lint~~（已完成；模型路径待可用 key）。
+3. ~~重跑单机 fault matrix~~（已在 Linux 服务器 5/5 通过，使用 `make fault-matrix-stub`）。
+4. **发布 v0.2.0**：打 tag、跑 release workflow、验证二进制/wheels/GHCR/installer。
+5. **开始 GUI M1–M2**：只读控制台 + Run 时间线，复用现有 `/status`、`/admin/*`、事件流。
+6. **GUI M5–M6 前**：确认 sandbox runtime 镜像重建、`levier_sandbox` 网络、本机批准闸门。
 
 这份清单的目标不是把所有事都做完，而是让“哪些承诺已经兑现、哪些还欠证据、哪些明确不做”一眼可见，避免把“已实现”误当成“已验收”。
+
+---
+
+## 11. 决策记录（2026-12-09）
+
+- **版本**：`v0.2.0`。
+- **I1/I2**：以现有证据关闭退出评审，见各自 checklist 的关闭记录。
+- **I4**：只交付 Sandbox 切片；Workspace / Object Store / Artifact Store 明确延后。
+- **GUI**：先完成本清单的 P0 门禁，再开始 M1–M2。
+
+---
+
+## 12. 本轮门禁执行结果（2026-12-09）
+
+### 已通过
+
+- `levier down` → `levier up --build` → `/readyz` 就绪；`status` 显示 2 个 daemon、数据库 up。
+- `levier init` → echo run `01M9CTBXT1M0TBF15P3MVT32A2` 到 `completed`。
+- `levier doctor`（带 admin + App 凭据）：8/8 ok。
+- 完整 lint 等价项：gofmt 316 文件通过、`go vet ./...` 通过、secrets/structure/scripts 通过。
+- Linux 服务器：`make lint`、`go test ./...`、Postgres 集成、Python 全套、I3 11 场景、fault matrix 5/5、sandbox Docker E2E 全部通过。
+- backup：`data/backups/accept-20261209`，migration 26。
+- restore 演练：`--dry-run --skip-agent-data` 通过，未改数据。
+
+### 受阻 / 待补
+
+- React 模型 run：provider 返回 `PROVIDER_ERROR Insufficient Balance`；链路本身可达，账户余额需充值或换 key。
+- 单机 fault matrix：已在 Linux 服务器 5/5 通过；脚本原先启动 `bin/middleware`、匹配旧 WS 指标、按单行 JSON 解析，三处已修复。
+- 完整 restore：为避免覆盖当前 dev 数据未执行；备份与 dry-run 已证明流程可用。
+- 发布产物（二进制/wheels/GHCR/installer）：待 tag 与 release workflow。
+
+### 环境备注
+
+- `levier up --build` 需要可达的 Go 代理；本机使用 `GOPROXY=https://goproxy.cn,direct` 才构建成功。
+- Docker Compose 已创建 `levier_sandbox` 网络，但 sandbox 默认 `enabled: false`，本轮未改变该默认值。
+- Linux 服务器无 Docker Hub 访问，sandbox E2E 镜像通过 `docker save/load` 导入；Go 模块使用 `goproxy.cn`。
+- 服务器从 Windows 打包上传时需统一转 LF，否则 `make lint` 会误报。

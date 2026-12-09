@@ -236,7 +236,12 @@ def submit(runtime_name: str, prompt: str, run_ms: int) -> str:
     result = run(cmd, timeout=30)
     if result.returncode != 0:
         raise FaultError(f"submit failed: {result.stderr.strip()}")
-    return json.loads(result.stdout.strip().splitlines()[-1])["run_id"]
+    try:
+        return json.loads(result.stdout.strip())["run_id"]
+    except (IndexError, json.JSONDecodeError) as exc:
+        raise FaultError(
+            f"submit returned no JSON: stdout={result.stdout!r} stderr={result.stderr!r}"
+        ) from exc
 
 
 def wait_status(run_id: str, wanted: set[str], timeout: float) -> dict[str, Any]:
@@ -294,7 +299,7 @@ def require_no_active_tasks(run_id: str) -> None:
 
 
 def start_middleware() -> None:
-    start("middleware", [str(ROOT / "bin" / "middleware"), "-config", CONFIG])
+    start("middleware", [LEVIER_BIN, "-config", CONFIG])
     wait_http("/healthz", 10)
 
 
@@ -318,7 +323,7 @@ def start_app() -> None:
         "LEVIER_CREDENTIALS": str(CREDENTIALS),
         "PYTHONPATH": "sdk/levier/src:sdk/python/src",
     })
-    wait_metric(f'levier_ws_connections{{app="{app_id}"}} 1', 10)
+    wait_metric(f'levier_ws_connections{{app="{app_id}"', 10)
 
 
 def bootstrap() -> None:

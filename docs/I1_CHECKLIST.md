@@ -112,4 +112,14 @@
 | 完整配额执行 | 未开始 | 放到 I4 |
 | HTTP 指标租户标签 | 已完成 | 通过请求上下文和响应装饰传递 |
 | PostgreSQL 集成测试 | 已完成 | 本地临时 Postgres 全量通过 |
-| I1 退出验收 | 待评审 | 代码基础已完成，等待合并和验收 |
+| I1 退出验收 | 已完成 | 2026-12-09 以现有证据关闭，见第 12 节 |
+
+---
+
+## 12. 退出评审关闭（2026-12-09）
+
+状态：**Closed**。
+
+- 证据：`docs/INDUSTRIAL_ACCEPTANCE.md` 第 2 节；`go test ./...`、`LEVIER_TEST_POSTGRES=1 go test ./...`、`internal/ops/quota` 与 tenant metrics 测试。
+- 说明：本清单的检查项是实现期计划；实现与状态表已在 `INDUSTRIAL_ROADMAP.md` 与验收清单中核对。后续新增偏差记入 `INDUSTRIAL_ACCEPTANCE.md`，不再重开本清单。
+- 已接受的范围：I1 只做软多租户；物理隔离和完整计费仍在 I5。

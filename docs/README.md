@@ -58,6 +58,8 @@ MAP.md          仓库地图
 | 文档 | 内容 |
 |---|---|
 | `RELEASE.md` | release 构建、checksums、tag 与发布流程 |
+| `RELEASE_NOTES_v0.2.0.md` | v0.2.0 发布说明、升级步骤与已知限制 |
+| `SERVER_TESTING.md` | 裸 Linux 服务器从零验收：环境、命令、结果与注意事项 |
 | `adr/` | 历史架构决策记录 |
 | `api/openapi.yaml` | HTTP API 契约 |
 

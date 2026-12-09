@@ -517,4 +517,14 @@ Runtime：Driver、能力声明、自定义事件、Runtime-local 工具
 | Resume payload 迁移 | 已完成 | `0017_resume_payload.sql` |
 | PostgreSQL waiting/resume 集成 | 已完成 | 真实 PostgreSQL 保存 checkpoint、waiting、resume、attempt+1 |
 | I2.6 加固 | 已完成 | 指标、日志、迁移、集成测试和文档已补 |
-| I2 退出评审 | 待开始 | 功能与加固项已完成，等待评审 |
+| I2 退出评审 | 已完成 | 2026-12-09 以现有证据关闭，见第 17 节 |
+
+---
+
+## 17. 退出评审关闭（2026-12-09）
+
+状态：**Closed**。
+
+- 证据：`docs/INDUSTRIAL_ACCEPTANCE.md` 第 3 节；runtime-sdk 160 tests、LangGraph 9、CrewAI 4、agent_core 19、Postgres checkpoint/resume tests。
+- 说明：I2 实现项已完成；I3 范围确认已在 I3 checklist 完成。
+- 已接受的范围：CrewAI 不承诺 checkpoint/resume；sandbox 属于 I4。

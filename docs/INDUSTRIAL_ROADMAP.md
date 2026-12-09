@@ -363,6 +363,8 @@ I3.1–I3.6 退出评审通过后启动。若 I4 设计提前启动，至少先�
 - 大状态和 artifact 不进入数据库主表；
 - 租户配额可以生效。
 
+**落地状态（2026-12-09）**：Sandbox Provider / Launcher / Reaper、真实 Docker E2E、完整栈 Hello 已完成；Workspace Service、Object Store、Artifact Store 仍未实现，I4 不宣称全部完成。
+
 ## 11. I5：SaaS 规模版
 
 **目标**
@@ -428,8 +430,8 @@ I3.1–I3.6 退出评审通过后启动。若 I4 设计提前启动，至少先�
 
 - `docs/adr/0001`–`0004` 是历史设计记录，继续保留。
 - 本次新增的 Runtime、App、Control Plane 决策已合并到本文。
-- I1 执行清单：`docs/I1_CHECKLIST.md`，代码基础已完成，等待退出评审。
-- I2 执行计划：`docs/I2_CHECKLIST.md`，当前详细计划。
+- I1 执行清单：`docs/I1_CHECKLIST.md`，2026-12-09 退出评审关闭。
+- I2 执行计划：`docs/I2_CHECKLIST.md`，2026-12-09 退出评审关闭。
 - I3 执行计划：`docs/I3_CHECKLIST.md`，多副本控制面阶段已完成。
 - R1 执行项：见 `docs/I3_CHECKLIST.md` 第 11 节，I3 退出后启动。
 - 后续 checklist 不重新定义本文决策；范围变化先改本文。
@@ -444,3 +446,4 @@ I3.1–I3.6 退出评审通过后启动。若 I4 设计提前启动，至少先�
 | 2026-11-26 | I3 多副本退出评审通过；增加 2×control/2×runtime-gateway/2×app-gateway 故障矩阵；internal 按层归纳 |
 | 2026-11-27 | 能力模型替代单一 runtime 类型（可叠加）；checkpoint 分 run/session 两域；React 具备 waiting |
 | 2026-11-28 | R1 收尾：SDK 不再顶层加载 MCP；补 CrewAI 示例；记录三处按实际形态调整的退出条件 |
+| 2026-12-09 | I1/I2 退出评审关闭；Sandbox P0/P1 完成并真实 Docker 验收；I4 Workspace/Object/Artifact 明确延后；v0.2.0 进入发布准备 |
