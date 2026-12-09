@@ -255,6 +255,13 @@ func (p *DockerProvider) ensureSessionVolumeWritable(ctx context.Context, spec S
 		HostConfig: dockerHostConfig{
 			ReadonlyRootfs: true,
 			NetworkMode:    NetworkNone,
+			// The initializer is the only root process; it keeps just the
+			// capabilities chown -R needs (change ownership, traverse and stat
+			// files it does not own) and nothing else.
+			CapDrop:     []string{DefaultCapDrop},
+			CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"},
+			SecurityOpt: []string{DefaultSecurityOpt},
+			IpcMode:     DefaultIpcMode,
 		},
 	}
 
@@ -445,6 +452,10 @@ type dockerHostConfig struct {
 	ReadonlyRootfs bool              `json:"ReadonlyRootfs,omitempty"`
 	Tmpfs          map[string]string `json:"Tmpfs,omitempty"`
 	NetworkMode    string            `json:"NetworkMode,omitempty"`
+	CapDrop        []string          `json:"CapDrop,omitempty"`
+	CapAdd         []string          `json:"CapAdd,omitempty"`
+	SecurityOpt    []string          `json:"SecurityOpt,omitempty"`
+	IpcMode        string            `json:"IpcMode,omitempty"`
 }
 
 func newCreateRequest(spec Spec) dockerCreateRequest {
@@ -460,6 +471,9 @@ func newCreateRequest(spec Spec) dockerCreateRequest {
 			ReadonlyRootfs: true,
 			Tmpfs:          spec.Isolation.Tmpfs,
 			NetworkMode:    strings.TrimSpace(spec.Isolation.Network.Mode),
+			CapDrop:        append([]string(nil), spec.Isolation.CapDrop...),
+			SecurityOpt:    append([]string(nil), spec.Isolation.SecurityOpt...),
+			IpcMode:        strings.TrimSpace(spec.Isolation.IpcMode),
 		},
 	}
 

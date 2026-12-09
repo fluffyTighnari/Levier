@@ -49,6 +49,10 @@ type createBody struct {
 		ReadonlyRootfs bool              `json:"ReadonlyRootfs"`
 		Tmpfs          map[string]string `json:"Tmpfs"`
 		NetworkMode    string            `json:"NetworkMode"`
+		CapDrop        []string          `json:"CapDrop"`
+		CapAdd         []string          `json:"CapAdd"`
+		SecurityOpt    []string          `json:"SecurityOpt"`
+		IpcMode        string            `json:"IpcMode"`
 	} `json:"HostConfig"`
 }
 
@@ -398,6 +402,56 @@ func TestDockerProviderAppliesDefaultResourcesToDirectSpec(t *testing.T) {
 	}
 	if created.HostConfig.NetworkMode != sandbox.NetworkNone {
 		t.Errorf("create NetworkMode = %q, want %q even for a direct spec", created.HostConfig.NetworkMode, sandbox.NetworkNone)
+	}
+}
+
+// Capability hardening (P1-2) must reach the engine: the sandbox drops all
+// capabilities, refuses privilege escalation, and gets its own IPC namespace.
+// The one-shot session initializer keeps only what chown needs.
+func TestDockerProviderAppliesCapabilityHardening(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+
+	spec, err := sandbox.SessionSpec(sandbox.Options{Image: "levier-react:1.4.2", RunID: "run-hardening"})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	if _, err := provider.Launch(context.Background(), spec); err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	initCreated := engine.initCreated
+	engine.mu.Unlock()
+
+	if len(created.HostConfig.CapDrop) != 1 || created.HostConfig.CapDrop[0] != sandbox.DefaultCapDrop {
+		t.Errorf("create CapDrop = %v, want [%s]", created.HostConfig.CapDrop, sandbox.DefaultCapDrop)
+	}
+	if !contains(created.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt) {
+		t.Errorf("create SecurityOpt = %v, want %s", created.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt)
+	}
+	if created.HostConfig.IpcMode != sandbox.DefaultIpcMode {
+		t.Errorf("create IpcMode = %q, want %q", created.HostConfig.IpcMode, sandbox.DefaultIpcMode)
+	}
+
+	if !contains(initCreated.HostConfig.CapDrop, sandbox.DefaultCapDrop) {
+		t.Errorf("init CapDrop = %v, want %s", initCreated.HostConfig.CapDrop, sandbox.DefaultCapDrop)
+	}
+	if !contains(initCreated.HostConfig.CapAdd, "CHOWN") {
+		t.Errorf("init CapAdd = %v, want CHOWN for the chown initializer", initCreated.HostConfig.CapAdd)
+	}
+	if !contains(initCreated.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt) {
+		t.Errorf("init SecurityOpt = %v, want %s", initCreated.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt)
+	}
+	if initCreated.HostConfig.IpcMode != sandbox.DefaultIpcMode {
+		t.Errorf("init IpcMode = %q, want %q", initCreated.HostConfig.IpcMode, sandbox.DefaultIpcMode)
 	}
 }
 

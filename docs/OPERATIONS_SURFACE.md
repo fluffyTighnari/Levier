@@ -312,6 +312,14 @@ sandbox:
 网关，但没有公网 egress。若控制面跑在宿主机而非 compose，需要自行创建同名网络并
 让控制面/网关加入。只想跑隔离测试、不需要回连时，显式设 `network: "none"`。
 
+**容器加固**：每个 sandbox 容器都以非 root（`65534:65534`）运行，rootfs 只读，
+`/workspace` 与 `/tmp` 为 tmpfs，并带 `--cap-drop ALL`、`--security-opt
+no-new-privileges`、`--ipc none` 以及内存/CPU/PID 限制。runtime 不需要任何额外
+Linux capability；一次性会话卷初始化容器是唯一的 root 进程，仅保留 `chown` 所需的
+`CHOWN`/`DAC_OVERRIDE`/`FOWNER` 三个 capability。可用
+`docker inspect <container> --format '{{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.IpcMode}}'`
+核对。
+
 - `LEVIER_SANDBOX_ENABLED` / `LEVIER_SANDBOX_IMAGE` / `LEVIER_SANDBOX_GATEWAY_ADDR` — 开关、镜像、回连地址。
 - `LEVIER_SANDBOX_DOCKER_HOST` / `LEVIER_SANDBOX_DOCKER_API_VERSION` — Docker endpoint 与 API 版本覆盖。Windows（Docker Desktop）不配置时默认连 `npipe:////./pipe/dockerDesktopLinuxEngine`，也可显式写 `npipe://` 端点；非 Windows 主机收到 `npipe://` 会返回明确错误并提示改用 `tcp://` 代理（如 `socat TCP-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock`）。
 - `LEVIER_SANDBOX_NETWORK` — 容器网络模式；默认 `levier_sandbox`（专用用户定义网络），`none` 仅用于隔离测试，此时容器无法回连网关、Hello 会失败。

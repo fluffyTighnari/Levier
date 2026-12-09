@@ -205,6 +205,15 @@ func TestSessionSpecHardensByDefault(t *testing.T) {
 	if spec.Isolation.Network.Mode != NetworkNone {
 		t.Errorf("Isolation.Network.Mode = %q, want %q", spec.Isolation.Network.Mode, NetworkNone)
 	}
+	if !reflect.DeepEqual(spec.Isolation.CapDrop, []string{DefaultCapDrop}) {
+		t.Errorf("Isolation.CapDrop = %v, want [%s]", spec.Isolation.CapDrop, DefaultCapDrop)
+	}
+	if !reflect.DeepEqual(spec.Isolation.SecurityOpt, []string{DefaultSecurityOpt}) {
+		t.Errorf("Isolation.SecurityOpt = %v, want [%s]", spec.Isolation.SecurityOpt, DefaultSecurityOpt)
+	}
+	if spec.Isolation.IpcMode != DefaultIpcMode {
+		t.Errorf("Isolation.IpcMode = %q, want %q", spec.Isolation.IpcMode, DefaultIpcMode)
+	}
 	if err := spec.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
 	}
@@ -261,6 +270,10 @@ func TestValidateRejectsUnsafeIsolation(t *testing.T) {
 		"relative tmpfs":      func(s *Spec) { s.Isolation.Tmpfs["data"] = "rw" },
 		"root tmpfs":          func(s *Spec) { s.Isolation.Tmpfs["/"] = "rw" },
 		"empty network":       func(s *Spec) { s.Isolation.Network.Mode = " " },
+		"empty capability":    func(s *Spec) { s.Isolation.CapDrop = []string{" "} },
+		"no capabilities":     func(s *Spec) { s.Isolation.CapDrop = nil },
+		"empty security opt":  func(s *Spec) { s.Isolation.SecurityOpt = []string{" "} },
+		"empty ipc":           func(s *Spec) { s.Isolation.IpcMode = " " },
 		"allowlist no filter": func(s *Spec) { s.Isolation.Network.Allowlist = []string{"levier:9090"} },
 		"empty allowlist": func(s *Spec) {
 			s.Isolation.Network.Mode = "levier_sandbox"
@@ -314,6 +327,9 @@ func TestRunArgsRenderIsolation(t *testing.T) {
 		{"--tmpfs", WorkspacePath + ":" + defaultWorkspaceTmpfs},
 		{"--tmpfs", TempPath + ":" + defaultTempTmpfs},
 		{"--network", "levier_sandbox"},
+		{"--cap-drop", DefaultCapDrop},
+		{"--security-opt", DefaultSecurityOpt},
+		{"--ipc", DefaultIpcMode},
 	} {
 		if want[1] == "" {
 			if !hasFlag(args, want[0]) {

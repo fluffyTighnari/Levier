@@ -23,6 +23,13 @@ LEVIER_DOCKER_TEST_IMAGE=<长驻镜像> \
 场景 2 的「记得上一轮」还依赖会话存储的跨进程续接，证明在
 `execution/runtime_sdk/tests/test_session.py`（0.2，换进程后从同一外部路径读回）。
 
+容器加固（P1-2）的真实引擎核验（可选）：
+
+```sh
+LEVIER_DOCKER_TEST_IMAGE=<长驻镜像> \
+  go test ./internal/runtime/sandbox -run TestDockerProviderLiveHardening -count=1 -v
+```
+
 ## 矩阵
 
 | # | 场景 | 实现用例 | 证明 | 状态 |
