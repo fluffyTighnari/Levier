@@ -1,0 +1,801 @@
+<!-- Levier — console development plan. -->
+# Levier 控制台开发计划
+
+> 状态：计划稿（2026-12-08）
+>
+> 目标：把“两端都要写代码、敲 CLI”收敛成“打开一个局域网页面，能看、能配、能测、能管本机进程、能改 runtime”。
+>
+> 本文只描述**可交付的功能**和**可执行的验收**。每个步骤都必须能独立演示、独立测试、独立回滚。
+
+---
+
+## 0. 落地形态
+
+### 0.1 进程视图
+
+```text
+Browser（局域网）
+   │  http://<host>:3000
+   ▼
+levier console（SPA + 很薄的代理，独立端口）
+   │  服务端注入 Admin 凭据；浏览器看不到
+   │  X-Console-Token 共享头；Origin/CSRF 校验
+   ▼
+levier serve（控制面，Admin API 只监听本机/内部网络）
+   ├─ PostgreSQL
+   ├─ levier runner（宿主机常驻代理，出站连接）
+   │     ├─ 启动/停止本机 app、runtime
+   │     ├─ 采集 stdout/stderr
+   │     └─ 执行一次性沙箱容器
+   └─ 现有 Runtime Gateway / App Gateway
+```
+
+### 0.2 三个角色，一个二进制
+
+| 角色 | 命令 | 职责 |
+|---|---|---|
+| 控制面 | `levier serve` | 现有调度、注册、事件、Admin API |
+| 控制台 | `levier console` | 托管 SPA 静态资源 + 反向代理 + 认证注入 |
+| 本机代理 | `levier runner` | 进程生命周期、日志采集、一次性沙箱 |
+
+`console` 和 `runner` 作为 `levier` 的子命令实现，不新增发布二进制；前端仍然是独立构建的 `console/` Vite 应用，通过 `go:embed` 进二进制。这样满足“独立前端地址 + 前端代为访问”，同时保持发布简单。
+
+### 0.3 安全不变量
+
+这些是硬约束，所有步骤都必须满足：
+
+1. **Admin API 不直接暴露给局域网**。默认只监听 `127.0.0.1` 或容器内部网络。
+2. **浏览器永远拿不到 Admin token**。由 `levier console` 在服务端注入。
+3. **非 GET 请求必须校验 Origin/Referer**，并带 `X-Console-Token`。否则代理注入的凭据会被跨站请求借用。
+4. **控制面不执行用户代码**。进程和沙箱只由 `levier runner` 执行。
+5. **局域网写操作不能直接获得宿主机代码执行**。新代码/新命令要落到宿主机，必须有本机批准（见 M5/M6 的安全闸门）。
+6. **密钥只写不读**；日志、事件、错误响应都要脱敏。
+7. **所有高危写操作写审计**：来源 IP、可选昵称、动作、目标、时间、request_id。
+
+---
+
+## 1. 里程碑总览
+
+| 里程碑 | 用户可见结果 | 规模 | 依赖 |
+|---|---|---|---|
+| **M1 可看的控制台** | 局域网打开页面，看到健康、App、Runtime、Run | S | — |
+| **M2 单次运行可追溯** | 点开一个 Run，看到完整时间线、工具调用、控制面日志 | M | M1 |
+| **M3 配对默认目标** | 在页面上给 App 设默认 Runtime；提交 Run 不必再写 `runtime_name` | M | M1 |
+| **M4 连通性与 MCP 检查** | 页面上一键检查 App↔Runtime、MCP 是否可用，不产生 Run | M | M3 |
+| **M5 本机托管** | 页面启动/停止本机 App、Runtime，看到进程状态和日志 | L | M1、M4 |
+| **M6 Runtime 在线编辑** | 草稿、差异、沙箱测试、应用、回滚 | L | M5 |
+| **M7 AI 辅助** | 解释失败原因、生成待确认的改动 | M | M2、M6 |
+| **M8 一键启动与收口** | `./start.sh` 从零到可用；审计、保留期、安全检查 | M | M1–M7 |
+
+规模：S ≈ 1–2 天，M ≈ 3–5 天，L ≈ 1–2 周。L 必须拆成多个 PR，但每个子步骤仍按本文的验收独立通过。
+
+---
+
+## 2. 详细步骤
+
+### M1 可看的控制台（只读骨架）
+
+**结果**：局域网打开 `http://<host>:3000`，能看到健康、App、Runtime、Run；不能写。
+
+#### M1.1 `levier console` 代理
+
+**改动**
+
+- 新增 `cmd/levier/console.go`、`internal/console/`。
+- `levier console --listen 0.0.0.0:3000 --upstream http://127.0.0.1:8080 --admin-token-file PATH`。
+- 代理 `/admin/*`、`/api/v1/*`、`/status`、`/healthz`、`/readyz`、`/metrics`。
+- 服务端注入 `Authorization: Bearer <admin token>`。
+- 剥离客户端传入的 `Authorization`、`X-Console-*`。
+- 非 GET 请求校验 `Origin` / `Referer`；不匹配返回 403。
+- 不返回 token；不设置 `Access-Control-Allow-Origin: *`。
+- 给控制面带 `X-Console-Token`，控制面只信任带该头的 actor 信息。
+
+**验收**
+
+```sh
+go test ./internal/console/...
+make build
+```
+
+- 测试覆盖：注入凭据、剥离伪造头、跨站 POST 403、响应不含 token。
+- 手动：启动 `levier serve` + `levier console`，浏览器请求 `/admin/apps` 成功；DevTools 里搜不到 admin token。
+
+**不做**：不写任何数据；不新增数据库表。
+
+#### M1.2 SPA 外壳与四个只读页
+
+**改动**
+
+- 新增 `console/`（Vite + React + MUI，复用现有视觉语言）。
+- 页面：Overview、Apps、Runtimes、Runs。
+- 统一 API client、加载/空/错误状态、状态徽章。
+- `make console-build` 构建到 `internal/console/dist`，`go:embed` 进 `levier`。
+
+**验收**
+
+```sh
+cd console && npm test
+make console-build && make build
+```
+
+- Vitest + Testing Library：四个页面各覆盖 loading、empty、error、正常数据。
+- 手动：页面能看到现有 `counter-agent`、`echo1`、最近 Run。
+
+**不做**：不做写操作；不做 Run detail。
+
+#### M1.3 契约与冒烟
+
+**改动**
+
+- 从 `docs/api/openapi.yaml` 生成 TypeScript 类型（`openapi-typescript`）。
+- `make console-contract` 检查生成物是否最新。
+- 新增 `tests/e2e/console_smoke.py`：启动栈后，通过 console 代理断言 `/status`、`/admin/apps`、`/admin/daemons`、`/admin/runs`。
+- `make console-smoke`。
+
+**验收**
+
+```sh
+make console-contract
+make console-smoke
+```
+
+- 冒烟输出每一步 `ok`；任一步失败退出非 0。
+- `make lint` 仍通过。
+
+---
+
+### M2 单次运行可追溯
+
+**结果**：点开一个 Run，看到按时间排列的事件、工具调用、状态变化、控制面日志。
+
+#### M2.1 `GET /admin/runs/{id}/timeline`
+
+**改动**
+
+- 新增 `internal/app/httpapi/timeline.go`。
+- 聚合 `run`、`run_events`、`tool_invocations`，按 `attempt`、`seq`、`ts_ms` 排序。
+- 返回稳定结构：`run`、`events[]`、`tool_invocations[]`、`has_more`、`next_cursor`。
+- 新增 `runstore.ListToolInvocations`（按 `run_id` 查询）。
+- 事件和工具参数/结果走现有脱敏。
+
+**验收**
+
+```sh
+go test ./internal/app/httpapi -run TestAdminTimeline
+LEVIER_TEST_POSTGRES=1 go test ./internal/state/runstore -run TestListToolInvocations
+```
+
+- 测试覆盖：顺序、空 Run、404、`has_more`、无密钥泄露。
+- 手动：对 echo Run 调接口，能看到 `RUN_STATUS`、`MESSAGE`、`TOOL_CALL_BEGIN/END`。
+
+#### M2.2 Run 详情页
+
+**改动**
+
+- Runs 列表 → Run 详情。
+- 时间线组件：事件类型过滤、展开工具参数/结果、状态头部、耗时。
+- 取消/恢复按钮复用现有 Admin API；取消需二次确认。
+
+**验收**
+
+```sh
+cd console && npm test
+make console-e2e   # 可选：Playwright golden path
+```
+
+- 组件测试：给定 fixture，时间线顺序正确、空状态正确。
+- 手动：打开一个失败 Run，能看到失败在哪一步。
+
+#### M2.3 控制面日志环 + `GET /admin/logs`
+
+**改动**
+
+- `internal/platform/observe/ring.go`：有界结构化日志环（例如 10k 行）。
+- `GET /admin/logs?since=&limit=&level=&run_id=`。
+- 脱敏后返回；不返回 DSN、token、secret。
+- 前端新增 “Platform logs” 页，支持按 `run_id` 过滤。
+
+**验收**
+
+```sh
+go test ./internal/platform/observe -run TestRing
+go test ./internal/app/httpapi -run TestAdminLogs
+```
+
+- 测试覆盖：环形覆盖、过滤、脱敏、上限。
+- 手动：制造一次失败 Run，在日志页按 `run_id` 找到对应错误。
+
+**不做**：App/Runtime 进程日志要等 M5 的 Runner。
+
+---
+
+### M3 配对默认目标
+
+**结果**：在页面上给 App 设默认 Runtime；提交 Run 不写 `runtime_name` 也能走对；显式指定仍然覆盖。
+
+#### M3.1 `app_bindings` 迁移与 store
+
+**改动**
+
+- 新增迁移 `0027_app_bindings.sql`：
+
+```sql
+CREATE TABLE IF NOT EXISTS app_bindings (
+  app_id        TEXT PRIMARY KEY REFERENCES apps(app_id) ON DELETE CASCADE,
+  tenant_id     TEXT NOT NULL,
+  runtime_name  TEXT NOT NULL,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by_ip TEXT NOT NULL DEFAULT '',
+  updated_by_nickname TEXT NOT NULL DEFAULT ''
+);
+```
+
+- `internal/state/register/bindings.go`：`GetAppBinding`、`UpsertAppBinding`、`DeleteAppBinding`、`ListAppBindings`。
+
+**验收**
+
+```sh
+LEVIER_TEST_POSTGRES=1 go test ./internal/state/register -run TestAppBinding
+```
+
+- 测试覆盖：upsert、get、delete、级联删除、租户隔离、更新审计字段。
+
+#### M3.2 配对 Admin API
+
+**改动**
+
+- `GET /admin/apps/{app_id}/binding`
+- `PUT /admin/apps/{app_id}/binding`（body: `runtime_name`）
+- `DELETE /admin/apps/{app_id}/binding`
+- 写入时记录 actor IP / 昵称（只信任 `X-Console-Token` 匹配的请求）。
+- 如果当前没有在线 Runtime 匹配该名字，返回警告而不是拒绝。
+
+**验收**
+
+```sh
+go test ./internal/app/httpapi -run TestAdminAppBinding
+```
+
+- 测试覆盖：鉴权、校验、幂等、审计头、无 token 时拒绝 actor 头。
+
+#### M3.3 Run 解析默认配对
+
+**改动**
+
+- `handleCreateRun`：`runtime_name` 为空时读取 App 的 binding；没有 binding 返回 400/422，并给出“去设置默认 Runtime”的提示。
+- 显式 `runtime_name` 仍然优先。
+- `RunView` 和 Admin Run 视图显示解析后的 `runtime_name`。
+
+**验收**
+
+```sh
+go test ./internal/app/httpapi -run TestCreateRunUsesBinding
+```
+
+- 测试覆盖：无 binding 报错、有 binding 命中、显式覆盖、跨租户不命中。
+- E2E：echo Runtime 在线时，不传 `runtime_name` 提交 Run，`/admin/runs/{id}` 显示 `runtime_name=echo1`。
+
+#### M3.4 配对页面与关系图
+
+**改动**
+
+- Apps 页：默认 Runtime 选择器、保存确认、当前绑定展示。
+- Runtimes 页：显示哪些 App 绑定到它。
+- 关系图：App → Runtime 的二部图；先只读，再支持拖拽连线。
+- 拖拽保存走 M3.2 的 API；保存前二次确认。
+
+**验收**
+
+```sh
+cd console && npm test
+```
+
+- 组件测试：绑定映射、空状态、保存失败提示、图节点/边渲染。
+- 手动：拖一条线，刷新后仍在；非法目标给出错误。
+
+**不做**：不做权重、灰度、按比例分流。
+
+---
+
+### M4 连通性与 MCP 检查
+
+**结果**：页面一键检查 App↔Runtime、MCP 是否可用；不产生 Run、不调模型、不执行工具。
+
+#### M4.1 `POST /admin/probes`
+
+**改动**
+
+- 新增 `internal/ops/probe/`。
+- 请求：`{app_id, runtime_name?, capabilities?}`。
+- 检查项：
+  - App 存在且 active。
+  - App 至少有一个活跃 WebSocket 连接（`AppHub` 按 App 查询）。
+  - 工具清单数量、MCP 引用数量。
+  - Runtime 在线、健康、容量可用；`runtime_name` 为空时使用 M3 的默认配对。
+  - 可选 `capabilities` 是否满足。
+- 返回 `{ok, checks[], duration_ms}`；每项带 `fix` 提示。
+- 不创建 Run、不写事件、不调模型。
+
+**验收**
+
+```sh
+go test ./internal/ops/probe/...
+go test ./internal/app/httpapi -run TestAdminProbe
+```
+
+- 测试覆盖：App 未连接、Runtime 离线、能力不匹配、默认配对、全部通过。
+- 手动：停掉 echo Runtime，probe 返回 `ok=false` 和修复提示。
+
+#### M4.2 `POST /admin/mcp/{name}/check`
+
+**改动**
+
+- 新增 `internal/ops/mcpcheck/`：读取 MCP 定义、解析 secret、通过 Unix socket/TCP 调 MCP Runtime JSON-RPC。
+- 步骤：`health` → `open` → 列出 tools → `close`。
+- 返回 `{reachable, tools[], allowed[], rejected[], error}`。
+- 不实际调用任何工具。
+
+**验收**
+
+```sh
+go test ./internal/ops/mcpcheck/...
+```
+
+- 用假 JSON-RPC server 覆盖：成功、超时、配置错误、secret 缺失。
+- 手动：`levier mcp add` 示例后 check 返回工具列表；停掉 mcp-runtime 返回不可达。
+
+#### M4.3 前端检查面板
+
+**改动**
+
+- Apps/Runtimes 页“Test connection”按钮。
+- MCP 页“Test”按钮。
+- 结果用检查项列表展示；失败项显示 `fix`。
+- 明确标注“未执行工具、未调用模型”。
+
+**验收**
+
+```sh
+cd console && npm test
+```
+
+- 组件测试：成功/失败/超时/空检查项。
+- 手动：检查通过后，页面不出现新 Run。
+
+---
+
+### M5 本机托管
+
+**结果**：页面能启动/停止本机 App、Runtime，看到进程状态和日志。
+
+> **安全闸门**：局域网用户不能通过页面提交任意命令。`levier runner` 只接受**本机已批准**的启动规格（例如宿主机的 `runner.yaml` 或 `levier runner add` 创建）。页面只能在已批准清单里选择“启动/停止”，不能自由编辑命令行。新命令/新代码要落到宿主机，必须在宿主机执行批准动作。否则“局域网 + 免登录 + 任意进程启动”就是远程代码执行。
+
+#### M5.1 Runner 注册与在线状态
+
+**改动**
+
+- 新增 `cmd/levier/runner.go`、`internal/runner/`。
+- `levier runner --server http://127.0.0.1:8080 --token-file PATH`。
+- 迁移 `0028_runners.sql`：`runners(runner_id, status, version, hostname, last_seen, capabilities_json)`。
+- API：`POST /runner/register`、`POST /runner/{id}/heartbeat`、`GET /admin/runners`。
+- Runner 端点只允许内部/本机访问；runner token 校验。
+
+**验收**
+
+```sh
+go test ./internal/runner/...
+go test ./internal/app/httpapi -run TestAdminRunners
+```
+
+- 测试覆盖：注册、心跳、超时离线、错误 token。
+- 手动：启动 runner，页面显示在线；kill 后超时变离线。
+
+#### M5.2 已批准启动规格与 reconcile
+
+**改动**
+
+- 迁移 `0029_managed_processes.sql`：
+
+```sql
+CREATE TABLE IF NOT EXISTS managed_processes (
+  process_id    TEXT PRIMARY KEY,
+  runner_id     TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('app', 'runtime')),
+  name          TEXT NOT NULL,
+  spec_json     JSONB NOT NULL,
+  desired_state TEXT NOT NULL CHECK (desired_state IN ('running', 'stopped')),
+  actual_state  TEXT NOT NULL DEFAULT 'unknown',
+  last_error    TEXT NOT NULL DEFAULT '',
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+- Runner 本地保存批准清单（`runner.yaml`），启动时上报；控制面只保存 `spec_hash`，不保存可执行命令行。
+- API：`GET /admin/managed-processes`、`POST /admin/managed-processes/{name}/start|stop`。
+- Runner：`GET /runner/{id}/desired` + `POST /runner/{id}/status`，按 desired state reconcile。
+- 进程停止：先优雅终止，超时再 kill；崩溃后按策略重启（v1 可先只报告，不自动重启）。
+
+**验收**
+
+```sh
+go test ./internal/runner -run TestReconcile
+go test ./internal/app/httpapi -run TestManagedProcess
+```
+
+- 测试覆盖：启动、停止、超时、未知规格拒绝、runner 离线。
+- E2E：在 `runner.yaml` 声明 echo runtime；页面启动 → `/admin/daemons` 出现；停止 → 离线。
+
+#### M5.3 日志采集与查看
+
+**改动**
+
+- Runner 采集 stdout/stderr，按行/批次上报 `POST /runner/{id}/logs`。
+- 控制面落本地文件 `data/logs/<date>/<source>.log`，并写 `log_segments` 索引；提供 `GET /admin/logs?source=&run_id=&since=&limit=`。
+- 前端日志页支持 source 过滤（控制面 / app / runtime）。
+- 30 天保留在 M8 统一做。
+
+**验收**
+
+```sh
+go test ./internal/runner -run TestLogCapture
+go test ./internal/app/httpapi -run TestAdminLogsSource
+```
+
+- 测试覆盖：长行、多行、截断、脱敏、按 source 查询。
+- 手动：启动 echo runtime，日志页能看到它的输出；停止后日志仍在。
+
+#### M5.4 托管 App
+
+**改动**
+
+- `runner.yaml` 增加 App 规格：命令、工作目录、环境变量、凭据路径。
+- 页面启动 App → WS 连接 → `/admin/apps` 显示在线、工具清单出现。
+- 页面停止 App → 连接断开，probe 变红。
+
+**验收**
+
+```sh
+go test ./internal/runner -run TestManagedApp
+```
+
+- E2E：启动 `examples/counter_agent/app.py`；probe 通过；提交 Run 成功；停止后 probe 失败。
+
+---
+
+### M6 Runtime 在线编辑
+
+**结果**：在页面上编辑 Runtime 草稿，查看差异，在隔离容器里测试，应用/回滚。
+
+> **安全闸门**：沙箱测试可以在控制台发起；但把新代码**应用到宿主机托管的 Runtime** 必须经过本机批准。页面可以生成“待批准”的 revision，宿主机执行 `levier runner approve <revision>` 后才可启动。这样局域网用户不能直接获得宿主代码执行。
+
+#### M6.1 工作区与不可变版本
+
+**改动**
+
+- 迁移 `0030_runtime_revisions.sql`：`revision_id, runtime_name, parent_id, source_hash, source_path, manifest_json, status, created_at, created_by`。
+- 工作区：`data/workspaces/<runtime_name>/current`；每次快照写入 `data/revisions/<hash>/`。
+- API：
+  - `GET /admin/runtimes/{name}/workspace`（文件树）
+  - `GET/PUT /admin/runtimes/{name}/workspace/file?path=`
+  - `POST /admin/runtimes/{name}/revisions`
+  - `GET /admin/runtimes/{name}/revisions`
+  - `GET /admin/runtimes/{name}/revisions/{id}/diff?against=`
+  - `POST /admin/runtimes/{name}/revisions/{id}/apply`
+  - `POST /admin/runtimes/{name}/revisions/{id}/rollback`
+- 路径穿越防护、单文件/总大小限制、并发编辑用内容哈希做乐观锁。
+- Apply/rollback 写审计。
+
+**验收**
+
+```sh
+LEVIER_TEST_POSTGRES=1 go test ./internal/state/register -run TestRuntimeRevision
+go test ./internal/app/httpapi -run TestRuntimeWorkspace
+```
+
+- 测试覆盖：创建、编辑、快照、diff、apply、rollback、路径穿越、并发冲突。
+- 手动：改一行，看到 diff；保存 revision；apply 后 active 变更。
+
+#### M6.2 沙箱测试与静态检查降级
+
+**改动**
+
+- Runner 新增一次性任务：`POST /runner/{id}/sandbox`（镜像、命令、工作区挂载、超时、资源限制）。
+- 控制面 API：`POST /admin/runtimes/{name}/revisions/{id}/test`。
+- 默认无网络或白名单；工作区只读挂载，临时目录可写；非 root；CPU/内存/PID 限制。
+- Docker 不可用时：降级为静态检查（Python `py_compile`，其他语言返回 `unsupported`），响应标注 `mode: static`。
+- 返回 `{mode, exit_code, logs, duration_ms}`。
+
+**验收**
+
+```sh
+go test ./internal/runner -run TestSandboxSpec
+LEVIER_DOCKER=1 go test ./internal/runner -run TestSandboxE2E
+```
+
+- 无 Docker 环境自动 skip E2E，但静态检查用例必须通过。
+- 手动：好代码 exit 0；坏代码非 0 并返回日志。
+
+#### M6.3 应用、回滚与本机批准
+
+**改动**
+
+- `apply` 只切换 active revision；不自动重启。
+- `POST .../apply?restart=true` 需要本机批准标记；Runner 只重启已批准 revision。
+- 页面提供“应用”“应用并重启”两个动作，后者二次确认。
+- 回滚同理；审计记录 revision id。
+
+**验收**
+
+```sh
+go test ./internal/runner -run TestRevisionApproval
+go test ./internal/app/httpapi -run TestApplyRevision
+```
+
+- 测试覆盖：未批准不能重启、批准后可重启、回滚、审计。
+- E2E：改 runtime 输出 → 测试 → 应用并重启 → 新 Run 体现变化 → 回滚恢复。
+
+---
+
+### M7 AI 辅助
+
+**结果**：失败 Run 可以“解释”；Runtime 编辑器可以“生成待确认的改动”。
+
+#### M7.1 解释失败 Run
+
+**改动**
+
+- `POST /admin/assistant/explain`：输入 `run_id`，读取 timeline + 日志 + 配置，调用全局模型 provider。
+- 返回 `{explanation, likely_cause, next_steps[], citations[]}`。
+- Prompt 经过脱敏；不包含密钥。
+- 前端 Run 详情页“Explain”按钮；结果只读展示。
+
+**验收**
+
+```sh
+go test ./internal/ops/assistant -run TestExplain
+```
+
+- 假 provider：返回固定解释；断言 prompt 不含 secret；超时/上游错误处理。
+- 手动：对一个失败 Run 生成解释。
+
+#### M7.2 生成 Runtime 改动
+
+**改动**
+
+- `POST /admin/assistant/suggest`：输入 `runtime_name`、`revision_id`、`goal`。
+- 返回 `{summary, diff, warnings[]}`；**不自动应用**。
+- 前端在编辑器里展示 diff，用户确认后走 M6.1 的保存流程。
+- 不允许 AI 读密钥；不允许 AI 调用运维写接口。
+
+**验收**
+
+```sh
+go test ./internal/ops/assistant -run TestSuggestDiff
+```
+
+- 测试覆盖：diff 解析、非法 diff 拒绝、脱敏、超时。
+- 手动：让 AI 加一行日志，确认后保存为草稿，再走沙箱测试。
+
+---
+
+### M8 一键启动与安全收口
+
+**结果**：`./start.sh` 从零到可用；审计、保留期、安全检查全部到位。
+
+#### M8.1 `start.sh`
+
+**改动**
+
+- 根目录新增 `start.sh`：
+  1. 预检：Docker、compose、端口 3000/8080/9090/5432、`.env`、admin token、runner token。
+  2. 构建前端（如需要）与控制面。
+  3. `docker compose up -d` 启动 postgres、levier、console（可选 mcp/runtime）。
+  4. 启动宿主机 `levier runner`。
+  5. 通过 console 等待 `/readyz`。
+  6. 打开 `http://127.0.0.1:3000`。
+- 支持 `--dry-run`、`--no-open`、`--profile`；幂等；失败打印下一步命令。
+- 控制面 Admin API 不发布到宿主机；只发布 console 端口和 runner 需要的内部端口（仅 loopback）。
+
+**验收**
+
+```sh
+./start.sh --dry-run
+./start.sh
+./start.sh          # 第二次应快速通过
+```
+
+- 从 `docker compose down -v` 的干净状态启动成功。
+- 端口占用、数据库不可用、前端未构建时给出可执行提示。
+- `make console-smoke` 通过。
+
+#### M8.2 审计日志
+
+**改动**
+
+- 迁移 `0031_audit_log.sql`：`audit_log(id, at, actor_ip, actor_nickname, action, target_type, target_id, request_id, detail_json)`。
+- 高危端点写审计：绑定、apply/rollback、start/stop、cancel/resume、secret 写入、MCP 增删、App 创建/轮换。
+- 只信任 `X-Console-Token` 匹配的 actor 头。
+- 前端 Audit 页：按动作/目标/时间过滤。
+
+**验收**
+
+```sh
+go test ./internal/app/httpapi -run TestAudit
+```
+
+- 测试覆盖：写审计、伪造头拒绝、无 token 拒绝、查询过滤。
+- 手动：改一次绑定，审计页出现 IP + 昵称 + 动作。
+
+#### M8.3 30 天保留期
+
+**改动**
+
+- 扩展 `internal/ops/maintenance`：runs、events、logs、revisions 的 30 天清理；默认 dry-run。
+- 日志文件与 `log_segments` 同步删除。
+- 测试用假时钟，不依赖真实等待。
+
+**验收**
+
+```sh
+go test ./internal/ops/maintenance -run TestConsoleRetention
+```
+
+- 测试覆盖：边界日期、dry-run、真删、日志索引一致。
+- 手动：`levier maintenance prune --dry-run` 显示将要删除的数量。
+
+#### M8.4 安全与端到端收口
+
+**改动**
+
+- 新增 `tests/e2e/console_security.py`：
+  - 直接访问控制面 Admin API 应失败（默认绑定）。
+  - 跨站 POST 到 console 应 403。
+  - 响应和前端 bundle 不含 admin token。
+  - 密钥接口只返回“已配置”。
+  - 路径穿越、未批准 revision 重启、未批准进程规格都应拒绝。
+- `make console-security`。
+
+**验收**
+
+```sh
+make console-security
+make console-smoke
+make lint
+```
+
+- 全部通过；失败项打印修复建议。
+
+---
+
+## 3. 测试矩阵
+
+| 层 | 命令 | 覆盖 |
+|---|---|---|
+| Go 单元 | `go test ./...` | 代理、timeline、probe、runner、MCP check、assistant |
+| Go + PostgreSQL | `LEVIER_TEST_POSTGRES=1 go test ./...` | binding、revisions、audit、retention |
+| 契约 | `make contract-check` | 现有协议不回归 |
+| 前端 | `cd console && npm test` | 页面、状态、图、diff |
+| 前端构建 | `make console-build` | 静态资源可构建 |
+| 冒烟 | `make console-smoke` | 真实栈 + 代理 + 只读 API |
+| 端到端 | `make console-e2e` | 浏览器 golden path（可选 Playwright） |
+| 安全 | `make console-security` | Origin、token、脱敏、路径穿越、批准闸门 |
+| 全量 | `make lint && make test && make console-test` | 回归 |
+
+原则：
+
+- 每个新端点至少一个 HTTP 测试。
+- 每个数据库变更至少一个 Postgres 测试。
+- 每个页面至少一个 loading/empty/error/正常态测试。
+- 每个安全不变量至少一个负向测试。
+- E2E 只覆盖黄金路径，不追求覆盖率。
+
+---
+
+## 4. PR 切分与提交顺序
+
+建议每个子步骤一个 PR，按顺序合并：
+
+1. `docs/adr/0004-console.md` + 本文（范围冻结）。
+2. `console-proxy`：`levier console` + 代理测试。
+3. `console-ui-shell`：SPA 外壳 + 四个只读页 + Vitest。
+4. `timeline-api`：Aggregation + 测试。
+5. `timeline-ui`：Run 详情 + 时间线。
+6. `platform-logs`：日志环 + 日志页。
+7. `app-bindings`：迁移 + store + API。
+8. `run-binding-resolution`：Run 默认目标。
+9. `pairing-ui`：选择器 + 关系图。
+10. `probe-api` + `probe-ui`。
+11. `mcp-check`。
+12. `runner-register`。
+13. `runner-reconcile`。
+14. `runner-logs`。
+15. `managed-app`。
+16. `runtime-workspace`。
+17. `runtime-sandbox`。
+18. `runtime-apply-rollback`。
+19. `assistant-explain`。
+20. `assistant-suggest`。
+21. `start-script`。
+22. `audit-log`。
+23. `retention`。
+24. `console-security`。
+
+每个 PR 的合并条件：
+
+- 本文对应步骤的验收命令通过。
+- 无新增未脱敏的日志/响应。
+- 新增端点有 OpenAPI 或契约说明。
+- 新增表有迁移和 Postgres 测试。
+- 前端改动有 Vitest；关键路径有 E2E 或冒烟。
+
+---
+
+## 5. 安全闸门（必须实现，不是可选）
+
+1. **Admin API 绑定**：默认 `127.0.0.1`；容器部署时只绑内部网络，不 publish 到宿主机。
+2. **代理认证**：`levier console` 注入凭据；浏览器无 token；`X-Console-Token` 只允许代理使用。
+3. **Origin/CSRF**：非 GET 必须校验来源；否则代理注入的凭据会被跨站请求借用。
+4. **进程启动白名单**：Runner 只接受本机批准的启动规格；页面不能提交任意命令。
+5. **代码应用批准**：Sandbox 测试可远程发起；应用新代码到宿主机 Runtime 必须本机批准。
+6. **路径穿越**：工作区文件 API 规范化路径，拒绝 `..`、绝对路径、符号链接逃逸。
+7. **密钥边界**：只写不读；日志/事件/错误/AI prompt 全部脱敏。
+8. **审计**：高危写操作记录 IP + 昵称 + 动作 + 目标 + 时间；昵称是自填，不作为强身份。
+9. **资源限制**：沙箱 CPU/内存/PID/超时/网络策略；日志和 revision 有大小上限。
+10. **保留期**：30 天后清理 runs、events、logs、revisions；默认 dry-run。
+
+---
+
+## 6. 风险与回滚
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| 局域网无登录 + 进程控制 | 远程代码执行 | 启动白名单 + 本机批准；读写分级；审计 |
+| 代理成为信任边界 | 凭据被借用 | `X-Console-Token`、Origin/CSRF、Admin API 不发布 |
+| 日志量过大 | 磁盘/查询变慢 | 文件分片、索引、30 天保留、单条截断 |
+| 沙箱逃逸 | 宿主被影响 | 非 root、只读 FS、无网络、资源限制、E2E 加固 |
+| 版本漂移 | 前端/后端不匹配 | OpenAPI 类型生成、`/meta` 版本、契约测试 |
+| 在线编辑误操作 | 线上 Runtime 坏掉 | 草稿 + diff + 沙箱 + 本机批准 + 一键回滚 |
+| 迁移失败 | 控制面不可用 | 只加表/列、向前兼容；迁移前备份；`migrate status` 检查 |
+
+回滚策略：
+
+- 代码回滚：每个 PR 独立，可单独 revert。
+- 数据回滚：新增表/列不删除旧结构；保留期清理默认 dry-run。
+- Runtime 回滚：保留不可变 revision，切回上一个 revision 并重启。
+- 配置回滚：绑定、模型、MCP 的写操作都有审计，可按审计恢复。
+
+---
+
+## 7. v1 明确不做
+
+- 登录、SSO、多用户角色、多团队隔离（只预留结构）。
+- 灰度、权重、按比例分流。
+- 一次请求广播到多个 Runtime。
+- 管理容器或远程集群里的 App/Runtime。
+- 生成 App 代码、托管 App、在线编辑 App。
+- 本地工具执行。
+- 分布式跨服务追踪（只做“一次运行的完整链路”）。
+- 查看密钥明文、AI 自动应用改动。
+- 日志搜索平台、历史指标趋势。
+
+---
+
+## 8. 第一周可直接开工的 5 个 PR
+
+1. **ADR + 本计划**：冻结范围、边界、安全不变量。
+2. **`levier console` 代理**：静态资源 + 反向代理 + 注入凭据 + Origin 校验 + Go 测试。
+3. **只读 SPA 外壳**：Overview/Apps/Runtimes/Runs + Vitest + 构建进二进制。
+4. **`/admin/runs/{id}/timeline`**：聚合事件 + 工具调用 + Postgres/HTTP 测试。
+5. **Run 详情页**：时间线 + 取消二次确认 + 冒烟脚本。
+
+完成这 5 个 PR 后，应该能做到：
+
+```sh
+./start.sh
+# 打开 http://<host>:3000
+# 看到所有 App / Runtime / Run
+# 点开一个 Run，定位失败步骤
+# 不需要敲任何 CLI
+```
+
+这就是 M1–M2 的最小可用版本，也是后续配对、probe、托管的稳定地基。
