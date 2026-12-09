@@ -1,11 +1,9 @@
-- [x] 0.1 会话租约 — sessions.current_run_id 做 CAS 租约并接入派发门控：同会话第二个 run 保持 queued（可重试），持有者终态后释放
-- [x] 0.2 会话存储外部化契约 — store 路径由 LEVIER_SESSION_STORE/PATH 外部提供、FileSessionStore 零代码；新增跨进程与 env 覆盖验证，换进程后第二轮会话仍接上
-- [x] 0.3 派发重试抽象 — 把“daemon 未就绪”统一成可重试的 dispatchDeferred，并加 EnsureDispatch 钩子：选点失败先确保资源就绪、返回可重试，新增假 daemon 用例
-- [x] 1.1 SandboxProvider 接口 — 在 ports 定义 Launch/Stop/Inspect 契约与 sandbox.Instance 状态；假实现经 EnsureDispatch 被派发调用（launch 一次、重试成功、Stop 幂等）
-- [x] 1.2 临时 daemon 凭据 — Hub 新增运行期 RegisterDaemonToken/RevokeDaemonToken（内存态、非文件来源）；Hello 先查动态令牌再回落静态 Authenticator，撤销即断开在连流并拒绝重连
-- [x] 1.3 launch-on-miss 接线 — 选点失败且 run 需 sandbox 时用 SandboxLauncher 调 Provider.Launch，按 run 去重（一次提交一次 launch），先注册临时 token 并注入容器 env，返回可重试；容器连上后派发成功
-- [x] 2.1 Docker API 客户端 — 新增 sandbox.DockerProvider（标准库 HTTP over unix/代理 socket 或 tcp/http）：create+start、force remove（404 幂等）、inspect 映射 running/stopped/ErrNotFound，启动失败自动清理；假引擎测试覆盖，真实引擎用例按 LEVIER_DOCKER_TEST_IMAGE 可选
-- [x] 2.2 容器规格 — SessionSpec 提供会话卷 levier_sessions:/sessions、强制 LEVIER_SESSION_STORE/PATH env、资源限制与 managed/run/session 标签；补齐零资源在 RunArgs 与 Docker 客户端边界的默认值，容器内 /sessions 指向宿主卷由 create 请求与假引擎用例证明
-- [x] 2.3 终态回收 + 孤儿清理 — 新增 sandbox.Reaper 按 levier.managed 标签发现容器：run 终态立即回收，run 丢失/无 run 标签/已退出且超龄清理，MaxAge 兜底；DockerProvider.ListManaged 走 label 过滤，control.SandboxRunLookup 映射 runstore 终态，假引擎+假 lister 用例覆盖
-- [x] 3.1 隔离加固 — 新增 Isolation（只读 rootfs、非 root 用户、/workspace 与 /tmp tmpfs、默认 none 的网络策略+allowlist 校验）；Docker create 与 RunArgs 同步下发，直接构造的 Spec 也被强制补默认值，防止绕过加固
-- [x] 3.2 验收矩阵 — 新增 docs/SANDBOX_ACCEPTANCE.md 与场景 1–6 的确定性用例（生命周期/会话跨容器/等待恢复/工具回环/会话并发/重启清孤儿），场景 7 提供 opt-in 冷启动测量；并修补 resume 后旧容器已销毁时 launcher 重新拉起
+- [x] P0-1 生产接线缺失 — serve 装配 DockerProvider/launcher/reaper 与 sandbox 配置段，未启用时 sandbox run 明确失败
+- [x] P0-2 容器环境变量与能力契约不匹配 — 容器改用 LEVIER_RUNTIME_* 契约并在运行时派生 sandbox 能力
+- [x] P0-3 Docker API 版本过旧 — NewDockerProvider 先 GET /version 协商并缓存版本，显式覆盖优先、失败回退 v1.44
+- [x] P0-4 会话卷不可写 — Launch 前用一次性 root init 容器把 /sessions chown 给运行用户，运行时仍非 root；真实卷读写由 opt-in Docker 用例覆盖
+- [x] P0-5 network=none 无法回连网关 — launcher 暴露 Network 策略并由部署配置驱动，sandbox 默认加入专用 internal 网络 levier_sandbox（compose 让控制面同网），none 仅隔离测试
+- [x] P1-1 Windows 命名管道 — 新增 npipe:// 端点（Windows build tag + go-winio，Windows 默认 Docker Desktop 管道），非 Windows 返回 TCP 代理提示
+- [x] P1-2 容器加固补齐 — 容器下发 cap-drop ALL/no-new-privileges/ipc none，init 容器仅保留 chown 所需 capability
+- [x] P1-3 真实 Docker E2E 矩阵 — 新增 LEVIER_DOCKER_E2E=1 make sandbox-e2e：容器生命周期/换容器会话/孤儿回收/冷启动走真实 Docker，Hello→TaskAssign→终态与 3–5 走运行栈/确定性用例
+- [x] P1-4 控制面重启后的 launcher 去重 — EnsureDispatch 在 claim 前按 levier.run 标签发现并收养运行中容器，重启后不重复 launch，已停机遗留容器替换、列表失败保守延后，reaper 兜底回收

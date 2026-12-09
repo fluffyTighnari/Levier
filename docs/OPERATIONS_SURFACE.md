@@ -282,10 +282,47 @@
 
 ## 11. 控制面部署配置
 
-- `levier.example.yaml` — 控制面 YAML，包含 `http`、`grpc`、`database`、`workflow`、`retention`、`log` 六组配置。
+- `levier.example.yaml` — 控制面 YAML，包含 `http`、`grpc`、`database`、`workflow`、`retention`、`sandbox`、`log` 七组配置。
 - `LEVIER_DATABASE_URL` / `LEVIER_DATABASE_URL_FILE` — PostgreSQL DSN 或其 0600 文件。
 - `LEVIER_HTTP_ADMIN_TOKEN` / `LEVIER_HTTP_ADMIN_TOKEN_FILE` — 控制面 Admin token 或其文件。
 - `LEVIER_GRPC_DAEMON_TOKENS_FILE` — daemon token JSON 文件。
 - `LEVIER_ENVIRONMENT` — `development` / `production`；生产模式会拒绝示例默认 token。
 - `LEVIER_LOG_LEVEL` / `LEVIER_LOG_FORMAT` — 控制面日志级别和格式。
 - `LEVIER_RETENTION_ENABLED` / `LEVIER_RETENTION_RUN_DAYS` / `LEVIER_RETENTION_SESSION_DAYS` / `LEVIER_RETENTION_BATCH_SIZE` — retention 清理开关和参数。
+
+### Sandbox 容器
+
+`sandbox` 默认关闭。关闭时提交的 sandbox run 不会无限排队：首次派发 miss 即失败，事件流带 `sandbox is not configured`。启用后 `levier serve` 会在派发 miss 时启动一个容器，并用 reaper 按 run 终态和年龄回收。
+
+```yaml
+sandbox:
+  enabled: true
+  image: "levier/runtime:latest"
+  gateway_addr: "levier:9090"               # 容器能回连的 gRPC 地址（专用网络内）
+  docker_host: "unix:///var/run/docker.sock" # 空则用 DOCKER_HOST；Windows 可用 npipe://
+  network: "levier_sandbox"                  # 默认专用网络；容器必须能到 gateway_addr
+  orphan_age: "30m"
+  max_age: "6h"
+  reap_interval: "10s"
+```
+
+**网络前置条件**：容器不能走回环地址，`gateway_addr` 必须是专用用户定义网络内的
+可达地址（compose 里是 `levier:9090`）。`docker-compose.yml` 声明了
+`levier_sandbox`（`internal: true`）并把控制面 `levier` 接入，因此沙箱容器能回连
+网关，但没有公网 egress。若控制面跑在宿主机而非 compose，需要自行创建同名网络并
+让控制面/网关加入。只想跑隔离测试、不需要回连时，显式设 `network: "none"`。
+
+**容器加固**：每个 sandbox 容器都以非 root（`65534:65534`）运行，rootfs 只读，
+`/workspace` 与 `/tmp` 为 tmpfs，并带 `--cap-drop ALL`、`--security-opt
+no-new-privileges`、`--ipc none` 以及内存/CPU/PID 限制。runtime 不需要任何额外
+Linux capability；一次性会话卷初始化容器是唯一的 root 进程，仅保留 `chown` 所需的
+`CHOWN`/`DAC_OVERRIDE`/`FOWNER` 三个 capability。可用
+`docker inspect <container> --format '{{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.IpcMode}}'`
+核对。
+
+- `LEVIER_SANDBOX_ENABLED` / `LEVIER_SANDBOX_IMAGE` / `LEVIER_SANDBOX_GATEWAY_ADDR` — 开关、镜像、回连地址。
+- `LEVIER_SANDBOX_DOCKER_HOST` / `LEVIER_SANDBOX_DOCKER_API_VERSION` — Docker endpoint 与 API 版本覆盖。Windows（Docker Desktop）不配置时默认连 `npipe:////./pipe/dockerDesktopLinuxEngine`，也可显式写 `npipe://` 端点；非 Windows 主机收到 `npipe://` 会返回明确错误并提示改用 `tcp://` 代理（如 `socat TCP-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock`）。
+- `LEVIER_SANDBOX_NETWORK` — 容器网络模式；默认 `levier_sandbox`（专用用户定义网络），`none` 仅用于隔离测试，此时容器无法回连网关、Hello 会失败。
+- `LEVIER_SANDBOX_MEMORY_BYTES` / `LEVIER_SANDBOX_NANO_CPUS` / `LEVIER_SANDBOX_PIDS_LIMIT` — 单容器资源上限。
+- `LEVIER_SANDBOX_ORPHAN_AGE` / `LEVIER_SANDBOX_MAX_AGE` / `LEVIER_SANDBOX_REAP_INTERVAL` — 孤儿年龄、最大年龄与回收周期。
+- 启用 sandbox 要求控制面进程自己持有 daemon hub（`roles: ["all"]`）；拆分角色部署时请把 sandbox 放在控制面单元。

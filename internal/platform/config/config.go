@@ -33,7 +33,49 @@ type Config struct {
 	Workflow      WorkflowConfig  `yaml:"workflow"`
 	Retention     RetentionConfig `yaml:"retention"`
 	Quota         QuotaConfig     `yaml:"quota"`
+	Sandbox       SandboxConfig   `yaml:"sandbox"`
 	Log           LogConfig       `yaml:"log"`
+}
+
+// DefaultSandboxNetwork is the dedicated, user-defined network a sandbox
+// container joins by default. The control plane/gateway joins the same network,
+// and the compose deployment declares it internal so the container reaches the
+// gateway but not the public internet. Use "none" only for isolated tests.
+const DefaultSandboxNetwork = "levier_sandbox"
+
+// SandboxConfig configures the control plane's Docker-backed sandbox runtimes.
+//
+// It is disabled by default: starting containers is a deployment decision, not
+// something a control plane does because a run asked. When enabled, the control
+// plane launches one container per sandbox run on a dispatch miss.
+type SandboxConfig struct {
+	Enabled bool `yaml:"enabled"`
+	// Image is the runtime image a sandbox container runs.
+	Image string `yaml:"image"`
+	// GatewayAddr is the daemon-facing gRPC address a container dials back to.
+	GatewayAddr string `yaml:"gateway_addr"`
+	// DockerHost is the engine endpoint (unix socket, tcp, http(s), or a
+	// Windows npipe). Empty falls back to DOCKER_HOST, then the platform default
+	// (a Windows named pipe, or /var/run/docker.sock).
+	DockerHost string `yaml:"docker_host"`
+	// DockerAPIVersion overrides the engine API version. Empty means the
+	// provider's negotiated default.
+	DockerAPIVersion string `yaml:"docker_api_version"`
+	// Network is the container network mode. The default, DefaultSandboxNetwork,
+	// is a dedicated user-defined network the gateway also joins, so a container
+	// can reach it without being exposed to the public internet. Set "none" only
+	// for isolated tests that never call the gateway.
+	Network string `yaml:"network"`
+	// Resources are per-container limits; zero uses the sandbox defaults.
+	MemoryBytes int64 `yaml:"memory_bytes"`
+	NanoCPUs    int64 `yaml:"nano_cpus"`
+	PIDsLimit   int64 `yaml:"pids_limit"`
+	// OrphanAge bounds how long a container without a live run may linger.
+	OrphanAge Duration `yaml:"orphan_age"`
+	// MaxAge is an absolute upper bound for any managed container. Zero disables.
+	MaxAge Duration `yaml:"max_age"`
+	// ReapInterval is how often the control plane sweeps managed containers.
+	ReapInterval Duration `yaml:"reap_interval"`
 }
 
 // HTTPConfig configures the App-facing HTTP server.
@@ -178,6 +220,12 @@ func Default() Config {
 			SessionDays: 7,
 			BatchSize:   1000,
 			Interval:    Duration(time.Hour),
+		},
+		Sandbox: SandboxConfig{
+			Enabled:      false,
+			Network:      DefaultSandboxNetwork,
+			OrphanAge:    Duration(30 * time.Minute),
+			ReapInterval: Duration(10 * time.Second),
 		},
 		Log: LogConfig{
 			Level:  "info",
@@ -344,6 +392,32 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		return err
 	}
 	if err := intOverride(lookup, "LEVIER_RETENTION_BATCH_SIZE", &cfg.Retention.BatchSize); err != nil {
+		return err
+	}
+	if err := boolOverride(lookup, "LEVIER_SANDBOX_ENABLED", &cfg.Sandbox.Enabled); err != nil {
+		return err
+	}
+	stringOverride(lookup, "LEVIER_SANDBOX_IMAGE", &cfg.Sandbox.Image)
+	stringOverride(lookup, "LEVIER_SANDBOX_GATEWAY_ADDR", &cfg.Sandbox.GatewayAddr)
+	stringOverride(lookup, "LEVIER_SANDBOX_DOCKER_HOST", &cfg.Sandbox.DockerHost)
+	stringOverride(lookup, "LEVIER_SANDBOX_DOCKER_API_VERSION", &cfg.Sandbox.DockerAPIVersion)
+	stringOverride(lookup, "LEVIER_SANDBOX_NETWORK", &cfg.Sandbox.Network)
+	if err := int64Override(lookup, "LEVIER_SANDBOX_MEMORY_BYTES", &cfg.Sandbox.MemoryBytes); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_SANDBOX_NANO_CPUS", &cfg.Sandbox.NanoCPUs); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_SANDBOX_PIDS_LIMIT", &cfg.Sandbox.PIDsLimit); err != nil {
+		return err
+	}
+	if err := durationOverride(lookup, "LEVIER_SANDBOX_ORPHAN_AGE", &cfg.Sandbox.OrphanAge); err != nil {
+		return err
+	}
+	if err := durationOverride(lookup, "LEVIER_SANDBOX_MAX_AGE", &cfg.Sandbox.MaxAge); err != nil {
+		return err
+	}
+	if err := durationOverride(lookup, "LEVIER_SANDBOX_REAP_INTERVAL", &cfg.Sandbox.ReapInterval); err != nil {
 		return err
 	}
 	return nil
@@ -608,6 +682,26 @@ func (c Config) Validate() error {
 	if c.Retention.BatchSize <= 0 || c.Retention.BatchSize > 10000 {
 		problems = append(problems, "retention.batch_size must be between 1 and 10000")
 	}
+	if c.Sandbox.MemoryBytes < 0 || c.Sandbox.NanoCPUs < 0 || c.Sandbox.PIDsLimit < 0 {
+		problems = append(problems, "sandbox resource limits must not be negative")
+	}
+	if c.Sandbox.Enabled {
+		if strings.TrimSpace(c.Sandbox.Image) == "" {
+			problems = append(problems, "sandbox.image is required when sandbox is enabled")
+		}
+		if strings.TrimSpace(c.Sandbox.GatewayAddr) == "" {
+			problems = append(problems, "sandbox.gateway_addr is required when sandbox is enabled")
+		}
+	}
+	if c.Sandbox.ReapInterval.Std() <= 0 {
+		problems = append(problems, "sandbox.reap_interval must be positive")
+	}
+	if c.Sandbox.OrphanAge.Std() < 0 {
+		problems = append(problems, "sandbox.orphan_age must not be negative")
+	}
+	if c.Sandbox.MaxAge.Std() < 0 {
+		problems = append(problems, "sandbox.max_age must not be negative")
+	}
 	switch strings.ToLower(c.Log.Level) {
 	case "debug", "info", "warn", "error":
 	default:
@@ -715,6 +809,19 @@ func intOverride(lookup func(string) (string, bool), key string, dst *int) error
 		return nil
 	}
 	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fmt.Errorf("%s: invalid integer %q", key, value)
+	}
+	*dst = parsed
+	return nil
+}
+
+func int64Override(lookup func(string) (string, bool), key string, dst *int64) error {
+	value, ok := lookupEnv(lookup, key)
+	if !ok {
+		return nil
+	}
+	parsed, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
 		return fmt.Errorf("%s: invalid integer %q", key, value)
 	}

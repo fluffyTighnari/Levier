@@ -29,7 +29,11 @@ _DEFAULT_CONFIG = (
 async def _serve(runtime: Runtime, _args) -> None:
     config = runtime.config
     store = session_store_from_config(config.session_store, config.session_path)
-    agent = ReactAgent(ProviderRouter(), session_store=store)
+    agent = ReactAgent(
+        ProviderRouter(),
+        session_store=store,
+        sandbox=config.sandbox_enabled,
+    )
 
     async def run(ctx: RunContext) -> str:
         return await agent.run(ctx)

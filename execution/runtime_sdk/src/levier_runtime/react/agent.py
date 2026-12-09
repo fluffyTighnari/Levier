@@ -70,6 +70,7 @@ class ReactAgent:
         default_tool_timeout_ms: int = _DEFAULT_TOOL_TIMEOUT_MS,
         session_store: Any | None = None,
         human_tools: bool = True,
+        sandbox: bool = False,
     ) -> None:
         self.provider = provider
         self._uses_context_tools = tools is None
@@ -82,6 +83,9 @@ class ReactAgent:
         # Whether this agent exposes the ask-human tool, which is what lets a run
         # pause for a person.
         self.human_tools = human_tools
+        # Whether this process runs inside a sandbox container. It does not change
+        # the loop; it only makes the advertised capabilities match reality.
+        self.sandbox = sandbox
 
     def capabilities(self) -> RuntimeCapabilities:
         """Return what this agent can actually do, derived from its wiring.
@@ -100,6 +104,7 @@ class ReactAgent:
             checkpoint=True,
             waiting=True,
             session=self.session_store is not None,
+            sandbox=self.sandbox,
         )
     async def run(self, ctx: RunContext) -> str:
         """Adapt one RunContext to the agent core loop."""

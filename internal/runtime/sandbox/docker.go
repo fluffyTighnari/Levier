@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,8 +28,18 @@ const (
 	// default. A docker-socket-proxy also speaks HTTP over a unix socket, so the
 	// same transport works for a proxy socket.
 	DefaultDockerSocket = "/var/run/docker.sock"
-	// defaultDockerAPIVersion is the minimum engine API this client targets.
-	defaultDockerAPIVersion = "v1.43"
+	// defaultDockerAPIVersion is the engine API this client falls back to when
+	// negotiation fails or the engine advertises an unusable version. Docker 29
+	// rejects anything older than 1.44, so the fallback must not be lower.
+	defaultDockerAPIVersion = "v1.44"
+	// maxDockerAPIVersion is the newest engine API this client knows how to
+	// speak. A server that advertises a newer version is capped here instead of
+	// sending requests this client was not written for.
+	maxDockerAPIVersion = "v1.44"
+	// dockerVersionProbeTimeout bounds the one-time GET /version negotiation so
+	// an unreachable or misconfigured host cannot block provider construction
+	// indefinitely.
+	dockerVersionProbeTimeout = 10 * time.Second
 	// maxDockerBodyBytes bounds response bodies so a misbehaving endpoint cannot
 	// exhaust memory. Error bodies are snippets, not payloads.
 	maxDockerBodyBytes = 1 << 20
@@ -37,8 +48,9 @@ const (
 // DockerConfig configures a DockerProvider.
 type DockerConfig struct {
 	// Host is the engine endpoint. Accepted forms: unix:///path/to.sock,
-	// tcp://host:port, http(s)://host:port, or a bare unix socket path.
-	// Empty falls back to DOCKER_HOST, then DefaultDockerSocket.
+	// tcp://host:port, http(s)://host:port, a bare unix socket path, or a
+	// Windows named pipe (npipe:////./pipe/docker_engine). Empty falls back to
+	// DOCKER_HOST, then the platform default.
 	Host string
 	// APIVersion overrides the engine API version segment (for example "v1.43").
 	APIVersion string
@@ -52,16 +64,22 @@ type DockerConfig struct {
 // SandboxProvider lifecycle structurally, so this package does not import the
 // ports package (which imports this one).
 type DockerProvider struct {
-	baseURL string
-	client  *http.Client
+	baseURL    string
+	client     *http.Client
+	apiVersion string
 }
 
 // NewDockerProvider validates the endpoint and returns a ready client.
+//
+// Unless DockerConfig.APIVersion pins a version, construction performs a
+// one-time GET /version against the engine and caches the negotiated version on
+// the provider, so individual container calls never have to probe.
 func NewDockerProvider(cfg DockerConfig) (*DockerProvider, error) {
 	baseURL, transport, err := dockerEndpoint(cfg.Host)
 	if err != nil {
 		return nil, err
 	}
+	baseURL = strings.TrimRight(baseURL, "/")
 
 	client := cfg.HTTPClient
 	if client == nil {
@@ -72,16 +90,93 @@ func NewDockerProvider(cfg DockerConfig) (*DockerProvider, error) {
 		}
 	}
 
-	apiVersion := normalizeAPIVersion(cfg.APIVersion)
+	apiVersion := strings.TrimSpace(cfg.APIVersion)
+	if apiVersion == "" {
+		probeCtx, cancel := context.WithTimeout(context.Background(), dockerVersionProbeTimeout)
+		apiVersion = negotiateDockerAPIVersion(probeCtx, baseURL, client)
+		cancel()
+	} else {
+		apiVersion = normalizeAPIVersion(apiVersion)
+	}
+
 	return &DockerProvider{
-		baseURL: strings.TrimRight(baseURL, "/") + "/" + apiVersion,
-		client:  client,
+		baseURL:    baseURL,
+		client:     client,
+		apiVersion: apiVersion,
 	}, nil
+}
+
+// negotiateDockerAPIVersion reads the engine's advertised API version. Any
+// failure (transport error, non-200, malformed body) falls back to the default
+// so a provider can still be constructed and hint at the real problem when a
+// lifecycle call is attempted.
+func negotiateDockerAPIVersion(ctx context.Context, baseURL string, client *http.Client) string {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/version", nil)
+	if err != nil {
+		return defaultDockerAPIVersion
+	}
+	request.Header.Set("Accept", "application/json")
+
+	response, err := client.Do(request)
+	if err != nil {
+		return defaultDockerAPIVersion
+	}
+	defer response.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxDockerBodyBytes))
+	if err != nil || response.StatusCode != http.StatusOK {
+		return defaultDockerAPIVersion
+	}
+
+	var advertised struct {
+		APIVersion string `json:"ApiVersion"`
+	}
+	if err := json.Unmarshal(body, &advertised); err != nil {
+		return defaultDockerAPIVersion
+	}
+	return compatibleDockerAPIVersion(advertised.APIVersion)
+}
+
+// compatibleDockerAPIVersion parses a server version and keeps it inside the
+// range this client understands. Unparseable values fall back to the default;
+// versions newer than maxDockerAPIVersion are capped.
+func compatibleDockerAPIVersion(server string) string {
+	version := strings.TrimPrefix(strings.Trim(strings.TrimSpace(server), "/"), "v")
+	major, minor, ok := parseDockerAPIVersion(version)
+	if !ok {
+		return defaultDockerAPIVersion
+	}
+	maxMajor, maxMinor, maxOK := parseDockerAPIVersion(strings.TrimPrefix(maxDockerAPIVersion, "v"))
+	if maxOK && (major > maxMajor || (major == maxMajor && minor > maxMinor)) {
+		return maxDockerAPIVersion
+	}
+	return fmt.Sprintf("v%d.%d", major, minor)
+}
+
+func parseDockerAPIVersion(version string) (int, int, bool) {
+	parts := strings.Split(version, ".")
+	if len(parts) != 2 {
+		return 0, 0, false
+	}
+	major, err := strconv.Atoi(parts[0])
+	if err != nil || major < 0 {
+		return 0, 0, false
+	}
+	minor, err := strconv.Atoi(parts[1])
+	if err != nil || minor < 0 {
+		return 0, 0, false
+	}
+	return major, minor, true
 }
 
 // Launch creates the container described by spec and starts it. The returned id
 // is the engine's container id. If the container is created but cannot start,
 // it is force-removed so a failed launch leaves nothing behind.
+//
+// A session sandbox mounts a named volume owned by the engine's root user. The
+// runtime runs as an unprivileged user, so before it starts, a one-shot init
+// container takes root on the same volume and chowns the session directory to
+// the runtime user. The runtime container itself never runs as root.
 func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) {
 	spec = spec.withIsolationDefaults()
 	if err := spec.Validate(); err != nil {
@@ -89,7 +184,16 @@ func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) 
 	}
 	spec = spec.withResourceDefaults()
 
-	resp, body, err := p.do(ctx, http.MethodPost, "/containers/create", nil, newCreateRequest(spec))
+	if err := p.ensureSessionVolumeWritable(ctx, spec); err != nil {
+		return "", err
+	}
+	return p.createAndStart(ctx, newCreateRequest(spec))
+}
+
+// createAndStart is the create+start half of a launch. It is shared by the
+// session initializer and the real sandbox container.
+func (p *DockerProvider) createAndStart(ctx context.Context, request dockerCreateRequest) (string, error) {
+	resp, body, err := p.do(ctx, http.MethodPost, "/containers/create", nil, request)
 	if err != nil {
 		return "", err
 	}
@@ -120,6 +224,99 @@ func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) 
 		p.removeBestEffort(created.ID)
 		return "", dockerResponseError("start container", startResp, startBody)
 	}
+}
+
+// ensureSessionVolumeWritable runs a one-shot root container on the session
+// volume to chown the session directory to the runtime user. A named volume is
+// created root-owned, which makes a non-root runtime fail its first session
+// write; the init fixes ownership without ever making the runtime itself root.
+func (p *DockerProvider) ensureSessionVolumeWritable(ctx context.Context, spec Spec) error {
+	mount, ok := spec.SessionMount()
+	if !ok {
+		return nil
+	}
+	user := strings.TrimSpace(spec.Isolation.User)
+	if user == "" {
+		user = DefaultUser
+	}
+	// The user and path travel as positional parameters to `sh -c`, so neither
+	// is re-parsed as shell syntax.
+	request := dockerCreateRequest{
+		Image:      spec.Image,
+		User:       InitUser,
+		WorkingDir: "/",
+		Entrypoint: []string{"/bin/sh", "-c", `chown -R -- "$0" "$1"`, user, mount.Target},
+		Labels:     sessionInitLabels(spec),
+		HostConfig: dockerHostConfig{
+			Mounts: []dockerMount{{
+				Type:   mount.Type,
+				Source: mount.Source,
+				Target: mount.Target,
+			}},
+			ReadonlyRootfs: true,
+			NetworkMode:    NetworkNone,
+			// The initializer is the only root process; it keeps just the
+			// capabilities chown -R needs (change ownership, traverse and stat
+			// files it does not own) and nothing else.
+			CapDrop:     []string{DefaultCapDrop},
+			CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"},
+			SecurityOpt: []string{DefaultSecurityOpt},
+			IpcMode:     DefaultIpcMode,
+		},
+	}
+
+	id, err := p.createAndStart(ctx, request)
+	if err != nil {
+		return fmt.Errorf("sandbox: initialize session volume: %w", err)
+	}
+	// The init container is removed once it exits, on success and failure alike.
+	defer p.removeBestEffort(id)
+
+	status, err := p.waitContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sandbox: initialize session volume: %w", err)
+	}
+	if status != 0 {
+		return fmt.Errorf("sandbox: initialize session volume: init exited with status %d", status)
+	}
+	return nil
+}
+
+// sessionInitLabels marks the one-shot initializer as a managed container and
+// carries the run/session labels, so a control plane that crashes mid-init can
+// still discover and reap it instead of leaking a root container.
+func sessionInitLabels(spec Spec) map[string]string {
+	labels := map[string]string{LabelManaged: ManagedSandbox}
+	for _, key := range []string{LabelRun, LabelSession} {
+		if value := strings.TrimSpace(spec.Labels[key]); value != "" {
+			labels[key] = value
+		}
+	}
+	return labels
+}
+
+// waitContainer blocks until the container exits and returns its exit status.
+func (p *DockerProvider) waitContainer(ctx context.Context, id string) (int64, error) {
+	resp, body, err := p.do(ctx, http.MethodPost, containerPath(id, "/wait"), nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, dockerResponseError("wait container", resp, body)
+	}
+	var waited struct {
+		StatusCode int64 `json:"StatusCode"`
+		Error      *struct {
+			Message string `json:"Message"`
+		} `json:"Error"`
+	}
+	if err := json.Unmarshal(body, &waited); err != nil {
+		return 0, fmt.Errorf("docker: decode wait response: %w", err)
+	}
+	if waited.Error != nil && strings.TrimSpace(waited.Error.Message) != "" {
+		return waited.StatusCode, errors.New(waited.Error.Message)
+	}
+	return waited.StatusCode, nil
 }
 
 // Stop force-removes the container. A container that is already gone is not an
@@ -195,7 +392,7 @@ func (p *DockerProvider) do(
 	query url.Values,
 	body any,
 ) (*http.Response, []byte, error) {
-	endpoint := p.baseURL + path
+	endpoint := p.baseURL + "/" + p.apiVersion + path
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
 	}
@@ -237,7 +434,7 @@ type dockerCreateRequest struct {
 	WorkingDir string            `json:"WorkingDir,omitempty"`
 	Env        []string          `json:"Env,omitempty"`
 	Labels     map[string]string `json:"Labels,omitempty"`
-	Mounts     []dockerMount     `json:"Mounts,omitempty"`
+	Entrypoint []string          `json:"Entrypoint,omitempty"`
 	HostConfig dockerHostConfig  `json:"HostConfig"`
 }
 
@@ -253,7 +450,12 @@ type dockerHostConfig struct {
 	PidsLimit      int64             `json:"PidsLimit,omitempty"`
 	ReadonlyRootfs bool              `json:"ReadonlyRootfs,omitempty"`
 	Tmpfs          map[string]string `json:"Tmpfs,omitempty"`
+	Mounts         []dockerMount     `json:"Mounts,omitempty"`
 	NetworkMode    string            `json:"NetworkMode,omitempty"`
+	CapDrop        []string          `json:"CapDrop,omitempty"`
+	CapAdd         []string          `json:"CapAdd,omitempty"`
+	SecurityOpt    []string          `json:"SecurityOpt,omitempty"`
+	IpcMode        string            `json:"IpcMode,omitempty"`
 }
 
 func newCreateRequest(spec Spec) dockerCreateRequest {
@@ -269,6 +471,9 @@ func newCreateRequest(spec Spec) dockerCreateRequest {
 			ReadonlyRootfs: true,
 			Tmpfs:          spec.Isolation.Tmpfs,
 			NetworkMode:    strings.TrimSpace(spec.Isolation.Network.Mode),
+			CapDrop:        append([]string(nil), spec.Isolation.CapDrop...),
+			SecurityOpt:    append([]string(nil), spec.Isolation.SecurityOpt...),
+			IpcMode:        strings.TrimSpace(spec.Isolation.IpcMode),
 		},
 	}
 
@@ -285,7 +490,7 @@ func newCreateRequest(spec Spec) dockerCreateRequest {
 	}
 
 	for _, mount := range spec.Mounts {
-		request.Mounts = append(request.Mounts, dockerMount{
+		request.HostConfig.Mounts = append(request.HostConfig.Mounts, dockerMount{
 			Type:   mount.Type,
 			Source: mount.Source,
 			Target: mount.Target,
@@ -326,7 +531,7 @@ func dockerEndpoint(host string) (string, *http.Transport, error) {
 		host = strings.TrimSpace(os.Getenv("DOCKER_HOST"))
 	}
 	if host == "" {
-		host = "unix://" + DefaultDockerSocket
+		host = defaultDockerHost()
 	}
 
 	switch {
@@ -340,6 +545,8 @@ func dockerEndpoint(host string) (string, *http.Transport, error) {
 		return "http://" + address, nil, nil
 	case strings.HasPrefix(host, "http://"), strings.HasPrefix(host, "https://"):
 		return strings.TrimRight(host, "/"), nil, nil
+	case strings.HasPrefix(strings.ToLower(host), "npipe://"):
+		return namedPipeDockerEndpoint(host)
 	case strings.HasPrefix(host, "/"):
 		return unixDockerEndpoint(host)
 	default:

@@ -20,7 +20,12 @@ func TestDockerProviderListManagedFiltersByLabel(t *testing.T) {
 	var gotAll string
 	var gotFilters map[string][]string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/v1.43/containers/json" {
+		if r.Method == http.MethodGet && r.URL.Path == "/version" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+			return
+		}
+		if r.Method != http.MethodGet || r.URL.Path != "/v1.44/containers/json" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 			return

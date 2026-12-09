@@ -49,10 +49,24 @@ const (
 	// not run as root, so this is the default and root is rejected outright.
 	DefaultUser = "65534:65534"
 
+	// InitUser is the root identity of the one-shot session-volume initializer.
+	// It exists only to chown the mounted volume to the sandbox user before the
+	// runtime starts; the runtime itself still runs as a non-root user.
+	InitUser = "0:0"
+
 	// NetworkNone denies all egress. A sandbox that must call back to the
 	// gateway attaches a dedicated, egress-filtered network instead; an
 	// allowlist is only meaningful on such a network.
 	NetworkNone = "none"
+
+	// DefaultCapDrop drops every Linux capability. A runtime is an ordinary
+	// unprivileged process; it needs none of them.
+	DefaultCapDrop = "ALL"
+	// DefaultSecurityOpt keeps a setuid/fscaps binary from gaining privileges.
+	DefaultSecurityOpt = "no-new-privileges"
+	// DefaultIpcMode isolates the container from the host and other containers'
+	// IPC namespaces.
+	DefaultIpcMode = "none"
 )
 
 const (
@@ -89,12 +103,21 @@ type NetworkPolicy struct {
 }
 
 // Isolation is the hardening every sandbox container carries: a read-only root
-// filesystem, an unprivileged user, writable tmpfs scratch dirs, and an egress
-// boundary. Resource limits live in Resources.
+// filesystem, an unprivileged user, no Linux capabilities, no privilege
+// escalation, an isolated IPC namespace, writable tmpfs scratch dirs, and an
+// egress boundary. Resource limits live in Resources.
 type Isolation struct {
 	User    string
 	Tmpfs   map[string]string
 	Network NetworkPolicy
+	// CapDrop is the set of Linux capabilities removed from the container. It
+	// defaults to ALL; a direct Spec cannot start a fully-capable container.
+	CapDrop []string
+	// SecurityOpt is the set of engine security options. It defaults to
+	// no-new-privileges.
+	SecurityOpt []string
+	// IpcMode is the container IPC namespace. It defaults to "none".
+	IpcMode string
 }
 
 // Spec is everything needed to create one sandbox container. It is pure data:
@@ -106,6 +129,18 @@ type Spec struct {
 	Resources Resources
 	Isolation Isolation
 	Labels    map[string]string
+}
+
+// SessionMount returns the mount that carries the durable session volume, if
+// the spec has one. It is what the one-shot initializer chowns before the
+// runtime starts.
+func (s Spec) SessionMount() (Mount, bool) {
+	for _, mount := range s.Mounts {
+		if mount.Target == SessionPath {
+			return mount, true
+		}
+	}
+	return Mount{}, false
 }
 
 // Options are the caller-controlled parts of a sandbox container. The session
@@ -210,6 +245,15 @@ func (s Spec) RunArgs() []string {
 	if mode := strings.TrimSpace(s.Isolation.Network.Mode); mode != "" {
 		args = append(args, "--network", mode)
 	}
+	for _, capability := range s.Isolation.CapDrop {
+		args = append(args, "--cap-drop", capability)
+	}
+	for _, option := range s.Isolation.SecurityOpt {
+		args = append(args, "--security-opt", option)
+	}
+	if ipc := strings.TrimSpace(s.Isolation.IpcMode); ipc != "" {
+		args = append(args, "--ipc", ipc)
+	}
 	for _, mount := range s.Mounts {
 		args = append(args, "--volume", mount.Source+":"+mount.Target)
 	}
@@ -267,6 +311,19 @@ func isolationWithDefaults(isolation Isolation) Isolation {
 	if strings.TrimSpace(isolation.Network.Mode) == "" {
 		isolation.Network.Mode = NetworkNone
 	}
+	if len(isolation.CapDrop) == 0 {
+		isolation.CapDrop = []string{DefaultCapDrop}
+	} else {
+		isolation.CapDrop = append([]string(nil), isolation.CapDrop...)
+	}
+	if len(isolation.SecurityOpt) == 0 {
+		isolation.SecurityOpt = []string{DefaultSecurityOpt}
+	} else {
+		isolation.SecurityOpt = append([]string(nil), isolation.SecurityOpt...)
+	}
+	if strings.TrimSpace(isolation.IpcMode) == "" {
+		isolation.IpcMode = DefaultIpcMode
+	}
 	return isolation
 }
 
@@ -300,6 +357,22 @@ func (i Isolation) validate() error {
 	}
 	if len(i.Network.Allowlist) > 0 && !networkEnforcesEgress(mode) {
 		return fmt.Errorf("sandbox: egress allowlist needs an egress-filtered network, got mode %q", mode)
+	}
+	if len(i.CapDrop) == 0 {
+		return fmt.Errorf("sandbox: capability drop list is required")
+	}
+	for _, capability := range i.CapDrop {
+		if strings.TrimSpace(capability) == "" {
+			return fmt.Errorf("sandbox: capability drop entry is empty")
+		}
+	}
+	for _, option := range i.SecurityOpt {
+		if strings.TrimSpace(option) == "" {
+			return fmt.Errorf("sandbox: security option entry is empty")
+		}
+	}
+	if strings.TrimSpace(i.IpcMode) == "" {
+		return fmt.Errorf("sandbox: ipc mode is required")
 	}
 	return nil
 }

@@ -27,7 +27,7 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 	-X github.com/fluffyTighnari/levier/internal/platform/version.Commit=$(COMMIT) \
 	-X github.com/fluffyTighnari/levier/internal/platform/version.Built=$(BUILD_TIME)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test mvp-demo mvp-demo-react fault-matrix i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test mvp-demo mvp-demo-react fault-matrix i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -141,6 +141,20 @@ mcp-e2e:
 
 global-e2e:
 	sh tests/e2e/global_cli_e2e.sh
+
+# Real Docker E2E matrix for sandbox containers (opt-in). Requires a Docker
+# engine and a long-running image with /bin/sh:
+#
+#   LEVIER_DOCKER_E2E_IMAGE=levier-runtime:dev make sandbox-e2e
+#
+# LEVIER_DOCKER_TEST_HOST selects a non-default engine endpoint. Scenario 1's
+# Hello → TaskAssign → terminal leg additionally needs a live stack
+# (LEVIER_DOCKER_E2E_ADMIN_URL, LEVIER_DOCKER_E2E_RUN_ID); it is skipped
+# otherwise. Scenarios 3–5 are control-plane-only and always run
+# deterministically.
+sandbox-e2e:
+	LEVIER_DOCKER_E2E=1 $(GO) test ./internal/runtime/sandbox -run TestSandboxE2EMatrix -count=1 -v -timeout 10m
+	LEVIER_DOCKER_E2E=1 $(GO) test ./internal/controlplane/control -run 'TestSandboxAcceptance|TestSandboxLiveHelloAndTerminal' -count=1 -v -timeout 10m
 
 deps-check:
 	./tests/checks/check_deps.sh

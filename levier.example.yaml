@@ -66,6 +66,38 @@ workflow:
   recovery_delay: "10s"
   event_buffer: 256
 
+# Sandbox runtimes are disabled by default. Enabling them makes `levier serve`
+# launch one Docker container per sandbox run on a dispatch miss.
+sandbox:
+  enabled: false
+  # Runtime image a sandbox container runs.
+  # image: "levier/runtime:latest"
+  # Address the container dials back to so its daemon can connect. With the
+  # default user-defined network this is the control plane's service name, e.g.
+  # "levier:9090" in compose; the container cannot use 127.0.0.1.
+  # gateway_addr: "levier:9090"
+  # Engine endpoint: unix socket, tcp://host:port, http(s)://host:port, or a
+  # Windows named pipe. Empty falls back to DOCKER_HOST, then the platform
+  # default: /var/run/docker.sock on Linux/macOS, Docker Desktop's
+  #   npipe:////./pipe/dockerDesktopLinuxEngine
+  # on Windows (override for a Windows-containers engine). The npipe scheme is
+  # Windows-only; elsewhere expose the engine over TCP.
+  # docker_host: "unix:///var/run/docker.sock"
+  # docker_api_version: "v1.44"
+  # Network mode. The default is the dedicated, user-defined network
+  # `levier_sandbox`; the control plane/gateway must join the same network
+  # (docker-compose.yml declares it as `internal: true`, so containers reach the
+  # gateway but have no public egress). Set "none" only for isolated tests that
+  # never call the gateway — with "none" the container cannot complete Hello.
+  # network: "levier_sandbox"
+  # Per-container limits; zero uses the sandbox defaults.
+  # memory_bytes: 536870912
+  # nano_cpus: 1000000000
+  # pids_limit: 256
+  orphan_age: "30m"
+  # max_age: "6h"
+  reap_interval: "10s"
+
 # Offline data maintenance is disabled by default.
 # Enable it only when you are ready to run `levier maintenance prune --yes`.
 retention:

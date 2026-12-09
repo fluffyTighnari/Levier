@@ -48,6 +48,11 @@ class RuntimeConfig:
     # Where the health endpoint listens. A runtime has no port of its own, so this
     # is what a health check can talk to; empty disables it.
     health_address: str = "0.0.0.0:8081"
+    # Whether this process is running inside a sandbox container. It is an
+    # implementation setting, not a free-form capability: when true the runtime
+    # adds `sandbox` to the capabilities it derives from its driver, without
+    # replacing checkpoint/waiting/session.
+    sandbox_enabled: bool = False
 
 
 # _LEGACY_TYPE_CAPABILITIES maps the retired single-value placement type onto
@@ -206,6 +211,10 @@ def _parse_config(
     session_store = _string(session_data, "runtime.session.store", "none").strip().lower()
     session_path = _string(session_data, "runtime.session.path", "").strip()
     health_address = _string(runtime_data, "runtime.health_address", "0.0.0.0:8081").strip()
+    sandbox_data = runtime_data.get("sandbox") or {}
+    if not isinstance(sandbox_data, dict):
+        raise ConfigError("runtime.sandbox must be a mapping")
+    sandbox_enabled = _boolean(sandbox_data, "runtime.sandbox.enabled", False)
     logging_data = _section(data, "logging", required=False)
     log_level = _string(logging_data, "logging.level", "info")
 
@@ -228,6 +237,7 @@ def _parse_config(
         session_store=session_store,
         session_path=session_path,
         health_address=health_address,
+        sandbox_enabled=sandbox_enabled,
     )
 
 
@@ -243,6 +253,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> None:
     _set(data, "runtime", "type", env.get("LEVIER_RUNTIME_TYPE"))
     _set(data, "runtime", "max_concurrent_runs", env.get("LEVIER_RUNTIME_MAX_CONCURRENT_RUNS"))
     _set(data, "runtime", "health_address", env.get("LEVIER_HEALTH_ADDRESS"))
+    _set_sandbox(data, "enabled", env.get("LEVIER_RUNTIME_SANDBOX"))
     capability_names = env.get("LEVIER_RUNTIME_CAPABILITIES")
     if capability_names:
         # Same rule as the YAML: abilities belong to the code, not the environment.
@@ -360,6 +371,20 @@ def _set(data: dict[str, Any], section: str, key: str, value: str | None) -> Non
     if value is None:
         return
     _section(data, section, required=True)[key] = value
+
+
+def _set_sandbox(data: dict[str, Any], key: str, value: str | None) -> None:
+    """Set one runtime.sandbox.* value, creating the section when absent."""
+    if value is None:
+        return
+    runtime = _section(data, "runtime", required=True)
+    sandbox = runtime.get("sandbox")
+    if sandbox is None:
+        sandbox = {}
+        runtime["sandbox"] = sandbox
+    elif not isinstance(sandbox, dict):
+        raise ConfigError("runtime.sandbox must be a mapping")
+    sandbox[key] = value
 
 
 def _set_session(data: dict[str, Any], key: str, value: str | None) -> None:

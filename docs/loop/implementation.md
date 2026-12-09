@@ -1,100 +1,130 @@
-<!-- Levier — Sandbox 路径实现记录（由开发节点 A 覆盖写入）。 -->
-
-# 本轮实现记录
-
-## 步骤
-
-- 编号与标题：**3.2 验收矩阵**（`docs/SANDBOX_PATH.md` 阶段 3：客观验收矩阵，见文档末节）。
-- 状态：**已完成**。依赖（0.1–3.1）均已完成，无阻塞、未跳步。
-- 上一轮反馈：节点因运行器 `exit status 2` 自动打回；工作区 clean、停在 3.1（`8f632a1`），本轮据此从 3.2 继续，未重复 3.1。
-
-## 做了什么
-
-文档把 3.2 定义为「验收矩阵（见下）」「全部通过」，矩阵含 7 条场景。本轮把矩阵落成
-可执行的用例与一份说明文档，并修复矩阵暴露的一个真实缺口：
-
-1. **新增验收文档 `docs/SANDBOX_ACCEPTANCE.md`**：逐条列出 7 个场景、对应测试、
-   证明内容与状态；给出确定性用例与真实 Docker 用例的运行命令。明确区分「内存引擎
-   证明接线」与「真实引擎证明执行」，避免把请求形状当成引擎行为。
-2. **确定性验收用例（场景 1–6）**：`internal/controlplane/control/sandbox_acceptance_test.go`
-   用内存引擎 `acceptanceProvider`（实现 Launch/Stop/Inspect/ListManaged）组合真实的
-   `SandboxLauncher`、`Control`、`Reaper`：
-   - **场景 1 生命周期**：miss→launch 一个容器→daemon 连上后派发→run 终态→reaper 按标签回收→`Inspect` 返回 `ErrNotFound`。
-   - **场景 2 会话跨容器**：两轮各起新容器并回收上一轮容器，断言两轮 spec 挂同一
-     `levier_sessions:/sessions`、同一 `LEVIER_SESSION_PATH`；字节级「换进程仍读回」
-     由 0.2 的 `test_session.py` 子进程用例证明，两者合起来即「第二轮记得第一轮」。
-   - **场景 3 等待恢复**：run 进入 waiting、容器被销毁、`ResumeRun` 重排后，下一次 miss
-     重新拉起新容器并派发成功。
-   - **场景 4 工具回环**：sandbox 身份的 daemon 发 `ToolCallRequest`，控制面路由到 App
-     工具并把结果回到同一连接。
-   - **场景 5 会话并发**：租约被其他 run 持有时，第二个 run 保持 `queued` 且**不触发
-     第二次 launch**；释放后正常派发。
-   - **场景 6 重启清孤儿**：全新 reaper 无内存簿记，仅凭 `levier.managed` 标签与年龄，
-     清理 run 行已丢失的孤儿容器。
-3. **修补 launch-on-miss 缺口（场景 3 暴露）**：`SandboxLauncher` 原先按 run 永久去重，
-   容器被销毁后同一 run（resume 复用 runID）不会再有容器。现在额外记录 run→容器 id，
-   每次 miss 先 `Inspect`：不存在或已停止则清理记录并重新 launch；仍在运行或在途则保持
-   去重，boot 窗口不会重复起容器。这是让「容器可销毁 + resume 继续」成立的最小修补。
-4. **场景 7 冷启动**：`internal/runtime/sandbox/acceptance_live_test.go` 提供 opt-in
-   `TestSandboxAcceptanceLiveColdStart`，在真实引擎下测量 `create+start` 到 running 的
-   延迟并 `t.Logf`；无 `LEVIER_DOCKER_TEST_IMAGE` 时跳过。
-
-本步只做 3.2：未改 `docs/SANDBOX_PATH.md` 的内容与顺序，未回改 1.x/2.x 语义（仅修补上述
-launcher 生命周期缺口），未改 `docs/loop/review.md`、`docs/loop/user-summary.md`。
+# P1-3 真实 Docker E2E 矩阵
 
 ## 改动文件
 
-- `internal/controlplane/control/sandbox_acceptance_test.go`（新增）— 场景 1–6 的内存引擎
-  验收用例与 `acceptanceProvider`。
-- `internal/controlplane/control/sandbox_launch.go` — 记录 run→containerID；miss 时
-  `Inspect` 检测容器已消失/停止并重新 launch；`containerGone` 辅助函数。
-- `internal/runtime/sandbox/acceptance_live_test.go`（新增）— 场景 7 opt-in 冷启动测量。
-- `docs/SANDBOX_ACCEPTANCE.md`（新增）— 7 条验收矩阵与运行方式。
-- `docs/loop/progress.md` — 勾选 3.2 并写摘要。
-- `docs/loop/implementation.md` — 本文件，覆盖写入。
+- `internal/runtime/sandbox/e2e_live_test.go`（新增）
+  - `TestSandboxE2EMatrix`：真实 Docker 的矩阵入口，`LEVIER_DOCKER_E2E=1` 才启用，
+    镜像取 `LEVIER_DOCKER_E2E_IMAGE`（兼容旧的 `LEVIER_DOCKER_TEST_IMAGE`）。
+    - `scenario1_container_lifecycle_and_reap`：`SessionSpec` → `Launch` → `Inspect`
+      running → 按 run 终态 `Reap` → `Inspect` 返回 `ErrNotFound`。
+    - `scenario2_session_survives_container_swap`：复用
+      `TestDockerProviderLiveSessionVolumeSurvivesContainerSwap`，非 root 容器写入
+      会话卷、换容器读回。
+    - `scenario6_restart_reaps_orphans`：创建无 run 标签的受管容器，模拟控制面重启后
+      run 行丢失，`OrphanAge` 到点的 reaper 删除它。
+    - `scenario7_cold_start_latency`：测量真实 `create+start` 到 running 的耗时。
+  - `dumpContainerLogs`：失败时拉取引擎 `/containers/{id}/logs`，满足“失败输出容器日志”。
+- `internal/controlplane/control/sandbox_e2e_live_test.go`（新增）
+  - `TestSandboxLiveHelloAndTerminal`：对着运行中的 `levier serve` 管理面轮询
+    `/admin/daemons` 确认 `sandbox-<run_id>` 完成 Hello 且 `capabilities` 含
+    `sandbox`，再轮询 `/admin/runs/<run_id>` 到终态并核对 `assigned_daemon_id`。
+    需要 `LEVIER_DOCKER_E2E=1`、`LEVIER_DOCKER_E2E_ADMIN_URL`；run id 可显式给
+    `LEVIER_DOCKER_E2E_RUN_ID` 或自动发现最新的 sandbox run。
+- `Makefile`
+  - 新增 `.PHONY` 项与 `sandbox-e2e` 目标：
+    `LEVIER_DOCKER_E2E=1 go test ./internal/runtime/sandbox -run TestSandboxE2EMatrix`，
+    再跑控制面 `TestSandboxAcceptance|TestSandboxLiveHelloAndTerminal`。
+- `docs/SANDBOX_ACCEPTANCE.md`
+  - 增加 `make sandbox-e2e` 运行说明与所需环境变量；矩阵表补充真实引擎用例、
+    场景 3–5 仍为确定性、场景 7 首个事件由运行栈用例覆盖。
 
-未改 `docs/CODE_STYLE.md`、`docs/adr`；未改 `go.mod`/`go.sum`，未新增依赖（仅用标准库）。
+## 关键取舍
 
-## 关键设计取舍
-
-- **确定性用例用内存引擎组合真实组件，而不是为验收另写一套逻辑**：`acceptanceProvider`
-  只实现引擎表面，launcher/control/reaper 都是生产代码，因此断言的是真实接线而非测试替身。
-- **场景 2 拆成「挂载契约」+「跨进程持久化」两半**：容器卷由本用例断言两轮同卷同路径，
-  字节可读回由 0.2 的子进程用例断言；合起来等价于「换容器后第二轮记得第一轮」，避免在
-  Go 测试里重造 Python 的 `FileSessionStore`。
-- **场景 3 的修补放在 launcher 而非 reaper**：reaper 负责回收，launcher 负责「run 需要
-  容器时容器是否存在」。让 launcher 在 miss 时自检容器，既覆盖 resume，也覆盖容器崩溃，
-  且不改变 boot 期间的去重语义（in-flight 标记仍生效）。
-- **`Inspect` 的瞬时错误不触发重拉**：只有明确 `ErrNotFound` 或已停止才重拉，引擎暂时
-  不可达时保持 defer，避免因一次抖动产生重复容器。
-- **场景 7 只测 `create+start`**：「首个事件」还需镜像内 daemon 连回网关，属于真实栈
-  部署；沙箱无 Docker，提供可复跑测量入口并诚实标注状态。
+- 场景 1/2/6/7 是容器/引擎本身的行为，新增真实 Docker 用例；场景 3（waiting→resume）、
+  4（App local 工具）、5（session 租约）是控制面逻辑，与容器引擎无关，沿用既有
+  `TestSandboxAcceptance*` 确定性用例，避免为了“真实引擎”重复造难以稳定复现的栈。
+- 场景 1 的 Hello → TaskAssign → 终态需要镜像内 runtime daemon 与网关，故用管理面
+  可观测证据（daemon 注册 + run 终态）断言，而不是在测试里内嵌 gRPC 服务端；这也是
+  运维实际能验证的闭环。
+- 所有真实用例默认 SKIP，不改变 `go test ./...` 在无 Docker 环境的结果；`make
+  sandbox-e2e` 只在有 Docker + 镜像时执行真实验收。
 
 ## 验证命令与结果
 
-环境：`go version go1.27.4 linux/amd64`；本沙箱**无 `make`、无 `docker`/`docker compose`**，
-按 Makefile 等价目标直接执行。命令均在 `/workspace/repo` 下运行。
+当前沙箱无 `make`/`docker`，使用等价 `go` 命令：
 
-- `gofmt -l internal/controlplane/control internal/runtime/sandbox` → 无输出。
-- `go build ./...` → EXIT 0。
-- `go vet ./...` → EXIT 0。
-- `go test ./internal/controlplane/control -run TestSandboxAcceptance -count=1 -v` →
-  场景 1–6 全部 `PASS`。
-- `go test ./internal/runtime/sandbox ./internal/controlplane/control -count=1` → 两包均 `ok`。
-- `go test ./... -count=1` → 仅 `cmd/levier` 两例失败：
-  `TestStackUpDryRunFromOutsideRepository`、`TestUpDryRunStartsCoreServices`，stderr 均为
-  `docker compose is not installed or not on PATH`；属沙箱无 docker compose 的环境限制，
-  与本步无关；其余包全部 `ok`。
-- 场景 7 与真实引擎用例因无 Docker 未执行，默认 `Skip`（需 `LEVIER_DOCKER_TEST_IMAGE`）。
+```sh
+gofmt -l internal/runtime/sandbox/e2e_live_test.go internal/controlplane/control/sandbox_e2e_live_test.go  # 无输出
+go vet ./internal/runtime/sandbox ./internal/controlplane/control   # 退出 0
+go build ./...                                                      # 退出 0
+go test ./internal/runtime/sandbox ./internal/controlplane/control -count=1  # 全 ok
+go test ./internal/runtime/sandbox -run TestSandboxE2EMatrix -count=1 -v     # SKIP（未设 LEVIER_DOCKER_E2E=1）
+LEVIER_DOCKER_E2E=1 go test ./internal/runtime/sandbox -run TestSandboxE2EMatrix -count=1 -v  # SKIP（未设镜像）
+go test ./internal/controlplane/control -run TestSandboxLiveHelloAndTerminal -count=1 -v      # SKIP（未设 LEVIER_DOCKER_E2E=1）
+go test ./... -count=1
+# 仅 cmd/levier 两个既有环境用例失败：TestStackUpDryRunFromOutsideRepository /
+# TestUpDryRunStartsCoreServices，原因 docker compose 不在 PATH，与本条无关。
+```
+
+真实引擎执行入口（待 CI/本机有 Docker 时）：
+
+```sh
+LEVIER_DOCKER_E2E_IMAGE=<长驻且含 /bin/sh 的镜像> make sandbox-e2e
+# Hello → TaskAssign → 终态另需运行中的栈：
+LEVIER_DOCKER_E2E_ADMIN_URL=http://127.0.0.1:8080 \
+LEVIER_DOCKER_E2E_ADMIN_TOKEN=... \
+LEVIER_DOCKER_E2E_RUN_ID=<sandbox run id> \
+  go test ./internal/controlplane/control -run TestSandboxLiveHelloAndTerminal -count=1 -v
+```
 
 ## 遗留风险
 
-- **场景 1/6 的引擎真实执行未在本环境跑**：隔离与生命周期在真实 Docker 上仍需
-  `LEVIER_DOCKER_TEST_IMAGE` 跑 opt-in 用例；CI/部署机应纳入。
-- **场景 7 未包含「首个事件」**：只测 `create+start`，镜像内 daemon 连回网关、模型首个
-  事件的端到端延迟需真实栈测量并记录。
-- **launcher 自检增加一次 Inspect**：每次 dispatch miss 会多一次引擎查询；命中已有容器时
-  可接受，若 miss 频率很高需关注引擎调用成本。
-- **容器规格默认 `network=none`**：真实部署需装配带 egress 规则的用户自定义网络，否则
-  容器无法连回 `LEVIER_GRPC`；属装配阶段遗留（与 3.1 一致）。
-- **会话卷权限**：非 root（65534）写 `/sessions` 依赖宿主卷属主；镜像/卷初始化需配合。
+- 当前沙箱无 Docker，真实 `TestSandboxE2EMatrix` / `TestSandboxLiveHelloAndTerminal`
+  未实际执行，仅验证了 SKIP 分支与编译；**真实引擎结果待 CI 验证**。
+- `TestSandboxE2EMatrix` 假定 `LEVIER_DOCKER_E2E_IMAGE` 是长驻镜像；若镜像进程立刻
+  退出，场景 1/7 的 running 断言会失败（文档已注明需长驻镜像）。
+- 场景 7 的「首个事件」耗时依赖运行栈，矩阵只记录 sandbox 侧的 `create+start`；
+  首个事件到终态由 `TestSandboxLiveHelloAndTerminal` 证明功能、不单独计时。
+
+## P1-4 控制面重启后的 launcher 去重
+
+## 改动文件
+
+- `internal/controlplane/control/sandbox_launch.go`
+  - `SandboxLauncher` 增加可选 `sandbox.ContainerLister`：构造时若 provider 实现
+    `ListManaged` 自动接入，无需额外装配。
+  - `EnsureDispatch` 在 claim/launch 前调用 `adoptExisting`：按
+    `levier.managed=sandbox` 列表，找 `levier.run=<run_id>` 的运行中容器并记入
+    `launched` / `containers`，重启后的新进程因此不会重复 launch。
+  - 找到的同 run 容器若已停止，先 `Stop` 再启动唯一替代容器（死实例不复用）。
+  - 列表失败时返回错误、延后重试，不冒险重复创建容器。
+- `internal/controlplane/control/sandbox_restart_test.go`（新增）
+  - `TestSandboxLauncherAdoptsContainerAcrossRestart`：旧 launcher 启动容器后，
+    新 launcher 收养同 run 容器，launch 次数保持 1；随后 reaper 在 run 终态时回收。
+  - `TestSandboxLauncherReplacesStoppedContainerAfterRestart`：停机遗留容器被移除并
+    恰好补一个替代容器。
+  - `TestSandboxLauncherReportsListFailureAfterRestart`：列表失败时报错且不 launch。
+- `docs/loop/progress.md`、`docs/loop/implementation.md`、`docs/loop/step-notes/P1-4.md`。
+
+## 关键取舍
+
+- 采用文档给出的第二种方案：`EnsureDispatch` 在 claim 前按标签发现已有容器，而不是
+  启动时一次性重建全部索引；这样重建是惰性的、按 run 触发，且复用引擎标签作为唯一
+  事实来源，不引入额外的启动顺序依赖。
+- 收养只记录容器与 run 的对应关系，不伪造旧 token：控制面重启后旧 token 随进程丢失，
+  被收养容器无法重新 Hello 属预期，run 仍由 reaper 最终兜底；本轮不扩大范围去持久化
+  短期凭据。
+- 列表失败选择保守延后（返回错误）而非盲目 launch，避免在无法证明“不存在”时制造重复
+  容器；reaper 仍是最终兜底。
+
+## 验证命令与结果
+
+```sh
+go build ./...                                                          # 退出 0
+go vet ./internal/controlplane/control ./internal/runtime/sandbox ./cmd/levier  # 退出 0
+gofmt -l internal/controlplane/control/sandbox_launch.go internal/controlplane/control/sandbox_restart_test.go  # 无输出
+go test ./internal/controlplane/control -run 'TestSandboxLauncherAdoptsContainerAcrossRestart|TestSandboxLauncherReplacesStoppedContainerAfterRestart|TestSandboxLauncherReportsListFailureAfterRestart|TestSandboxAcceptance|TestDispatchLaunchesSandboxProviderOnAMiss' -count=1  # PASS
+go test ./internal/controlplane/control ./internal/runtime/sandbox -count=1   # 全 ok
+go test -race ./internal/controlplane/control ./internal/runtime/sandbox -count=1  # 全 ok
+go test ./cmd/levier -count=1
+# 仅两个既有环境用例失败：TestStackUpDryRunFromOutsideRepository /
+# TestUpDryRunStartsCoreServices（docker compose 不在 PATH），与本条无关。
+```
+
+## 遗留风险
+
+- 收养容器沿用旧 token 已随进程丢失，被收养容器无法重新完成 Hello；按验收要求本轮
+  只保证“不产生第二个容器”，旧容器交由 reaper 最终清理。若需要重启后无缝续连，需
+  另行持久化短期凭据（不在 P1-4 范围）。
+- 列表失败时选择延后而不是重建，极端情况下会推迟容器就绪；这是避免重复容器的保守
+  取舍。

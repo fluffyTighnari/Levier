@@ -728,3 +728,16 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
         sent, _tools = provider.calls[0]
         contents = [(message.role, message.content) for message in sent]
         self.assertEqual(contents.count(("user", "hello")), 1)
+
+
+class ReactSandboxCapabilityTest(unittest.TestCase):
+    def test_sandbox_capability_is_additive(self) -> None:
+        agent = ReactAgent(ScriptedProvider([]), sandbox=True)
+        labels = agent.capabilities().as_labels()
+        self.assertEqual(labels.get("sandbox"), "true")
+        self.assertEqual(labels.get("checkpoint"), "true")
+        self.assertEqual(labels.get("waiting"), "true")
+
+    def test_sandbox_capability_off_by_default(self) -> None:
+        agent = ReactAgent(ScriptedProvider([]))
+        self.assertNotIn("sandbox", agent.capabilities().as_labels())

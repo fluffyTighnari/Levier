@@ -35,27 +35,35 @@ type createBody struct {
 	WorkingDir string            `json:"WorkingDir"`
 	Env        []string          `json:"Env"`
 	Labels     map[string]string `json:"Labels"`
-	Mounts     []struct {
-		Type   string `json:"Type"`
-		Source string `json:"Source"`
-		Target string `json:"Target"`
-	} `json:"Mounts"`
+	Entrypoint []string          `json:"Entrypoint"`
+	Cmd        []string          `json:"Cmd"`
 	HostConfig struct {
 		Memory         int64             `json:"Memory"`
 		NanoCpus       int64             `json:"NanoCpus"`
 		PidsLimit      int64             `json:"PidsLimit"`
 		ReadonlyRootfs bool              `json:"ReadonlyRootfs"`
 		Tmpfs          map[string]string `json:"Tmpfs"`
-		NetworkMode    string            `json:"NetworkMode"`
+		Mounts         []struct {
+			Type   string `json:"Type"`
+			Source string `json:"Source"`
+			Target string `json:"Target"`
+		} `json:"Mounts"`
+		NetworkMode string   `json:"NetworkMode"`
+		CapDrop     []string `json:"CapDrop"`
+		CapAdd      []string `json:"CapAdd"`
+		SecurityOpt []string `json:"SecurityOpt"`
+		IpcMode     string   `json:"IpcMode"`
 	} `json:"HostConfig"`
 }
 
 type fakeEngine struct {
-	mu      sync.Mutex
-	calls   []recordedCall
-	created createBody
-	exists  bool
-	running bool
+	mu           sync.Mutex
+	calls        []recordedCall
+	created      createBody
+	initCreated  createBody
+	initExitCode int
+	exists       bool
+	running      bool
 }
 
 func (f *fakeEngine) record(r *http.Request) {
@@ -75,27 +83,50 @@ func (f *fakeEngine) handler(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.record(r)
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/create":
+		case r.Method == http.MethodGet && r.URL.Path == "/version":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44","MinAPIVersion":"1.24"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/create":
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
 				t.Errorf("read create body: %v", err)
 			}
-			if err := json.Unmarshal(body, &f.created); err != nil {
+			var created createBody
+			if err := json.Unmarshal(body, &created); err != nil {
 				t.Errorf("decode create body: %v", err)
 			}
 			f.mu.Lock()
+			if len(created.Entrypoint) > 0 {
+				f.initCreated = created
+				f.mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{"Id":"init-1","Warnings":[]}`))
+				return
+			}
+			f.created = created
 			f.exists = true
 			f.running = false
 			f.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"Id":"cid-1","Warnings":[]}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/cid-1/start":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/init-1/start":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/init-1/wait":
+			f.mu.Lock()
+			status := f.initExitCode
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]int{"StatusCode": status})
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/containers/init-1":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/cid-1/start":
 			f.mu.Lock()
 			f.running = true
 			f.mu.Unlock()
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodGet && r.URL.Path == "/v1.43/containers/cid-1/json":
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.44/containers/cid-1/json":
 			f.mu.Lock()
 			exists, running := f.exists, f.running
 			f.mu.Unlock()
@@ -112,7 +143,7 @@ func (f *fakeEngine) handler(t *testing.T) http.Handler {
 				"Id":    "cid-1",
 				"State": map[string]any{"Status": status, "Running": running},
 			})
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1.43/containers/cid-1":
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/containers/cid-1":
 			f.mu.Lock()
 			existed := f.exists
 			f.exists = false
@@ -147,6 +178,13 @@ func newSessionSpec(t *testing.T, image string) sandbox.Spec {
 	if err != nil {
 		t.Fatalf("SessionSpec() error = %v", err)
 	}
+	return spec
+}
+
+func newVolumeLessSpec(t *testing.T, image string) sandbox.Spec {
+	t.Helper()
+	spec := newSessionSpec(t, image)
+	spec.Mounts = nil
 	return spec
 }
 
@@ -185,9 +223,9 @@ func TestDockerProviderLaunchStartsAndStopRemoves(t *testing.T) {
 	if !contains(created.Env, "LEVIER_DAEMON_ID=sandbox-run-1") {
 		t.Errorf("create Env = %v, want daemon wiring", created.Env)
 	}
-	if len(created.Mounts) != 1 || created.Mounts[0].Type != "volume" ||
-		created.Mounts[0].Source != sandbox.SessionVolume || created.Mounts[0].Target != sandbox.SessionPath {
-		t.Errorf("create Mounts = %+v, want the durable session volume", created.Mounts)
+	if len(created.HostConfig.Mounts) != 1 || created.HostConfig.Mounts[0].Type != "volume" ||
+		created.HostConfig.Mounts[0].Source != sandbox.SessionVolume || created.HostConfig.Mounts[0].Target != sandbox.SessionPath {
+		t.Errorf("create HostConfig.Mounts = %+v, want the durable session volume", created.HostConfig.Mounts)
 	}
 	if created.Labels[sandbox.LabelRun] != "run-1" || created.Labels[sandbox.LabelSession] != "session-1" {
 		t.Errorf("create Labels = %v, want run/session labels", created.Labels)
@@ -229,17 +267,100 @@ func TestDockerProviderLaunchStartsAndStopRemoves(t *testing.T) {
 	}
 
 	calls := engine.callsSnapshot()
-	if len(calls) != 5 {
-		t.Fatalf("calls = %+v, want create/start/inspect/delete/inspect", calls)
+	if len(calls) != 10 {
+		t.Fatalf("calls = %+v, want version/init create/start/wait/delete/create/start/inspect/delete/inspect", calls)
 	}
-	if calls[0].method != http.MethodPost || calls[0].path != "/v1.43/containers/create" {
-		t.Errorf("first call = %+v, want create", calls[0])
+	if calls[0].method != http.MethodGet || calls[0].path != "/version" {
+		t.Errorf("first call = %+v, want the one-time version probe", calls[0])
 	}
-	if calls[1].path != "/v1.43/containers/cid-1/start" {
-		t.Errorf("second call = %+v, want start", calls[1])
+	if calls[1].method != http.MethodPost || calls[1].path != "/v1.44/containers/create" {
+		t.Errorf("init create call = %+v, want the session initializer", calls[1])
 	}
-	if calls[3].method != http.MethodDelete || calls[3].query != "force=true" {
-		t.Errorf("delete call = %+v, want force remove", calls[3])
+	if calls[2].path != "/v1.44/containers/init-1/start" ||
+		calls[3].path != "/v1.44/containers/init-1/wait" ||
+		calls[4].path != "/v1.44/containers/init-1" {
+		t.Errorf("init lifecycle = %+v, want start/wait/delete", calls[1:5])
+	}
+	if calls[5].method != http.MethodPost || calls[5].path != "/v1.44/containers/create" {
+		t.Errorf("create call = %+v, want create", calls[5])
+	}
+	if calls[6].path != "/v1.44/containers/cid-1/start" {
+		t.Errorf("start call = %+v, want start", calls[6])
+	}
+	if calls[8].method != http.MethodDelete || calls[8].query != "force=true" {
+		t.Errorf("delete call = %+v, want force remove", calls[8])
+	}
+}
+
+func TestDockerProviderChownsSessionVolumeBeforeLaunch(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+	if _, err := provider.Launch(context.Background(), newSessionSpec(t, "levier-react:1.4.2")); err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+
+	engine.mu.Lock()
+	initCreated := engine.initCreated
+	mainCreated := engine.created
+	engine.mu.Unlock()
+
+	if initCreated.User != sandbox.InitUser {
+		t.Errorf("init User = %q, want %q", initCreated.User, sandbox.InitUser)
+	}
+	if len(initCreated.Entrypoint) != 5 ||
+		initCreated.Entrypoint[0] != "/bin/sh" ||
+		initCreated.Entrypoint[1] != "-c" ||
+		initCreated.Entrypoint[3] != sandbox.DefaultUser ||
+		initCreated.Entrypoint[4] != sandbox.SessionPath {
+		t.Errorf("init Entrypoint = %v, want a chown of %s to %s", initCreated.Entrypoint, sandbox.SessionPath, sandbox.DefaultUser)
+	}
+	if len(initCreated.HostConfig.Mounts) != 1 ||
+		initCreated.HostConfig.Mounts[0].Source != sandbox.SessionVolume ||
+		initCreated.HostConfig.Mounts[0].Target != sandbox.SessionPath {
+		t.Errorf("init HostConfig.Mounts = %+v, want the session volume", initCreated.HostConfig.Mounts)
+	}
+	if !initCreated.HostConfig.ReadonlyRootfs || initCreated.HostConfig.NetworkMode != sandbox.NetworkNone {
+		t.Errorf("init HostConfig = %+v, want read-only rootfs and no network", initCreated.HostConfig)
+	}
+	if initCreated.Labels[sandbox.LabelManaged] != sandbox.ManagedSandbox ||
+		initCreated.Labels[sandbox.LabelRun] != "run-1" ||
+		initCreated.Labels[sandbox.LabelSession] != "session-1" {
+		t.Errorf("init Labels = %v, want managed run/session labels so a crashed init can be reaped", initCreated.Labels)
+	}
+	if mainCreated.User != sandbox.DefaultUser {
+		t.Errorf("runtime User = %q, want non-root %q", mainCreated.User, sandbox.DefaultUser)
+	}
+	if len(mainCreated.Entrypoint) != 0 {
+		t.Errorf("runtime Entrypoint = %v, want the image entrypoint", mainCreated.Entrypoint)
+	}
+}
+
+func TestDockerProviderAbortsLaunchWhenSessionInitFails(t *testing.T) {
+	engine := &fakeEngine{initExitCode: 1}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+	_, err = provider.Launch(context.Background(), newSessionSpec(t, "image"))
+	if err == nil || !strings.Contains(err.Error(), "init exited with status 1") {
+		t.Fatalf("Launch() error = %v, want the init failure", err)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	exists := engine.exists
+	engine.mu.Unlock()
+	if exists || created.Image != "" {
+		t.Fatalf("Launch() created the runtime after a failed init: %+v", created)
 	}
 }
 
@@ -284,8 +405,97 @@ func TestDockerProviderAppliesDefaultResourcesToDirectSpec(t *testing.T) {
 	}
 }
 
+// Capability hardening (P1-2) must reach the engine: the sandbox drops all
+// capabilities, refuses privilege escalation, and gets its own IPC namespace.
+// The one-shot session initializer keeps only what chown needs.
+func TestDockerProviderAppliesCapabilityHardening(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+
+	spec, err := sandbox.SessionSpec(sandbox.Options{Image: "levier-react:1.4.2", RunID: "run-hardening"})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	if _, err := provider.Launch(context.Background(), spec); err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	initCreated := engine.initCreated
+	engine.mu.Unlock()
+
+	if len(created.HostConfig.CapDrop) != 1 || created.HostConfig.CapDrop[0] != sandbox.DefaultCapDrop {
+		t.Errorf("create CapDrop = %v, want [%s]", created.HostConfig.CapDrop, sandbox.DefaultCapDrop)
+	}
+	if !contains(created.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt) {
+		t.Errorf("create SecurityOpt = %v, want %s", created.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt)
+	}
+	if created.HostConfig.IpcMode != sandbox.DefaultIpcMode {
+		t.Errorf("create IpcMode = %q, want %q", created.HostConfig.IpcMode, sandbox.DefaultIpcMode)
+	}
+
+	if !contains(initCreated.HostConfig.CapDrop, sandbox.DefaultCapDrop) {
+		t.Errorf("init CapDrop = %v, want %s", initCreated.HostConfig.CapDrop, sandbox.DefaultCapDrop)
+	}
+	if !contains(initCreated.HostConfig.CapAdd, "CHOWN") {
+		t.Errorf("init CapAdd = %v, want CHOWN for the chown initializer", initCreated.HostConfig.CapAdd)
+	}
+	if !contains(initCreated.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt) {
+		t.Errorf("init SecurityOpt = %v, want %s", initCreated.HostConfig.SecurityOpt, sandbox.DefaultSecurityOpt)
+	}
+	if initCreated.HostConfig.IpcMode != sandbox.DefaultIpcMode {
+		t.Errorf("init IpcMode = %q, want %q", initCreated.HostConfig.IpcMode, sandbox.DefaultIpcMode)
+	}
+}
+
+// A dedicated network from the spec must reach the engine's HostConfig; that is
+// what lets the container dial the gateway while remaining off the public net.
+func TestDockerProviderLaunchUsesSpecifiedNetwork(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+
+	spec, err := sandbox.SessionSpec(sandbox.Options{
+		Image: "levier-react:1.4.2",
+		RunID: "run-net",
+		Isolation: sandbox.Isolation{
+			Network: sandbox.NetworkPolicy{Mode: "levier_sandbox", Allowlist: []string{"levier:9090"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	if _, err := provider.Launch(context.Background(), spec); err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	engine.mu.Unlock()
+	if created.HostConfig.NetworkMode != "levier_sandbox" {
+		t.Errorf("create NetworkMode = %q, want levier_sandbox", created.HostConfig.NetworkMode)
+	}
+}
+
 func TestDockerProviderStopIsIdempotentOnMissingContainer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/version" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+			return
+		}
 		if r.Method != http.MethodDelete {
 			t.Errorf("method = %s, want DELETE", r.Method)
 		}
@@ -305,14 +515,33 @@ func TestDockerProviderStopIsIdempotentOnMissingContainer(t *testing.T) {
 func TestDockerProviderLaunchCleansUpWhenStartFails(t *testing.T) {
 	var mu sync.Mutex
 	var removed bool
+	creates := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/create":
+		case r.Method == http.MethodGet && r.URL.Path == "/version":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/create":
+			mu.Lock()
+			creates++
+			initCreate := creates == 1
+			mu.Unlock()
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"Id":"cid-2"}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/cid-2/start":
+			if initCreate {
+				_, _ = w.Write([]byte(`{"Id":"init-2"}`))
+			} else {
+				_, _ = w.Write([]byte(`{"Id":"cid-2"}`))
+			}
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/init-2/start":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/init-2/wait":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"StatusCode":0}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/containers/init-2":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/cid-2/start":
 			writeDockerError(w, http.StatusInternalServerError, "boom")
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1.43/containers/cid-2":
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/containers/cid-2":
 			mu.Lock()
 			removed = true
 			mu.Unlock()
@@ -342,6 +571,11 @@ func TestDockerProviderLaunchCleansUpWhenStartFails(t *testing.T) {
 func TestDockerProviderLaunchRejectsInvalidSpecBeforeCallingEngine(t *testing.T) {
 	called := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/version" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+			return
+		}
 		called = true
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -362,6 +596,10 @@ func TestDockerProviderLaunchRejectsInvalidSpecBeforeCallingEngine(t *testing.T)
 func TestDockerProviderInspectMapsExitedToStopped(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == "/version" {
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"Id":"cid-9","State":{"Status":"exited","Running":false}}`))
 	}))
 	defer server.Close()
@@ -403,6 +641,78 @@ func TestDockerProviderEndpointForms(t *testing.T) {
 			}
 			if !testCase.wantErr && err != nil {
 				t.Fatalf("NewDockerProvider(%q) error = %v", testCase.host, err)
+			}
+		})
+	}
+}
+
+func TestDockerProviderNegotiatesAPIVersion(t *testing.T) {
+	cases := []struct {
+		name          string
+		serverVersion string
+		override      string
+		wantPath      string
+		wantProbe     int
+	}{
+		{name: "server 1.44", serverVersion: "1.44", wantPath: "/v1.44/containers/create", wantProbe: 1},
+		{name: "server 1.43", serverVersion: "1.43", wantPath: "/v1.43/containers/create", wantProbe: 1},
+		{name: "invalid falls back", serverVersion: "not-a-version", wantPath: "/v1.44/containers/create", wantProbe: 1},
+		{name: "newer server capped", serverVersion: "1.47", wantPath: "/v1.44/containers/create", wantProbe: 1},
+		{name: "override skips probe", serverVersion: "1.44", override: "v1.43", wantPath: "/v1.43/containers/create", wantProbe: 0},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var paths []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				paths = append(paths, r.URL.Path)
+				mu.Unlock()
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/version":
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]string{"ApiVersion": testCase.serverVersion})
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/containers/create"):
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusCreated)
+					_, _ = w.Write([]byte(`{"Id":"cid-1"}`))
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/start"):
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					writeDockerError(w, http.StatusNotFound, "unexpected")
+				}
+			}))
+			defer server.Close()
+
+			provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{
+				Host:       server.URL,
+				APIVersion: testCase.override,
+			})
+			if err != nil {
+				t.Fatalf("NewDockerProvider() error = %v", err)
+			}
+			if _, err := provider.Launch(context.Background(), newVolumeLessSpec(t, "image")); err != nil {
+				t.Fatalf("Launch() error = %v", err)
+			}
+
+			mu.Lock()
+			snapshot := append([]string(nil), paths...)
+			mu.Unlock()
+			probes := 0
+			createPath := ""
+			for _, path := range snapshot {
+				if path == "/version" {
+					probes++
+				}
+				if strings.HasSuffix(path, "/containers/create") {
+					createPath = path
+				}
+			}
+			if probes != testCase.wantProbe {
+				t.Errorf("version probes = %d, want %d (paths=%v)", probes, testCase.wantProbe, snapshot)
+			}
+			if createPath != testCase.wantPath {
+				t.Errorf("create path = %q, want %q (paths=%v)", createPath, testCase.wantPath, snapshot)
 			}
 		})
 	}

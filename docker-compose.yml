@@ -60,6 +60,11 @@ services:
     ports:
       - "8080:8080"
       - "9090:9090"
+    networks:
+      - default
+      # Sandbox containers join this dedicated network to reach the gateway.
+      # It is internal, so they can call levier:9090 but not the public internet.
+      - levier_sandbox
     depends_on:
       postgres:
         condition: service_healthy
@@ -179,3 +184,13 @@ volumes:
   pgdata:
   mcp_socket:
   session_state:
+
+networks:
+  # Dedicated sandbox network. `internal: true` gives containers on it no route
+  # to the public internet; the control plane also joins it (and keeps its
+  # default network) so sandbox runtimes can reach the gateway at levier:9090.
+  # The fixed name matches `sandbox.network` in levier.example.yaml so sandbox
+  # containers launched against the host engine land on this network.
+  levier_sandbox:
+    name: levier_sandbox
+    internal: true

@@ -21,13 +21,18 @@ import (
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 )
 
-// Container environment keys the sandbox daemon reads to reach the gateway and
-// present its credential. They match what `levier daemon` already honours, so a
-// launched container needs no special entry point.
+// Container environment keys the runtime SDK reads to reach the gateway and
+// present its credential. They are the same names a hand-started runtime uses
+// (see execution/runtime_sdk config), so the container needs no special entry
+// point. envRuntimeSandbox tells the runtime it is running inside a sandbox so
+// its declared capabilities include sandbox without dropping the others.
 const (
-	envDaemonID    = "LEVIER_DAEMON_ID"
-	envDaemonToken = "LEVIER_DAEMON_TOKEN"
-	envGatewayAddr = "LEVIER_GRPC"
+	envRuntimeInstanceID  = "LEVIER_RUNTIME_INSTANCE_ID"
+	envRuntimeToken       = "LEVIER_RUNTIME_TOKEN"
+	envMiddlewareAddress  = "LEVIER_MIDDLEWARE_ADDRESS"
+	envRuntimeName        = "LEVIER_RUNTIME_NAME"
+	envRuntimeSandbox     = "LEVIER_RUNTIME_SANDBOX"
+	envRuntimeSandboxTrue = "true"
 )
 
 // DaemonTokenRegistrar registers and revokes short-lived daemon credentials.
@@ -56,6 +61,14 @@ type SandboxLaunchOptions struct {
 	Env       map[string]string
 	Labels    map[string]string
 	Resources sandbox.Resources
+	// Network is the container's egress boundary. A dedicated, user-defined
+	// network lets the container reach the gateway; the zero policy keeps the
+	// deny-all "none" mode for isolated unit tests.
+	Network sandbox.NetworkPolicy
+	// Isolation overrides the container hardening defaults. Zero fields fall
+	// back to the safe defaults. When Network is set it takes precedence over
+	// Isolation.Network so deployment config has one obvious home.
+	Isolation sandbox.Isolation
 	// NewToken mints one credential. Optional; defaults to a random token.
 	NewToken func() (string, error)
 }
@@ -73,13 +86,18 @@ type SandboxLaunchOptions struct {
 // reclaimed, or a crashed container) is detected by Inspect and relaunched, so
 // the run is not stranded on a dead instance.
 type SandboxLauncher struct {
-	provider    ports.SandboxProvider
+	provider ports.SandboxProvider
+	// lister discovers containers the engine already holds. It is optional: a
+	// provider that can list managed containers lets a restarted control plane
+	// adopt them by label instead of launching a duplicate.
+	lister      sandbox.ContainerLister
 	tokens      DaemonTokenRegistrar
 	image       string
 	gatewayAddr string
 	env         map[string]string
 	labels      map[string]string
 	resources   sandbox.Resources
+	isolation   sandbox.Isolation
 	newToken    func() (string, error)
 
 	mu       sync.Mutex
@@ -104,14 +122,30 @@ func NewSandboxLauncher(opts SandboxLaunchOptions) (*SandboxLauncher, error) {
 	if newToken == nil {
 		newToken = randomDaemonToken
 	}
+	// Deployment config supplies the egress boundary as a first-class option.
+	// Only override the isolation defaults when it is actually set, so a caller
+	// that leaves it empty keeps the safe deny-all "none" mode.
+	isolation := opts.Isolation
+	if strings.TrimSpace(opts.Network.Mode) != "" || len(opts.Network.Allowlist) > 0 {
+		isolation.Network = opts.Network
+	}
+	// A provider that can list managed containers is the engine-backed source
+	// of truth after a restart; keeping the optional interface here means the
+	// launcher needs no extra wiring to survive a process restart.
+	var lister sandbox.ContainerLister
+	if candidate, ok := opts.Provider.(sandbox.ContainerLister); ok {
+		lister = candidate
+	}
 	return &SandboxLauncher{
 		provider:    opts.Provider,
+		lister:      lister,
 		tokens:      opts.Tokens,
 		image:       opts.Image,
 		gatewayAddr: opts.GatewayAddr,
 		env:         cloneStringMap(opts.Env),
 		labels:      cloneStringMap(opts.Labels),
 		resources:   opts.Resources,
+		isolation:   isolation,
 		newToken:    newToken,
 		launched:    make(map[string]string),
 		containers:  make(map[string]string),
@@ -137,6 +171,19 @@ func (l *SandboxLauncher) EnsureDispatch(
 	if l.containerGone(ctx, run.RunID) {
 		l.forget(run.RunID)
 	}
+	// A fresh process has no in-memory launch record. Before claiming the run
+	// and creating a container, ask the engine whether one already carries this
+	// run's label: labels survive a restart, so adopting it keeps the run from
+	// being launched twice.
+	if !l.known(run.RunID) {
+		adopted, err := l.adoptExisting(ctx, run.RunID)
+		if err != nil {
+			return err
+		}
+		if adopted {
+			return nil
+		}
+	}
 	if !l.claim(run.RunID) {
 		// Already launched (or a launch is in flight) for this run. The retry
 		// still defers; the container just needs more time to connect.
@@ -160,9 +207,10 @@ func (l *SandboxLauncher) EnsureDispatch(
 		Image:     l.image,
 		RunID:     run.RunID,
 		SessionID: run.SessionID,
-		Env:       l.containerEnv(daemonID, token),
+		Env:       l.containerEnv(run, request, daemonID, token),
 		Labels:    l.labels,
 		Resources: l.resources,
+		Isolation: l.isolation,
 	})
 	if err != nil {
 		l.tokens.RevokeDaemonToken(daemonID)
@@ -212,6 +260,54 @@ func (l *SandboxLauncher) containerGone(ctx context.Context, runID string) bool 
 	return true
 }
 
+// known reports whether this process already has a launch record for the run,
+// either a completed launch or one still in flight.
+func (l *SandboxLauncher) known(runID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.launched[runID]
+	return ok
+}
+
+// adoptExisting looks for a container the engine already runs for this run and
+// records it, so a restarted control plane does not launch a duplicate. It is
+// the label-based recovery half of the launch bookkeeping: the engine, not
+// process memory, decides what still exists. A stopped leftover cannot serve
+// the run, so it is removed and the caller launches a fresh container instead.
+//
+// It reports whether a running container was adopted. A listing failure is
+// returned because absence cannot be proven without it; the caller defers the
+// retry rather than risk a duplicate.
+func (l *SandboxLauncher) adoptExisting(ctx context.Context, runID string) (bool, error) {
+	if l.lister == nil {
+		return false, nil
+	}
+	containers, err := l.lister.ListManaged(ctx)
+	if err != nil {
+		return false, fmt.Errorf("sandbox: list managed containers: %w", err)
+	}
+	for _, container := range containers {
+		if container.Labels[sandbox.LabelManaged] != sandbox.ManagedSandbox {
+			continue
+		}
+		if container.RunID != runID {
+			continue
+		}
+		if !container.Running() {
+			// A stopped leftover is dead weight; drop it so the launch below
+			// creates exactly one replacement.
+			_ = l.provider.Stop(ctx, container.ID)
+			continue
+		}
+		l.mu.Lock()
+		l.launched[runID] = sandboxDaemonID(runID)
+		l.containers[runID] = container.ID
+		l.mu.Unlock()
+		return true, nil
+	}
+	return false, nil
+}
+
 // claim reserves the run so a concurrent or repeated miss does not launch twice.
 // It returns false when the run was already claimed.
 func (l *SandboxLauncher) claim(runID string) bool {
@@ -233,15 +329,31 @@ func (l *SandboxLauncher) forget(runID string) {
 	l.mu.Unlock()
 }
 
-// containerEnv merges the caller's env with the launch-time daemon wiring. The
-// launch-time keys win: they are what makes the container reachable.
-func (l *SandboxLauncher) containerEnv(daemonID, token string) map[string]string {
+// containerEnv merges the caller's env with the launch-time runtime wiring. The
+// launch-time keys win: they are what makes the container reachable and keeps
+// its identity in agreement with the registered daemon credential. The runtime
+// name comes from the run (falling back to the placement request) so the
+// container announces the same name the scheduler looked for.
+func (l *SandboxLauncher) containerEnv(
+	run runstore.Run,
+	request PlacementRequest,
+	daemonID, token string,
+) map[string]string {
 	env := cloneStringMap(l.env)
-	env[envDaemonID] = daemonID
-	env[envDaemonToken] = token
+	env[envRuntimeInstanceID] = daemonID
+	env[envRuntimeToken] = token
 	if l.gatewayAddr != "" {
-		env[envGatewayAddr] = l.gatewayAddr
+		env[envMiddlewareAddress] = l.gatewayAddr
 	}
+	if name := strings.TrimSpace(run.RuntimeName); name != "" {
+		env[envRuntimeName] = name
+	} else if name := strings.TrimSpace(request.RuntimeName); name != "" {
+		env[envRuntimeName] = name
+	}
+	// Declare the sandbox capability in the runtime itself; the SDK merges it
+	// with the capabilities its driver derives, so checkpoint/waiting/session
+	// are not lost.
+	env[envRuntimeSandbox] = envRuntimeSandboxTrue
 	return env
 }
 
