@@ -436,3 +436,20 @@ Python session: 13 PASS
 Windows 默认 npipe: FAIL（dial unix /var/run/docker.sock）
 /sessions 写入（uid 65534）: FAIL（Permission denied）
 ```
+
+---
+
+## 8. 验收后补修（2026-12-09）
+
+真实 Docker E2E 发现并修复了一个验收清单外的 bug：
+
+- **现象**：Docker 29 会静默忽略容器创建请求顶层的 `Mounts`，init 容器看不到 `/sessions`，`chown` 报 `No such file or directory` 并以 exit 1 退出；runtime 容器同样没有卷。
+- **修复**：把 `Spec.Mounts` 和 session init 的挂载移到 `HostConfig.Mounts`，并更新单测断言。
+- **复验**：
+  - `TestSandboxE2EMatrix`（容器生命周期 / 会话卷跨容器 / 孤儿回收 / 冷启动）PASS
+  - `TestDockerProviderLiveSessionVolumeSurvivesContainerSwap` PASS
+  - `TestDockerProviderLiveHardening` PASS
+  - `TestDockerProviderLiveLaunchAndStop` PASS
+  - `TestDockerProviderLiveNetworkNoneCannotReachGateway` PASS（专用网络可达，`none` 不可达）
+  - `go test ./...`、Postgres + race PASS
+- **仍未覆盖**：`TestSandboxLiveHelloAndTerminal` 需要运行中的 `levier serve` + 提交一个 sandbox run，属于完整栈验收；本轮未启动该栈。

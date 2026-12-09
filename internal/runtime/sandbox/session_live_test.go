@@ -70,12 +70,12 @@ func (p *DockerProvider) runProbe(ctx context.Context, t *testing.T, image, user
 		User:       user,
 		WorkingDir: "/",
 		Entrypoint: entrypoint,
-		Mounts: []dockerMount{{
-			Type:   "volume",
-			Source: SessionVolume,
-			Target: SessionPath,
-		}},
 		HostConfig: dockerHostConfig{
+			Mounts: []dockerMount{{
+				Type:   "volume",
+				Source: SessionVolume,
+				Target: SessionPath,
+			}},
 			ReadonlyRootfs: true,
 			NetworkMode:    NetworkNone,
 		},

@@ -247,12 +247,12 @@ func (p *DockerProvider) ensureSessionVolumeWritable(ctx context.Context, spec S
 		WorkingDir: "/",
 		Entrypoint: []string{"/bin/sh", "-c", `chown -R -- "$0" "$1"`, user, mount.Target},
 		Labels:     sessionInitLabels(spec),
-		Mounts: []dockerMount{{
-			Type:   mount.Type,
-			Source: mount.Source,
-			Target: mount.Target,
-		}},
 		HostConfig: dockerHostConfig{
+			Mounts: []dockerMount{{
+				Type:   mount.Type,
+				Source: mount.Source,
+				Target: mount.Target,
+			}},
 			ReadonlyRootfs: true,
 			NetworkMode:    NetworkNone,
 			// The initializer is the only root process; it keeps just the
@@ -435,7 +435,6 @@ type dockerCreateRequest struct {
 	Env        []string          `json:"Env,omitempty"`
 	Labels     map[string]string `json:"Labels,omitempty"`
 	Entrypoint []string          `json:"Entrypoint,omitempty"`
-	Mounts     []dockerMount     `json:"Mounts,omitempty"`
 	HostConfig dockerHostConfig  `json:"HostConfig"`
 }
 
@@ -451,6 +450,7 @@ type dockerHostConfig struct {
 	PidsLimit      int64             `json:"PidsLimit,omitempty"`
 	ReadonlyRootfs bool              `json:"ReadonlyRootfs,omitempty"`
 	Tmpfs          map[string]string `json:"Tmpfs,omitempty"`
+	Mounts         []dockerMount     `json:"Mounts,omitempty"`
 	NetworkMode    string            `json:"NetworkMode,omitempty"`
 	CapDrop        []string          `json:"CapDrop,omitempty"`
 	CapAdd         []string          `json:"CapAdd,omitempty"`
@@ -490,7 +490,7 @@ func newCreateRequest(spec Spec) dockerCreateRequest {
 	}
 
 	for _, mount := range spec.Mounts {
-		request.Mounts = append(request.Mounts, dockerMount{
+		request.HostConfig.Mounts = append(request.HostConfig.Mounts, dockerMount{
 			Type:   mount.Type,
 			Source: mount.Source,
 			Target: mount.Target,

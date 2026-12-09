@@ -37,22 +37,22 @@ type createBody struct {
 	Labels     map[string]string `json:"Labels"`
 	Entrypoint []string          `json:"Entrypoint"`
 	Cmd        []string          `json:"Cmd"`
-	Mounts     []struct {
-		Type   string `json:"Type"`
-		Source string `json:"Source"`
-		Target string `json:"Target"`
-	} `json:"Mounts"`
 	HostConfig struct {
 		Memory         int64             `json:"Memory"`
 		NanoCpus       int64             `json:"NanoCpus"`
 		PidsLimit      int64             `json:"PidsLimit"`
 		ReadonlyRootfs bool              `json:"ReadonlyRootfs"`
 		Tmpfs          map[string]string `json:"Tmpfs"`
-		NetworkMode    string            `json:"NetworkMode"`
-		CapDrop        []string          `json:"CapDrop"`
-		CapAdd         []string          `json:"CapAdd"`
-		SecurityOpt    []string          `json:"SecurityOpt"`
-		IpcMode        string            `json:"IpcMode"`
+		Mounts         []struct {
+			Type   string `json:"Type"`
+			Source string `json:"Source"`
+			Target string `json:"Target"`
+		} `json:"Mounts"`
+		NetworkMode string   `json:"NetworkMode"`
+		CapDrop     []string `json:"CapDrop"`
+		CapAdd      []string `json:"CapAdd"`
+		SecurityOpt []string `json:"SecurityOpt"`
+		IpcMode     string   `json:"IpcMode"`
 	} `json:"HostConfig"`
 }
 
@@ -223,9 +223,9 @@ func TestDockerProviderLaunchStartsAndStopRemoves(t *testing.T) {
 	if !contains(created.Env, "LEVIER_DAEMON_ID=sandbox-run-1") {
 		t.Errorf("create Env = %v, want daemon wiring", created.Env)
 	}
-	if len(created.Mounts) != 1 || created.Mounts[0].Type != "volume" ||
-		created.Mounts[0].Source != sandbox.SessionVolume || created.Mounts[0].Target != sandbox.SessionPath {
-		t.Errorf("create Mounts = %+v, want the durable session volume", created.Mounts)
+	if len(created.HostConfig.Mounts) != 1 || created.HostConfig.Mounts[0].Type != "volume" ||
+		created.HostConfig.Mounts[0].Source != sandbox.SessionVolume || created.HostConfig.Mounts[0].Target != sandbox.SessionPath {
+		t.Errorf("create HostConfig.Mounts = %+v, want the durable session volume", created.HostConfig.Mounts)
 	}
 	if created.Labels[sandbox.LabelRun] != "run-1" || created.Labels[sandbox.LabelSession] != "session-1" {
 		t.Errorf("create Labels = %v, want run/session labels", created.Labels)
@@ -320,10 +320,10 @@ func TestDockerProviderChownsSessionVolumeBeforeLaunch(t *testing.T) {
 		initCreated.Entrypoint[4] != sandbox.SessionPath {
 		t.Errorf("init Entrypoint = %v, want a chown of %s to %s", initCreated.Entrypoint, sandbox.SessionPath, sandbox.DefaultUser)
 	}
-	if len(initCreated.Mounts) != 1 ||
-		initCreated.Mounts[0].Source != sandbox.SessionVolume ||
-		initCreated.Mounts[0].Target != sandbox.SessionPath {
-		t.Errorf("init Mounts = %+v, want the session volume", initCreated.Mounts)
+	if len(initCreated.HostConfig.Mounts) != 1 ||
+		initCreated.HostConfig.Mounts[0].Source != sandbox.SessionVolume ||
+		initCreated.HostConfig.Mounts[0].Target != sandbox.SessionPath {
+		t.Errorf("init HostConfig.Mounts = %+v, want the session volume", initCreated.HostConfig.Mounts)
 	}
 	if !initCreated.HostConfig.ReadonlyRootfs || initCreated.HostConfig.NetworkMode != sandbox.NetworkNone {
 		t.Errorf("init HostConfig = %+v, want read-only rootfs and no network", initCreated.HostConfig)
