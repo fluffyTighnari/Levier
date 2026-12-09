@@ -399,15 +399,16 @@ P0-1 / P0-2 / P0-3 可以一个 PR；P0-4 / P0-5 一个 PR；P1-3 单独一个 P
 全部满足才算“sandbox 可用”：
 
 ```text
-[ ] levier serve 配置 sandbox 后，能真实启动容器
-[ ] 容器 Hello 的 instance_id / runtime_name / sandbox 能力与 run 匹配
-[ ] Docker 29 默认可用，无需手动 APIVersion
-[ ] 非 root 容器能写 /sessions，换容器仍能读回
-[ ] 容器能回连网关，完成 Hello → TaskAssign → 终态
-[ ] 场景 1–7 在真实 Docker 上通过（或 7 有明确测量记录）
-[ ] 容器加固包含 cap-drop / no-new-privileges / ipc none
-[ ] 控制面重启不产生重复容器，孤儿可回收
+[x] levier serve 配置 sandbox 后，能真实启动容器
+[x] 容器 Hello 的 instance_id / runtime_name / sandbox 能力与 run 匹配
+[x] Docker 29 默认可用，无需手动 APIVersion
+[x] 非 root 容器能写 /sessions，换容器仍能读回
+[x] 容器能回连网关，完成 Hello → TaskAssign → 终态
+[x] 场景 1–7 在真实 Docker 上通过（或 7 有明确测量记录）
+[x] 容器加固包含 cap-drop / no-new-privileges / ipc none
+[x] 控制面重启不产生重复容器，孤儿可回收
 [ ] go test ./...、Postgres + race、Python session、make lint 全绿
+    （前三项已通过；完整 make lint 待 POSIX CI）
 ```
 
 ---

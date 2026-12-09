@@ -30,6 +30,7 @@ MAP.md          仓库地图
 | `I1_CHECKLIST.md` | 单机稳定版执行清单 |
 | `I2_CHECKLIST.md` | Runtime 扩展版执行清单 |
 | `I3_CHECKLIST.md` | 多副本控制面执行清单；R1 执行项见第 11 节 |
+| `INDUSTRIAL_ACCEPTANCE.md` | 0.1.0 → 当前 main 的工业化与功能验收清单 |
 
 ## 接入与运行
 
