@@ -352,3 +352,65 @@ func TestSandboxContainerEnvContract(t *testing.T) {
 		}
 	}
 }
+
+// TestSandboxLauncherAppliesNetworkPolicy pins the container's egress boundary
+// to the deployment's dedicated network. A container that must call the gateway
+// cannot use network=none, and the launch options are the single place the
+// deployment declares the reachable network.
+func TestSandboxLauncherAppliesNetworkPolicy(t *testing.T) {
+	t.Run("dedicated network", func(t *testing.T) {
+		provider := &fakeSandboxProvider{}
+		tokens := newFakeTokenRegistrar()
+		launcher, err := NewSandboxLauncher(SandboxLaunchOptions{
+			Provider: provider,
+			Tokens:   tokens,
+			Image:    "levier-react:test",
+			Network: sandbox.NetworkPolicy{
+				Mode:      "levier_sandbox",
+				Allowlist: []string{"levier:9090"},
+			},
+			NewToken: func() (string, error) { return "token-1", nil },
+		})
+		if err != nil {
+			t.Fatalf("NewSandboxLauncher() error = %v", err)
+		}
+		run := newRun()
+		run.RequiredCaps = []string{capability.Sandbox}
+		if err := launcher.EnsureDispatch(context.Background(), run, sandboxPlacementRequest()); err != nil {
+			t.Fatalf("EnsureDispatch() error = %v", err)
+		}
+		got := provider.lastSpec.Isolation.Network
+		if got.Mode != "levier_sandbox" {
+			t.Fatalf("launched network mode = %q, want levier_sandbox", got.Mode)
+		}
+		if len(got.Allowlist) != 1 || got.Allowlist[0] != "levier:9090" {
+			t.Fatalf("launched allowlist = %v, want [levier:9090]", got.Allowlist)
+		}
+	})
+
+	t.Run("zero policy stays isolated", func(t *testing.T) {
+		provider := &fakeSandboxProvider{}
+		tokens := newFakeTokenRegistrar()
+		launcher, err := NewSandboxLauncher(SandboxLaunchOptions{
+			Provider: provider,
+			Tokens:   tokens,
+			Image:    "levier-react:test",
+			NewToken: func() (string, error) { return "token-1", nil },
+		})
+		if err != nil {
+			t.Fatalf("NewSandboxLauncher() error = %v", err)
+		}
+		run := newRun()
+		run.RequiredCaps = []string{capability.Sandbox}
+		if err := launcher.EnsureDispatch(context.Background(), run, sandboxPlacementRequest()); err != nil {
+			t.Fatalf("EnsureDispatch() error = %v", err)
+		}
+		if got := provider.lastSpec.Isolation.Network.Mode; got != sandbox.NetworkNone {
+			t.Fatalf("zero-policy network mode = %q, want %q", got, sandbox.NetworkNone)
+		}
+	})
+}
+
+func sandboxPlacementRequest() PlacementRequest {
+	return PlacementRequest{RequiredCapabilities: []string{capability.Sandbox}}
+}

@@ -61,8 +61,13 @@ type SandboxLaunchOptions struct {
 	Env       map[string]string
 	Labels    map[string]string
 	Resources sandbox.Resources
+	// Network is the container's egress boundary. A dedicated, user-defined
+	// network lets the container reach the gateway; the zero policy keeps the
+	// deny-all "none" mode for isolated unit tests.
+	Network sandbox.NetworkPolicy
 	// Isolation overrides the container hardening defaults. Zero fields fall
-	// back to the safe defaults; the network mode comes from deployment config.
+	// back to the safe defaults. When Network is set it takes precedence over
+	// Isolation.Network so deployment config has one obvious home.
 	Isolation sandbox.Isolation
 	// NewToken mints one credential. Optional; defaults to a random token.
 	NewToken func() (string, error)
@@ -113,6 +118,13 @@ func NewSandboxLauncher(opts SandboxLaunchOptions) (*SandboxLauncher, error) {
 	if newToken == nil {
 		newToken = randomDaemonToken
 	}
+	// Deployment config supplies the egress boundary as a first-class option.
+	// Only override the isolation defaults when it is actually set, so a caller
+	// that leaves it empty keeps the safe deny-all "none" mode.
+	isolation := opts.Isolation
+	if strings.TrimSpace(opts.Network.Mode) != "" || len(opts.Network.Allowlist) > 0 {
+		isolation.Network = opts.Network
+	}
 	return &SandboxLauncher{
 		provider:    opts.Provider,
 		tokens:      opts.Tokens,
@@ -121,7 +133,7 @@ func NewSandboxLauncher(opts SandboxLaunchOptions) (*SandboxLauncher, error) {
 		env:         cloneStringMap(opts.Env),
 		labels:      cloneStringMap(opts.Labels),
 		resources:   opts.Resources,
-		isolation:   opts.Isolation,
+		isolation:   isolation,
 		newToken:    newToken,
 		launched:    make(map[string]string),
 		containers:  make(map[string]string),

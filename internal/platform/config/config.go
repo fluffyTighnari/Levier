@@ -37,6 +37,12 @@ type Config struct {
 	Log           LogConfig       `yaml:"log"`
 }
 
+// DefaultSandboxNetwork is the dedicated, user-defined network a sandbox
+// container joins by default. The control plane/gateway joins the same network,
+// and the compose deployment declares it internal so the container reaches the
+// gateway but not the public internet. Use "none" only for isolated tests.
+const DefaultSandboxNetwork = "levier_sandbox"
+
 // SandboxConfig configures the control plane's Docker-backed sandbox runtimes.
 //
 // It is disabled by default: starting containers is a deployment decision, not
@@ -54,8 +60,10 @@ type SandboxConfig struct {
 	// DockerAPIVersion overrides the engine API version. Empty means the
 	// provider's negotiated default.
 	DockerAPIVersion string `yaml:"docker_api_version"`
-	// Network is the container network mode. Empty uses "none"; a container
-	// that must call back to the gateway needs a reachable network.
+	// Network is the container network mode. The default, DefaultSandboxNetwork,
+	// is a dedicated user-defined network the gateway also joins, so a container
+	// can reach it without being exposed to the public internet. Set "none" only
+	// for isolated tests that never call the gateway.
 	Network string `yaml:"network"`
 	// Resources are per-container limits; zero uses the sandbox defaults.
 	MemoryBytes int64 `yaml:"memory_bytes"`
@@ -214,7 +222,7 @@ func Default() Config {
 		},
 		Sandbox: SandboxConfig{
 			Enabled:      false,
-			Network:      "none",
+			Network:      DefaultSandboxNetwork,
 			OrphanAge:    Duration(30 * time.Minute),
 			ReapInterval: Duration(10 * time.Second),
 		},

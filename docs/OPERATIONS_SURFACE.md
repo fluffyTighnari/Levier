@@ -298,17 +298,23 @@
 sandbox:
   enabled: true
   image: "levier/runtime:latest"
-  gateway_addr: "host.docker.internal:9090"  # 容器能回连的 gRPC 地址
+  gateway_addr: "levier:9090"               # 容器能回连的 gRPC 地址（专用网络内）
   docker_host: "unix:///var/run/docker.sock" # 空则用 DOCKER_HOST
-  network: "levier_sandbox"                  # 容器必须能到 gateway_addr
+  network: "levier_sandbox"                  # 默认专用网络；容器必须能到 gateway_addr
   orphan_age: "30m"
   max_age: "6h"
   reap_interval: "10s"
 ```
 
+**网络前置条件**：容器不能走回环地址，`gateway_addr` 必须是专用用户定义网络内的
+可达地址（compose 里是 `levier:9090`）。`docker-compose.yml` 声明了
+`levier_sandbox`（`internal: true`）并把控制面 `levier` 接入，因此沙箱容器能回连
+网关，但没有公网 egress。若控制面跑在宿主机而非 compose，需要自行创建同名网络并
+让控制面/网关加入。只想跑隔离测试、不需要回连时，显式设 `network: "none"`。
+
 - `LEVIER_SANDBOX_ENABLED` / `LEVIER_SANDBOX_IMAGE` / `LEVIER_SANDBOX_GATEWAY_ADDR` — 开关、镜像、回连地址。
 - `LEVIER_SANDBOX_DOCKER_HOST` / `LEVIER_SANDBOX_DOCKER_API_VERSION` — Docker endpoint 与 API 版本覆盖。
-- `LEVIER_SANDBOX_NETWORK` — 容器网络模式；默认 `none`，此时容器无法回连网关，只适合隔离测试。
+- `LEVIER_SANDBOX_NETWORK` — 容器网络模式；默认 `levier_sandbox`（专用用户定义网络），`none` 仅用于隔离测试，此时容器无法回连网关、Hello 会失败。
 - `LEVIER_SANDBOX_MEMORY_BYTES` / `LEVIER_SANDBOX_NANO_CPUS` / `LEVIER_SANDBOX_PIDS_LIMIT` — 单容器资源上限。
 - `LEVIER_SANDBOX_ORPHAN_AGE` / `LEVIER_SANDBOX_MAX_AGE` / `LEVIER_SANDBOX_REAP_INTERVAL` — 孤儿年龄、最大年龄与回收周期。
 - 启用 sandbox 要求控制面进程自己持有 daemon hub（`roles: ["all"]`）；拆分角色部署时请把 sandbox 放在控制面单元。

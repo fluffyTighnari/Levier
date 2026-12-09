@@ -72,15 +72,20 @@ sandbox:
   enabled: false
   # Runtime image a sandbox container runs.
   # image: "levier/runtime:latest"
-  # Address the container dials back to so its daemon can connect.
-  # gateway_addr: "host.docker.internal:9090"
+  # Address the container dials back to so its daemon can connect. With the
+  # default user-defined network this is the control plane's service name, e.g.
+  # "levier:9090" in compose; the container cannot use 127.0.0.1.
+  # gateway_addr: "levier:9090"
   # Engine endpoint: unix socket, tcp://host:port, or http(s)://host:port.
   # Empty falls back to DOCKER_HOST, then /var/run/docker.sock.
   # docker_host: "unix:///var/run/docker.sock"
   # docker_api_version: "v1.44"
-  # Network mode. "none" isolates the container; a reachable network is required
-  # for the container to call back to the gateway.
-  network: "none"
+  # Network mode. The default is the dedicated, user-defined network
+  # `levier_sandbox`; the control plane/gateway must join the same network
+  # (docker-compose.yml declares it as `internal: true`, so containers reach the
+  # gateway but have no public egress). Set "none" only for isolated tests that
+  # never call the gateway — with "none" the container cannot complete Hello.
+  # network: "levier_sandbox"
   # Per-container limits; zero uses the sandbox defaults.
   # memory_bytes: 536870912
   # nano_cpus: 1000000000

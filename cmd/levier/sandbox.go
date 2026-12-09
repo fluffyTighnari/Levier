@@ -69,9 +69,7 @@ func buildSandboxRuntime(
 			NanoCPUs:    cfg.NanoCPUs,
 			PIDsLimit:   cfg.PIDsLimit,
 		},
-		Isolation: sandbox.Isolation{
-			Network: sandbox.NetworkPolicy{Mode: cfg.Network},
-		},
+		Network: sandbox.NetworkPolicy{Mode: cfg.Network},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: create launcher: %w", err)

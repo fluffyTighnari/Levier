@@ -288,8 +288,8 @@ func TestSandboxConfigDefaultsAndEnv(t *testing.T) {
 	if cfg.Sandbox.Enabled {
 		t.Fatal("Sandbox.Enabled default = true, want false")
 	}
-	if cfg.Sandbox.Network != "none" {
-		t.Fatalf("Sandbox.Network default = %q, want none", cfg.Sandbox.Network)
+	if cfg.Sandbox.Network != DefaultSandboxNetwork {
+		t.Fatalf("Sandbox.Network default = %q, want %q", cfg.Sandbox.Network, DefaultSandboxNetwork)
 	}
 	if cfg.Sandbox.OrphanAge.Std() != 30*time.Minute {
 		t.Fatalf("Sandbox.OrphanAge default = %v", cfg.Sandbox.OrphanAge.Std())

@@ -1,44 +1,50 @@
-# P0-4 会话卷不可写
+# P0-5 `network=none` 无法回连网关
 
 ## 改动文件
 
-- `internal/runtime/sandbox/spec.go`
-  - 新增 `InitUser = "0:0"`：仅用于一次性会话卷初始化容器，运行容器仍使用 `DefaultUser`，`Validate` 继续拒绝 root 运行时。
-  - 新增 `Spec.SessionMount()`：定位挂载到 `/sessions` 的会话卷，初始化器据此只处理会话卷。
-- `internal/runtime/sandbox/docker.go`
-  - `Launch` 在创建运行容器前调用 `ensureSessionVolumeWritable`：用同一镜像、同一会话卷创建一次性 root init 容器，执行 `chown -R -- <runtime user> /sessions`，等待退出码为 0 后再启动 runtime。
-  - 抽出 `createAndStart` 复用 create+start 错误清理；新增 `waitContainer` 调用 Docker `/wait` 读取 init 退出码；init 失败会以 `sandbox: initialize session volume: ...` 中止 Launch，绝不启动 root 运行时。
-  - init 容器只读 rootfs、`network=none`、携带 `levier.managed=sandbox` 与 run/session 标签，控制面崩溃时仍可被 reaper 发现回收；正常路径结束后立即删除。
-  - `dockerCreateRequest` 增加 `Entrypoint`/`Cmd`，仅 init 容器覆盖 entrypoint；运维容器不覆盖镜像入口。
-- `internal/runtime/sandbox/docker_test.go`
-  - 假引擎支持 init 容器的 create/start/wait/delete，并更新调用序列断言。
-  - 新增 `TestDockerProviderChownsSessionVolumeBeforeLaunch`：断言 init 以 root 运行、命令 chown 到运行用户、挂载同一会话卷、只读 rootfs/无网络、带可回收标签，且运行时容器仍非 root 且不覆盖 entrypoint。
-  - 新增 `TestDockerProviderAbortsLaunchWhenSessionInitFails`：init 退出码非 0 时不创建运行容器。
-- `internal/runtime/sandbox/session_live_test.go`
-  - 新增 opt-in `TestDockerProviderLiveSessionVolumeSurvivesContainerSwap`：真实 Docker 下先 Launch（触发 init），再以非 root 容器 A 写入 `/sessions/<session>/state`，销毁后由新容器 B 读回，覆盖验收场景 2/3。
+- `internal/controlplane/control/sandbox_launch.go`
+  - `SandboxLaunchOptions` 新增 `Network sandbox.NetworkPolicy`，部署层用一个字段声明容器的 egress 边界（模式 + 允许回连地址）。
+  - `NewSandboxLauncher` 仅在 `Network` 非空时覆盖 `Isolation.Network`，零值仍保留安全的 `network=none`，隔离单测不受影响。
+- `cmd/levier/sandbox.go`
+  - 生产装配改为把 `config.SandboxConfig.Network` 作为 `Network.Mode` 传入 launcher（原先经由 `Isolation`），配置有唯一入口。
+- `internal/platform/config/config.go`
+  - 新增 `DefaultSandboxNetwork = "levier_sandbox"`，`SandboxConfig.Network` 默认改为该专用网络；注释说明 `none` 只用于隔离测试。
+- `internal/runtime/sandbox/docker.go` / `spec.go`
+  - 未改逻辑：既有 `NetworkPolicy` 已在 `spec.Isolation.Network` 校验并写入 `HostConfig.NetworkMode`；本轮只补测试证明专用网络确实下发到引擎。
+- `docker-compose.yml`
+  - 新增 `levier_sandbox` 网络，`name: levier_sandbox`、`internal: true`，并把控制面 `levier` 接入（同时保留 default 网络供其公网 egress）。沙箱容器加入同名网络即可回连 `levier:9090`，但没有公网出口。
+- `levier.example.yaml`
+  - 更新 `gateway_addr` 示例为 `levier:9090`（专用网络内地址），`network` 说明改为默认专用网络、`none` 仅隔离测试。
+- `docs/OPERATIONS_SURFACE.md`、`docs/SANDBOX_ACCEPTANCE.md`
+  - 写明网络前置条件：容器不能用回环地址、控制面/网关须加入同一专用网络、compose 以 `internal: true` 阻断公网；记录 opt-in 负向测试与 P1-3 正向闭环。
+- 测试：
+  - `internal/controlplane/control/sandbox_provider_test.go`：`TestSandboxLauncherAppliesNetworkPolicy`（专用网络 + allowlist 下发到 spec；零值保持 none）。
+  - `internal/runtime/sandbox/docker_test.go`：`TestDockerProviderLaunchUsesSpecifiedNetwork`（专用网络写入 create 的 `HostConfig.NetworkMode`）。
+  - `cmd/levier/sandbox_test.go`：装配测试断言默认网络透传到 spec 且会话变量保留。
+  - `internal/runtime/sandbox/network_live_test.go`：opt-in `TestDockerProviderLiveNetworkNoneCannotReachGateway`，先在专用网络确认网关可达，再断言 `network=none` 探针连不上。
+  - `internal/platform/config/config_test.go`：默认网络断言更新为 `DefaultSandboxNetwork`。
 
 ## 关键取舍
 
-- 采用文档首选方案 1（一次性 init chown），没有改宿主路径或退回 root：命名卷由引擎 root 创建，先以 root 修正所有权，runtime 仍以 `65534:65534` 运行。
-- init 与 runtime 使用同一镜像，依赖镜像自带 `/bin/sh`（Python runtime 镜像均满足）；用户和路径以 `sh -c` 位置参数传递，不拼接 shell 字符串，避免注入。
-- 每次 Launch 都执行 init，未做跨进程缓存：命令幂等，体积小，避免卷被外部重建后跳过修正；代价是每次冷启动多一个短命容器。
-- 不使用 AutoRemove，改用显式 wait+delete，避免极短命 init 在 `wait` 前被自动删除的竞态；崩溃残留由 managed 标签交给 reaper 兜底。
+- 采用文档首选：新增专用用户定义网络，而不是放开公网。compose 用 `internal: true`，容器只能在同一网络内互访（够到网关），没有到公网的默认路由。
+- `network=none` 仍是 launcher/spec 的零值安全默认；生产默认值放在配置层（`DefaultSandboxNetwork`）。这样隔离测试只需不配网络，部署侧默认就是可回连网络，避免遗漏配置导致 Hello 失败。
+- 网关地址要求网络内可解析的服务名（compose 的 `levier:9090`），文档明确不能使用 `127.0.0.1`。
 
 ## 验证命令与结果
 
 ```sh
-gofmt -l internal/runtime/sandbox   # 无输出，PASS
-go build ./...                      # 退出 0，PASS
-go vet ./internal/runtime/sandbox ./internal/controlplane/control ./cmd/levier  # 退出 0，PASS
-go test ./internal/runtime/sandbox -count=1                     # ok，PASS
-go test ./internal/controlplane/control -count=1                # ok，PASS
-go test ./... -count=1              # 仅 cmd/levier 两个 dry-run 用例失败（环境缺 docker compose，既有问题，与 P0-4 无关）
+gofmt -l internal/runtime/sandbox internal/controlplane/control cmd/levier internal/platform/config  # 无输出，PASS
+go build ./...                       # 退出 0，PASS
+go vet ./internal/runtime/sandbox ./internal/controlplane/control ./cmd/levier ./internal/platform/config  # 退出 0，PASS
+go test ./internal/runtime/sandbox ./internal/controlplane/control ./internal/platform/config -count=1      # ok，PASS
+go test ./cmd/levier -count=1        # 仅 TestStackUpDryRunFromOutsideRepository / TestUpDryRunStartsCoreServices 失败（缺 docker compose，既有环境问题，与 P0-5 无关）
+go test ./... -count=1               # 同上，仅这两个既有用例失败
 ```
 
-当前沙箱无 Docker，无法执行 `TestDockerProviderLiveSessionVolumeSurvivesContainerSwap`（需 `LEVIER_DOCKER_TEST_IMAGE`）。确定性假引擎已覆盖 init 顺序、所有权参数、失败中止和运行时非 root；真实 Docker 的跨容器会话读写待 CI 用真实引擎验证。
+真实 Docker 用例在本沙箱 SKIP（无 Docker）：`TestDockerProviderLiveNetworkNoneCannotReachGateway` 需 `LEVIER_DOCKER_TEST_IMAGE` + `LEVIER_DOCKER_TEST_GATEWAY` + `LEVIER_DOCKER_TEST_NETWORK`；完整 Hello → TaskAssign → 终态闭环归 P1-3 的 `TestSandboxLiveHelloAndTerminal`，真实引擎待 CI。
 
 ## 遗留风险
 
-- 真实 Docker 的 `/wait`、`chown -R` 与卷跨容器读写仅在 CI 真实引擎可用时验证；本沙箱用假引擎覆盖协议与错误路径。
-- init 依赖镜像内 `/bin/sh`；若使用无 shell 的最小镜像作为 sandbox runtime，需要改用带 shell 的镜像或提供独立 init 镜像。
-- 跨容器会话读写仍依赖同一命名卷 `levier_sessions` 与稳定 `LEVIER_SESSION_PATH=/sessions`（P0-5 网络回连后才能在真实栈跑通完整场景）。
+- 正向回连（真实容器 Hello → TaskAssign → 终态）仍待 P1-3 真实 E2E 在 CI 验证；本轮确定性覆盖网络模式下发与隔离负向探针。
+- `internal: true` 会阻断所有公网 egress；若某个 runtime 需直连外部模型 API，应在网关侧代理，或为它单独配置受控网络。
+- 宿主直跑（非 compose）时需自行创建同名 `levier_sandbox` 网络并让控制面/网关加入，否则容器启动成功但回连失败；已在文档说明。

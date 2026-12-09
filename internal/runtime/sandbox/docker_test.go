@@ -401,6 +401,40 @@ func TestDockerProviderAppliesDefaultResourcesToDirectSpec(t *testing.T) {
 	}
 }
 
+// A dedicated network from the spec must reach the engine's HostConfig; that is
+// what lets the container dial the gateway while remaining off the public net.
+func TestDockerProviderLaunchUsesSpecifiedNetwork(t *testing.T) {
+	engine := &fakeEngine{}
+	server := httptest.NewServer(engine.handler(t))
+	defer server.Close()
+
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{Host: server.URL})
+	if err != nil {
+		t.Fatalf("NewDockerProvider() error = %v", err)
+	}
+
+	spec, err := sandbox.SessionSpec(sandbox.Options{
+		Image: "levier-react:1.4.2",
+		RunID: "run-net",
+		Isolation: sandbox.Isolation{
+			Network: sandbox.NetworkPolicy{Mode: "levier_sandbox", Allowlist: []string{"levier:9090"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SessionSpec() error = %v", err)
+	}
+	if _, err := provider.Launch(context.Background(), spec); err != nil {
+		t.Fatalf("Launch() error = %v", err)
+	}
+
+	engine.mu.Lock()
+	created := engine.created
+	engine.mu.Unlock()
+	if created.HostConfig.NetworkMode != "levier_sandbox" {
+		t.Errorf("create NetworkMode = %q, want levier_sandbox", created.HostConfig.NetworkMode)
+	}
+}
+
 func TestDockerProviderStopIsIdempotentOnMissingContainer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/version" {

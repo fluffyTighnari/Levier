@@ -2,7 +2,7 @@
 - [x] P0-2 容器环境变量与能力契约不匹配 — 容器改用 LEVIER_RUNTIME_* 契约并在运行时派生 sandbox 能力
 - [x] P0-3 Docker API 版本过旧 — NewDockerProvider 先 GET /version 协商并缓存版本，显式覆盖优先、失败回退 v1.44
 - [x] P0-4 会话卷不可写 — Launch 前用一次性 root init 容器把 /sessions chown 给运行用户，运行时仍非 root；真实卷读写由 opt-in Docker 用例覆盖
-- [ ] P0-5 network=none 无法回连网关
+- [x] P0-5 network=none 无法回连网关 — launcher 暴露 Network 策略并由部署配置驱动，sandbox 默认加入专用 internal 网络 levier_sandbox（compose 让控制面同网），none 仅隔离测试
 - [ ] P1-1 Windows 命名管道
 - [ ] P1-2 容器加固补齐
 - [ ] P1-3 真实 Docker E2E 矩阵

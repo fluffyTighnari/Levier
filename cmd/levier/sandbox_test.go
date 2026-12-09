@@ -21,10 +21,12 @@ import (
 type fakeSandboxProvider struct {
 	launched int
 	stopped  []string
+	lastSpec sandbox.Spec
 }
 
-func (p *fakeSandboxProvider) Launch(_ context.Context, _ sandbox.Spec) (string, error) {
+func (p *fakeSandboxProvider) Launch(_ context.Context, spec sandbox.Spec) (string, error) {
 	p.launched++
+	p.lastSpec = spec
 	return "container-1", nil
 }
 
@@ -97,7 +99,7 @@ func TestControlWiresEnsureDispatch(t *testing.T) {
 			Enabled:      true,
 			Image:        "levier/runtime:test",
 			GatewayAddr:  "gateway:9090",
-			Network:      "none",
+			Network:      config.DefaultSandboxNetwork,
 			OrphanAge:    config.Duration(30 * time.Minute),
 			ReapInterval: config.Duration(10 * time.Second),
 		}
@@ -120,6 +122,12 @@ func TestControlWiresEnsureDispatch(t *testing.T) {
 		}
 		if _, ok := tokens.registered["sandbox-run-1"]; !ok {
 			t.Fatalf("registered tokens = %v, want sandbox-run-1", tokens.registered)
+		}
+		if got := provider.lastSpec.Isolation.Network.Mode; got != config.DefaultSandboxNetwork {
+			t.Fatalf("launched network mode = %q, want %q", got, config.DefaultSandboxNetwork)
+		}
+		if got := provider.lastSpec.Env[sandbox.EnvSessionPath]; got != sandbox.SessionPath {
+			t.Fatalf("launched %s = %q, want %q", sandbox.EnvSessionPath, got, sandbox.SessionPath)
 		}
 	})
 }

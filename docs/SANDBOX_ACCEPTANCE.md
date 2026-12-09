@@ -45,3 +45,10 @@ LEVIER_DOCKER_TEST_IMAGE=<长驻镜像> \
   已记录的容器，不存在或已停止就重新 launch。
 - 场景 7 的「首个事件」需要镜像内 runtime daemon 连回网关，属于真实栈部署验证；
   沙箱环境无 Docker/daemon，只提供可复跑的测量入口。
+- 回连网络：容器默认加入专用用户定义网络 `levier_sandbox`（compose 声明为
+  `internal: true`，控制面/网关也在其中），因此能到 `gateway_addr` 但没有公网
+  egress；`network: "none"` 仅用于隔离测试。真实边界由
+  `TestDockerProviderLiveNetworkNoneCannotReachGateway`（opt-in，需
+  `LEVIER_DOCKER_TEST_IMAGE`、`LEVIER_DOCKER_TEST_GATEWAY`、
+  `LEVIER_DOCKER_TEST_NETWORK`）验证，正向 Hello → TaskAssign 闭环归 P1-3 的
+  `TestSandboxLiveHelloAndTerminal`。
