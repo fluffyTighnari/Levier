@@ -299,7 +299,7 @@ sandbox:
   enabled: true
   image: "levier/runtime:latest"
   gateway_addr: "levier:9090"               # 容器能回连的 gRPC 地址（专用网络内）
-  docker_host: "unix:///var/run/docker.sock" # 空则用 DOCKER_HOST
+  docker_host: "unix:///var/run/docker.sock" # 空则用 DOCKER_HOST；Windows 可用 npipe://
   network: "levier_sandbox"                  # 默认专用网络；容器必须能到 gateway_addr
   orphan_age: "30m"
   max_age: "6h"
@@ -313,7 +313,7 @@ sandbox:
 让控制面/网关加入。只想跑隔离测试、不需要回连时，显式设 `network: "none"`。
 
 - `LEVIER_SANDBOX_ENABLED` / `LEVIER_SANDBOX_IMAGE` / `LEVIER_SANDBOX_GATEWAY_ADDR` — 开关、镜像、回连地址。
-- `LEVIER_SANDBOX_DOCKER_HOST` / `LEVIER_SANDBOX_DOCKER_API_VERSION` — Docker endpoint 与 API 版本覆盖。
+- `LEVIER_SANDBOX_DOCKER_HOST` / `LEVIER_SANDBOX_DOCKER_API_VERSION` — Docker endpoint 与 API 版本覆盖。Windows（Docker Desktop）不配置时默认连 `npipe:////./pipe/dockerDesktopLinuxEngine`，也可显式写 `npipe://` 端点；非 Windows 主机收到 `npipe://` 会返回明确错误并提示改用 `tcp://` 代理（如 `socat TCP-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock`）。
 - `LEVIER_SANDBOX_NETWORK` — 容器网络模式；默认 `levier_sandbox`（专用用户定义网络），`none` 仅用于隔离测试，此时容器无法回连网关、Hello 会失败。
 - `LEVIER_SANDBOX_MEMORY_BYTES` / `LEVIER_SANDBOX_NANO_CPUS` / `LEVIER_SANDBOX_PIDS_LIMIT` — 单容器资源上限。
 - `LEVIER_SANDBOX_ORPHAN_AGE` / `LEVIER_SANDBOX_MAX_AGE` / `LEVIER_SANDBOX_REAP_INTERVAL` — 孤儿年龄、最大年龄与回收周期。

@@ -48,8 +48,9 @@ const (
 // DockerConfig configures a DockerProvider.
 type DockerConfig struct {
 	// Host is the engine endpoint. Accepted forms: unix:///path/to.sock,
-	// tcp://host:port, http(s)://host:port, or a bare unix socket path.
-	// Empty falls back to DOCKER_HOST, then DefaultDockerSocket.
+	// tcp://host:port, http(s)://host:port, a bare unix socket path, or a
+	// Windows named pipe (npipe:////./pipe/docker_engine). Empty falls back to
+	// DOCKER_HOST, then the platform default.
 	Host string
 	// APIVersion overrides the engine API version segment (for example "v1.43").
 	APIVersion string
@@ -516,7 +517,7 @@ func dockerEndpoint(host string) (string, *http.Transport, error) {
 		host = strings.TrimSpace(os.Getenv("DOCKER_HOST"))
 	}
 	if host == "" {
-		host = "unix://" + DefaultDockerSocket
+		host = defaultDockerHost()
 	}
 
 	switch {
@@ -530,6 +531,8 @@ func dockerEndpoint(host string) (string, *http.Transport, error) {
 		return "http://" + address, nil, nil
 	case strings.HasPrefix(host, "http://"), strings.HasPrefix(host, "https://"):
 		return strings.TrimRight(host, "/"), nil, nil
+	case strings.HasPrefix(strings.ToLower(host), "npipe://"):
+		return namedPipeDockerEndpoint(host)
 	case strings.HasPrefix(host, "/"):
 		return unixDockerEndpoint(host)
 	default:

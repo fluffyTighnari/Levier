@@ -54,8 +54,9 @@ type SandboxConfig struct {
 	Image string `yaml:"image"`
 	// GatewayAddr is the daemon-facing gRPC address a container dials back to.
 	GatewayAddr string `yaml:"gateway_addr"`
-	// DockerHost is the engine endpoint (unix socket, tcp, or http).
-	// Empty falls back to DOCKER_HOST, then /var/run/docker.sock.
+	// DockerHost is the engine endpoint (unix socket, tcp, http(s), or a
+	// Windows npipe). Empty falls back to DOCKER_HOST, then the platform default
+	// (a Windows named pipe, or /var/run/docker.sock).
 	DockerHost string `yaml:"docker_host"`
 	// DockerAPIVersion overrides the engine API version. Empty means the
 	// provider's negotiated default.

@@ -76,8 +76,12 @@ sandbox:
   # default user-defined network this is the control plane's service name, e.g.
   # "levier:9090" in compose; the container cannot use 127.0.0.1.
   # gateway_addr: "levier:9090"
-  # Engine endpoint: unix socket, tcp://host:port, or http(s)://host:port.
-  # Empty falls back to DOCKER_HOST, then /var/run/docker.sock.
+  # Engine endpoint: unix socket, tcp://host:port, http(s)://host:port, or a
+  # Windows named pipe. Empty falls back to DOCKER_HOST, then the platform
+  # default: /var/run/docker.sock on Linux/macOS, Docker Desktop's
+  #   npipe:////./pipe/dockerDesktopLinuxEngine
+  # on Windows (override for a Windows-containers engine). The npipe scheme is
+  # Windows-only; elsewhere expose the engine over TCP.
   # docker_host: "unix:///var/run/docker.sock"
   # docker_api_version: "v1.44"
   # Network mode. The default is the dedicated, user-defined network
