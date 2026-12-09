@@ -1,49 +1,38 @@
-# P0-2 容器环境变量与能力契约不匹配
+# P0-3 Docker API 版本过旧
 
-## 改动
+## 改动文件
 
-- `internal/controlplane/control/sandbox_launch.go`
-  - 容器环境从旧的 `LEVIER_DAEMON_ID` / `LEVIER_DAEMON_TOKEN` / `LEVIER_GRPC` 改为 Runtime SDK 实际读取的契约：
-    - `LEVIER_RUNTIME_INSTANCE_ID` = `sandbox-<run_id>`
-    - `LEVIER_RUNTIME_TOKEN` = 本次 run 的临时 token
-    - `LEVIER_MIDDLEWARE_ADDRESS` = 网关地址
-    - `LEVIER_RUNTIME_NAME` = `run.RuntimeName`（缺失时回退 `PlacementRequest.RuntimeName`）
-    - `LEVIER_RUNTIME_SANDBOX=true`
-  - `LEVIER_SESSION_STORE` / `LEVIER_SESSION_PATH` 仍由 `sandbox.SessionSpec` 设置，保持不变。
-  - 新增 `TestSandboxContainerEnvContract`：断言新键值正确、会话变量保留、旧键不再下发。
-  - 既有 `TestDispatchLaunchesSandboxProviderOnAMiss` 同步改用新契约断言。
-- `execution/runtime_sdk/src/levier_runtime/config.py`
-  - `RuntimeConfig` 增加 `sandbox_enabled`；读取 `runtime.sandbox.enabled`，并支持 `LEVIER_RUNTIME_SANDBOX` 覆盖（不触碰 `runtime.capabilities`，不破坏 checkpoint/waiting/session 的代码派生规则）。
-- `execution/runtime_sdk/src/levier_runtime/react/agent.py`
-  - `ReactAgent` 增加 `sandbox` 开关，`capabilities()` 在原有 checkpoint/waiting/session 之上追加 `sandbox`，能力始终由接线派生。
-- `execution/react_runtime/src/levier_react_runtime/__main__.py`
-  - 用 `config.sandbox_enabled` 构造 `ReactAgent`，使容器 Hello 的 `capabilities` 含 `sandbox`。
-- `execution/react_runtime/react.example.yaml` 与打包副本
-  - 记录 `runtime.sandbox.enabled`（默认 false）及 `LEVIER_RUNTIME_SANDBOX` 的用途。
-- 测试
-  - Go：`TestSandboxContainerEnvContract`。
-  - Python：`test_config.py` 覆盖 sandbox 默认值/YAML/env 覆盖/非法 mapping；`test_react.py` 覆盖 sandbox 能力叠加与默认关闭。
+- `internal/runtime/sandbox/docker.go`
+  - `DockerProvider` 增加 `apiVersion` 字段，`baseURL` 改为不带版本段的引擎根地址，所有请求在 `do()` 中拼接 `/<apiVersion>`。
+  - `NewDockerProvider` 在未显式配置 `DockerConfig.APIVersion` 时，用 10s 超时的 `GET /version`（不带版本前缀）读取服务端 `ApiVersion`，协商一次并缓存到 provider；不再每个请求探测。
+  - 协商规则：显式 `APIVersion` 优先（不探测）；服务端版本可解析且在客户端支持范围内则直接使用；高于客户端上限（`v1.44`）时封顶；非法/非 200/传输失败/超时统一回退到 `v1.44`。
+  - `defaultDockerAPIVersion` 从旧的 `v1.43` 上调为 `v1.44`（Docker 29 最低支持版本），新增 `maxDockerAPIVersion = v1.44` 与 `dockerVersionProbeTimeout`。
+- `internal/runtime/sandbox/docker_test.go`
+  - fake engine 增加 `GET /version` 响应，路径断言更新到 `v1.44`，调用序列计入一次性版本探测。
+  - 新增 `TestDockerProviderNegotiatesAPIVersion`：覆盖服务端 `1.44`、`1.43`、非法值回退、服务端 `1.47` 封顶、显式覆盖跳过探测五种路径。
+  - 其余创建 provider 的用例补充 `/version` 处理，避免探测被误判为业务请求。
+- `internal/runtime/sandbox/list_test.go`
+  - 列表用例响应 `/version` 并更新到 `v1.44` 路径。
 
 ## 关键取舍
 
-- 没有采用 `LEVIER_RUNTIME_CAPABILITIES=sandbox` 的最小修补：SDK 明确禁止从配置/环境声明能力，且该入口会覆盖代码派生能力。改为显式的“是否运行在 sandbox 容器中”实现设置，再由 `ReactAgent.capabilities()` 叠加 `sandbox`，checkpoint/waiting/session 不受影响。
-- 未新增控制面 `sandbox.runtime_name` 配置：优先使用 run 自身的 `RuntimeName`，与调度请求保持一致；仅当 run 为空时回退请求名。
+- 版本探测放在 `NewDockerProvider` 构造期一次性完成并缓存，满足“避免每次请求探测”，失败不阻断构造，让真实生命周期调用暴露可诊断错误。
+- 服务端版本仅做上限封顶（不强行抬到 1.44），兼容旧引擎；Docker 29 会返回 1.44+，实际取到 `v1.44`，不再出现 “client version 1.43 is too old”。
+- 保留 `DockerConfig.APIVersion` / `LEVIER_SANDBOX_DOCKER_API_VERSION` 覆盖能力，且覆盖时跳过探测，便于固定版本与排障。
 
-## 验证
+## 验证命令与结果
 
 ```sh
-go build ./...                                                   # PASS
-go vet ./...                                                     # PASS
-go test ./internal/controlplane/control -run 'TestDispatchLaunchesSandboxProviderOnAMiss|TestSandboxContainerEnvContract|TestSandboxLauncher|TestSandboxAcceptance' -count=1  # PASS
-go test ./internal/controlplane/control ./internal/runtime/sandbox ./internal/platform/config -count=1  # PASS
-go test ./cmd/levier -count=1                                    # 仅两个既有环境失败：docker compose 不在 PATH
-go test ./... -count=1                                           # 同上，仅 cmd/levier 两个 compose 用例失败
+gofmt -l internal/runtime/sandbox/docker.go internal/runtime/sandbox/docker_test.go internal/runtime/sandbox/list_test.go  # 无输出，PASS
+go build ./...                                       # 退出 0，PASS
+go vet ./internal/runtime/sandbox ./cmd/levier       # 退出 0，PASS
+go test ./internal/runtime/sandbox -count=1          # ok，PASS
+go test ./internal/runtime/sandbox ./internal/controlplane/control -count=1  # 两包 ok，PASS
 ```
 
-Python 运行时测试在当前镜像缺 `google.protobuf` / `PyYAML` / `pytest` 且无 pip，无法直接跑 `unittest`。已用隔离 import harness 验证 `runtime.sandbox.enabled` 的默认值、YAML/env 覆盖、非法 mapping 报错，以及 `RuntimeCapabilities(sandbox=True)` 的标签输出；完整 `make test-python` 应在带依赖的 CI 跑。
+当前沙箱无 Docker（`docker` 不可执行、无 `make`），无法运行 `TestDockerProviderLiveLaunchAndStop`（需 `LEVIER_DOCKER_TEST_IMAGE`）。假引擎已覆盖 `GET /version` 的 1.44 / 1.43 / 非法值 / 更高版本封顶 / 显式覆盖路径；真实 Docker 29 的无 `APIVersion` 启动/检视/停止待 CI 用真实引擎验证。
 
 ## 遗留风险
 
-- 真实 Docker Hello 契约（容器启动后控制面收到 `instance_id=sandbox-<run_id>`、`runtime_name=run.RuntimeName`、`capabilities` 含 `sandbox`）仍需真实引擎；当前沙箱无 Docker，留给 P1-3 真实 E2E 在 CI 验证。
-- 镜像必须包含本次 Runtime SDK 改动才会读取 `LEVIER_RUNTIME_SANDBOX`；旧镜像会忽略它并继续缺少 `sandbox` 能力。
-- 默认 `network: none` 仍无法回连网关，属 P0-5 范围。
+- 真实 Docker 29 的协商与 launch/inspect/stop 仅在 CI 真实引擎可用时验证；本沙箱用确定性假引擎覆盖解析与回退逻辑。
+- 若未来引擎最低 API 高于 `v1.44`，封顶策略会再次触发 “too old”；届时需上调 `maxDockerAPIVersion` 并回归端到端。

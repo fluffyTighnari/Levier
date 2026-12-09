@@ -75,7 +75,10 @@ func (f *fakeEngine) handler(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.record(r)
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/create":
+		case r.Method == http.MethodGet && r.URL.Path == "/version":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44","MinAPIVersion":"1.24"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/create":
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
 				t.Errorf("read create body: %v", err)
@@ -90,12 +93,12 @@ func (f *fakeEngine) handler(t *testing.T) http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"Id":"cid-1","Warnings":[]}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/cid-1/start":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/cid-1/start":
 			f.mu.Lock()
 			f.running = true
 			f.mu.Unlock()
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodGet && r.URL.Path == "/v1.43/containers/cid-1/json":
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.44/containers/cid-1/json":
 			f.mu.Lock()
 			exists, running := f.exists, f.running
 			f.mu.Unlock()
@@ -112,7 +115,7 @@ func (f *fakeEngine) handler(t *testing.T) http.Handler {
 				"Id":    "cid-1",
 				"State": map[string]any{"Status": status, "Running": running},
 			})
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1.43/containers/cid-1":
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/containers/cid-1":
 			f.mu.Lock()
 			existed := f.exists
 			f.exists = false
@@ -229,17 +232,20 @@ func TestDockerProviderLaunchStartsAndStopRemoves(t *testing.T) {
 	}
 
 	calls := engine.callsSnapshot()
-	if len(calls) != 5 {
-		t.Fatalf("calls = %+v, want create/start/inspect/delete/inspect", calls)
+	if len(calls) != 6 {
+		t.Fatalf("calls = %+v, want version/create/start/inspect/delete/inspect", calls)
 	}
-	if calls[0].method != http.MethodPost || calls[0].path != "/v1.43/containers/create" {
-		t.Errorf("first call = %+v, want create", calls[0])
+	if calls[0].method != http.MethodGet || calls[0].path != "/version" {
+		t.Errorf("first call = %+v, want the one-time version probe", calls[0])
 	}
-	if calls[1].path != "/v1.43/containers/cid-1/start" {
-		t.Errorf("second call = %+v, want start", calls[1])
+	if calls[1].method != http.MethodPost || calls[1].path != "/v1.44/containers/create" {
+		t.Errorf("create call = %+v, want create", calls[1])
 	}
-	if calls[3].method != http.MethodDelete || calls[3].query != "force=true" {
-		t.Errorf("delete call = %+v, want force remove", calls[3])
+	if calls[2].path != "/v1.44/containers/cid-1/start" {
+		t.Errorf("start call = %+v, want start", calls[2])
+	}
+	if calls[4].method != http.MethodDelete || calls[4].query != "force=true" {
+		t.Errorf("delete call = %+v, want force remove", calls[4])
 	}
 }
 
@@ -286,6 +292,11 @@ func TestDockerProviderAppliesDefaultResourcesToDirectSpec(t *testing.T) {
 
 func TestDockerProviderStopIsIdempotentOnMissingContainer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/version" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+			return
+		}
 		if r.Method != http.MethodDelete {
 			t.Errorf("method = %s, want DELETE", r.Method)
 		}
@@ -307,12 +318,15 @@ func TestDockerProviderLaunchCleansUpWhenStartFails(t *testing.T) {
 	var removed bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/create":
+		case r.Method == http.MethodGet && r.URL.Path == "/version":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/create":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"Id":"cid-2"}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/v1.43/containers/cid-2/start":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1.44/containers/cid-2/start":
 			writeDockerError(w, http.StatusInternalServerError, "boom")
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1.43/containers/cid-2":
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/containers/cid-2":
 			mu.Lock()
 			removed = true
 			mu.Unlock()
@@ -342,6 +356,11 @@ func TestDockerProviderLaunchCleansUpWhenStartFails(t *testing.T) {
 func TestDockerProviderLaunchRejectsInvalidSpecBeforeCallingEngine(t *testing.T) {
 	called := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/version" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+			return
+		}
 		called = true
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -362,6 +381,10 @@ func TestDockerProviderLaunchRejectsInvalidSpecBeforeCallingEngine(t *testing.T)
 func TestDockerProviderInspectMapsExitedToStopped(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == "/version" {
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.44"}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"Id":"cid-9","State":{"Status":"exited","Running":false}}`))
 	}))
 	defer server.Close()
@@ -403,6 +426,78 @@ func TestDockerProviderEndpointForms(t *testing.T) {
 			}
 			if !testCase.wantErr && err != nil {
 				t.Fatalf("NewDockerProvider(%q) error = %v", testCase.host, err)
+			}
+		})
+	}
+}
+
+func TestDockerProviderNegotiatesAPIVersion(t *testing.T) {
+	cases := []struct {
+		name          string
+		serverVersion string
+		override      string
+		wantPath      string
+		wantProbe     int
+	}{
+		{name: "server 1.44", serverVersion: "1.44", wantPath: "/v1.44/containers/create", wantProbe: 1},
+		{name: "server 1.43", serverVersion: "1.43", wantPath: "/v1.43/containers/create", wantProbe: 1},
+		{name: "invalid falls back", serverVersion: "not-a-version", wantPath: "/v1.44/containers/create", wantProbe: 1},
+		{name: "newer server capped", serverVersion: "1.47", wantPath: "/v1.44/containers/create", wantProbe: 1},
+		{name: "override skips probe", serverVersion: "1.44", override: "v1.43", wantPath: "/v1.43/containers/create", wantProbe: 0},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var paths []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				paths = append(paths, r.URL.Path)
+				mu.Unlock()
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/version":
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]string{"ApiVersion": testCase.serverVersion})
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/containers/create"):
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusCreated)
+					_, _ = w.Write([]byte(`{"Id":"cid-1"}`))
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/start"):
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					writeDockerError(w, http.StatusNotFound, "unexpected")
+				}
+			}))
+			defer server.Close()
+
+			provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{
+				Host:       server.URL,
+				APIVersion: testCase.override,
+			})
+			if err != nil {
+				t.Fatalf("NewDockerProvider() error = %v", err)
+			}
+			if _, err := provider.Launch(context.Background(), newSessionSpec(t, "image")); err != nil {
+				t.Fatalf("Launch() error = %v", err)
+			}
+
+			mu.Lock()
+			snapshot := append([]string(nil), paths...)
+			mu.Unlock()
+			probes := 0
+			createPath := ""
+			for _, path := range snapshot {
+				if path == "/version" {
+					probes++
+				}
+				if strings.HasSuffix(path, "/containers/create") {
+					createPath = path
+				}
+			}
+			if probes != testCase.wantProbe {
+				t.Errorf("version probes = %d, want %d (paths=%v)", probes, testCase.wantProbe, snapshot)
+			}
+			if createPath != testCase.wantPath {
+				t.Errorf("create path = %q, want %q (paths=%v)", createPath, testCase.wantPath, snapshot)
 			}
 		})
 	}

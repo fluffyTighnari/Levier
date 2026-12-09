@@ -1,6 +1,6 @@
 - [x] P0-1 生产接线缺失 — serve 装配 DockerProvider/launcher/reaper 与 sandbox 配置段，未启用时 sandbox run 明确失败
 - [x] P0-2 容器环境变量与能力契约不匹配 — 容器改用 LEVIER_RUNTIME_* 契约并在运行时派生 sandbox 能力
-- [ ] P0-3 Docker API 版本过旧
+- [x] P0-3 Docker API 版本过旧 — NewDockerProvider 先 GET /version 协商并缓存版本，显式覆盖优先、失败回退 v1.44
 - [ ] P0-4 会话卷不可写
 - [ ] P0-5 network=none 无法回连网关
 - [ ] P1-1 Windows 命名管道
