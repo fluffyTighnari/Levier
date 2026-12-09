@@ -28,7 +28,7 @@ import (
 // its declared capabilities include sandbox without dropping the others.
 const (
 	envRuntimeInstanceID  = "LEVIER_RUNTIME_INSTANCE_ID"
-	envRuntimeToken       = "LEVIER_RUNTIME_TOKEN"
+	envRuntimeCredential  = "LEVIER_RUNTIME_TOKEN"
 	envMiddlewareAddress  = "LEVIER_MIDDLEWARE_ADDRESS"
 	envRuntimeName        = "LEVIER_RUNTIME_NAME"
 	envRuntimeSandbox     = "LEVIER_RUNTIME_SANDBOX"
@@ -341,7 +341,7 @@ func (l *SandboxLauncher) containerEnv(
 ) map[string]string {
 	env := cloneStringMap(l.env)
 	env[envRuntimeInstanceID] = daemonID
-	env[envRuntimeToken] = token
+	env[envRuntimeCredential] = token
 	if l.gatewayAddr != "" {
 		env[envMiddlewareAddress] = l.gatewayAddr
 	}

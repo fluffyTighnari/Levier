@@ -72,8 +72,8 @@ func TestDispatchLaunchesSandboxProviderOnAMiss(t *testing.T) {
 	if got := launched.Env[envRuntimeInstanceID]; got != sandboxDaemonID("run-1") {
 		t.Fatalf("%s = %q, want %q", envRuntimeInstanceID, got, sandboxDaemonID("run-1"))
 	}
-	if got := launched.Env[envRuntimeToken]; got != "token-1" {
-		t.Fatalf("%s = %q, want token-1", envRuntimeToken, got)
+	if got := launched.Env[envRuntimeCredential]; got != "token-1" {
+		t.Fatalf("%s = %q, want token-1", envRuntimeCredential, got)
 	}
 	if got := launched.Env[envMiddlewareAddress]; got != "gateway:9090" {
 		t.Fatalf("%s = %q, want gateway:9090", envMiddlewareAddress, got)
@@ -334,7 +334,7 @@ func TestSandboxContainerEnvContract(t *testing.T) {
 	env := provider.lastSpec.Env
 	want := map[string]string{
 		envRuntimeInstanceID:    sandboxDaemonID("run-1"),
-		envRuntimeToken:         "token-1",
+		envRuntimeCredential:    "token-1",
 		envMiddlewareAddress:    "levier:9090",
 		envRuntimeName:          "react-sandbox",
 		envRuntimeSandbox:       "true",
