@@ -6,4 +6,4 @@
 - [x] P1-1 Windows 命名管道 — 新增 npipe:// 端点（Windows build tag + go-winio，Windows 默认 Docker Desktop 管道），非 Windows 返回 TCP 代理提示
 - [x] P1-2 容器加固补齐 — 容器下发 cap-drop ALL/no-new-privileges/ipc none，init 容器仅保留 chown 所需 capability
 - [x] P1-3 真实 Docker E2E 矩阵 — 新增 LEVIER_DOCKER_E2E=1 make sandbox-e2e：容器生命周期/换容器会话/孤儿回收/冷启动走真实 Docker，Hello→TaskAssign→终态与 3–5 走运行栈/确定性用例
-- [ ] P1-4 控制面重启后的 launcher 去重
+- [x] P1-4 控制面重启后的 launcher 去重 — EnsureDispatch 在 claim 前按 levier.run 标签发现并收养运行中容器，重启后不重复 launch，已停机遗留容器替换、列表失败保守延后，reaper 兜底回收

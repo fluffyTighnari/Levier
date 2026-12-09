@@ -75,3 +75,56 @@ LEVIER_DOCKER_E2E_RUN_ID=<sandbox run id> \
   退出，场景 1/7 的 running 断言会失败（文档已注明需长驻镜像）。
 - 场景 7 的「首个事件」耗时依赖运行栈，矩阵只记录 sandbox 侧的 `create+start`；
   首个事件到终态由 `TestSandboxLiveHelloAndTerminal` 证明功能、不单独计时。
+
+## P1-4 控制面重启后的 launcher 去重
+
+## 改动文件
+
+- `internal/controlplane/control/sandbox_launch.go`
+  - `SandboxLauncher` 增加可选 `sandbox.ContainerLister`：构造时若 provider 实现
+    `ListManaged` 自动接入，无需额外装配。
+  - `EnsureDispatch` 在 claim/launch 前调用 `adoptExisting`：按
+    `levier.managed=sandbox` 列表，找 `levier.run=<run_id>` 的运行中容器并记入
+    `launched` / `containers`，重启后的新进程因此不会重复 launch。
+  - 找到的同 run 容器若已停止，先 `Stop` 再启动唯一替代容器（死实例不复用）。
+  - 列表失败时返回错误、延后重试，不冒险重复创建容器。
+- `internal/controlplane/control/sandbox_restart_test.go`（新增）
+  - `TestSandboxLauncherAdoptsContainerAcrossRestart`：旧 launcher 启动容器后，
+    新 launcher 收养同 run 容器，launch 次数保持 1；随后 reaper 在 run 终态时回收。
+  - `TestSandboxLauncherReplacesStoppedContainerAfterRestart`：停机遗留容器被移除并
+    恰好补一个替代容器。
+  - `TestSandboxLauncherReportsListFailureAfterRestart`：列表失败时报错且不 launch。
+- `docs/loop/progress.md`、`docs/loop/implementation.md`、`docs/loop/step-notes/P1-4.md`。
+
+## 关键取舍
+
+- 采用文档给出的第二种方案：`EnsureDispatch` 在 claim 前按标签发现已有容器，而不是
+  启动时一次性重建全部索引；这样重建是惰性的、按 run 触发，且复用引擎标签作为唯一
+  事实来源，不引入额外的启动顺序依赖。
+- 收养只记录容器与 run 的对应关系，不伪造旧 token：控制面重启后旧 token 随进程丢失，
+  被收养容器无法重新 Hello 属预期，run 仍由 reaper 最终兜底；本轮不扩大范围去持久化
+  短期凭据。
+- 列表失败选择保守延后（返回错误）而非盲目 launch，避免在无法证明“不存在”时制造重复
+  容器；reaper 仍是最终兜底。
+
+## 验证命令与结果
+
+```sh
+go build ./...                                                          # 退出 0
+go vet ./internal/controlplane/control ./internal/runtime/sandbox ./cmd/levier  # 退出 0
+gofmt -l internal/controlplane/control/sandbox_launch.go internal/controlplane/control/sandbox_restart_test.go  # 无输出
+go test ./internal/controlplane/control -run 'TestSandboxLauncherAdoptsContainerAcrossRestart|TestSandboxLauncherReplacesStoppedContainerAfterRestart|TestSandboxLauncherReportsListFailureAfterRestart|TestSandboxAcceptance|TestDispatchLaunchesSandboxProviderOnAMiss' -count=1  # PASS
+go test ./internal/controlplane/control ./internal/runtime/sandbox -count=1   # 全 ok
+go test -race ./internal/controlplane/control ./internal/runtime/sandbox -count=1  # 全 ok
+go test ./cmd/levier -count=1
+# 仅两个既有环境用例失败：TestStackUpDryRunFromOutsideRepository /
+# TestUpDryRunStartsCoreServices（docker compose 不在 PATH），与本条无关。
+```
+
+## 遗留风险
+
+- 收养容器沿用旧 token 已随进程丢失，被收养容器无法重新完成 Hello；按验收要求本轮
+  只保证“不产生第二个容器”，旧容器交由 reaper 最终清理。若需要重启后无缝续连，需
+  另行持久化短期凭据（不在 P1-4 范围）。
+- 列表失败时选择延后而不是重建，极端情况下会推迟容器就绪；这是避免重复容器的保守
+  取舍。

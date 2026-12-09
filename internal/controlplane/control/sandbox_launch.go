@@ -86,7 +86,11 @@ type SandboxLaunchOptions struct {
 // reclaimed, or a crashed container) is detected by Inspect and relaunched, so
 // the run is not stranded on a dead instance.
 type SandboxLauncher struct {
-	provider    ports.SandboxProvider
+	provider ports.SandboxProvider
+	// lister discovers containers the engine already holds. It is optional: a
+	// provider that can list managed containers lets a restarted control plane
+	// adopt them by label instead of launching a duplicate.
+	lister      sandbox.ContainerLister
 	tokens      DaemonTokenRegistrar
 	image       string
 	gatewayAddr string
@@ -125,8 +129,16 @@ func NewSandboxLauncher(opts SandboxLaunchOptions) (*SandboxLauncher, error) {
 	if strings.TrimSpace(opts.Network.Mode) != "" || len(opts.Network.Allowlist) > 0 {
 		isolation.Network = opts.Network
 	}
+	// A provider that can list managed containers is the engine-backed source
+	// of truth after a restart; keeping the optional interface here means the
+	// launcher needs no extra wiring to survive a process restart.
+	var lister sandbox.ContainerLister
+	if candidate, ok := opts.Provider.(sandbox.ContainerLister); ok {
+		lister = candidate
+	}
 	return &SandboxLauncher{
 		provider:    opts.Provider,
+		lister:      lister,
 		tokens:      opts.Tokens,
 		image:       opts.Image,
 		gatewayAddr: opts.GatewayAddr,
@@ -158,6 +170,19 @@ func (l *SandboxLauncher) EnsureDispatch(
 	// is never duplicated.
 	if l.containerGone(ctx, run.RunID) {
 		l.forget(run.RunID)
+	}
+	// A fresh process has no in-memory launch record. Before claiming the run
+	// and creating a container, ask the engine whether one already carries this
+	// run's label: labels survive a restart, so adopting it keeps the run from
+	// being launched twice.
+	if !l.known(run.RunID) {
+		adopted, err := l.adoptExisting(ctx, run.RunID)
+		if err != nil {
+			return err
+		}
+		if adopted {
+			return nil
+		}
 	}
 	if !l.claim(run.RunID) {
 		// Already launched (or a launch is in flight) for this run. The retry
@@ -233,6 +258,54 @@ func (l *SandboxLauncher) containerGone(ctx context.Context, runID string) bool 
 	// relaunch so a fresh container replaces it instead of piling up.
 	_ = l.provider.Stop(ctx, containerID)
 	return true
+}
+
+// known reports whether this process already has a launch record for the run,
+// either a completed launch or one still in flight.
+func (l *SandboxLauncher) known(runID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.launched[runID]
+	return ok
+}
+
+// adoptExisting looks for a container the engine already runs for this run and
+// records it, so a restarted control plane does not launch a duplicate. It is
+// the label-based recovery half of the launch bookkeeping: the engine, not
+// process memory, decides what still exists. A stopped leftover cannot serve
+// the run, so it is removed and the caller launches a fresh container instead.
+//
+// It reports whether a running container was adopted. A listing failure is
+// returned because absence cannot be proven without it; the caller defers the
+// retry rather than risk a duplicate.
+func (l *SandboxLauncher) adoptExisting(ctx context.Context, runID string) (bool, error) {
+	if l.lister == nil {
+		return false, nil
+	}
+	containers, err := l.lister.ListManaged(ctx)
+	if err != nil {
+		return false, fmt.Errorf("sandbox: list managed containers: %w", err)
+	}
+	for _, container := range containers {
+		if container.Labels[sandbox.LabelManaged] != sandbox.ManagedSandbox {
+			continue
+		}
+		if container.RunID != runID {
+			continue
+		}
+		if !container.Running() {
+			// A stopped leftover is dead weight; drop it so the launch below
+			// creates exactly one replacement.
+			_ = l.provider.Stop(ctx, container.ID)
+			continue
+		}
+		l.mu.Lock()
+		l.launched[runID] = sandboxDaemonID(runID)
+		l.containers[runID] = container.ID
+		l.mu.Unlock()
+		return true, nil
+	}
+	return false, nil
 }
 
 // claim reserves the run so a concurrent or repeated miss does not launch twice.
