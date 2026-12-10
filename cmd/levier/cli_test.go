@@ -67,6 +67,7 @@ func TestSubcommandHelp(t *testing.T) {
 		{name: "describe", run: runDescribe},
 		{name: "selfcheck", run: runSelfcheck},
 		{name: "status", run: runStatus},
+		{name: "console", run: runConsole},
 		{name: "app init", run: runAppInit},
 		{name: "app show", run: runAppShow},
 		{name: "app check", run: runAppCheck},
@@ -99,6 +100,32 @@ func TestSubcommandHelp(t *testing.T) {
 				t.Fatalf("%s --help stderr = %s", test.name, stderr.String())
 			}
 		})
+	}
+}
+
+func TestConsoleRequiresAdminToken(t *testing.T) {
+	t.Setenv("LEVIER_HOME", t.TempDir())
+	t.Setenv("LEVIER_ADMIN_TOKEN", "")
+	t.Setenv("LEVIER_HTTP_ADMIN_TOKEN", "")
+
+	var stdout, stderr bytes.Buffer
+	code := runConsole([]string{"--upstream", "http://127.0.0.1:1"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("console without token = %d, want 2; stdout = %s, stderr = %s", code, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "admin token is required") {
+		t.Fatalf("stderr = %s", stderr.String())
+	}
+}
+
+func TestConsoleRejectsBadUpstream(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := runConsole([]string{"--upstream", "ftp://127.0.0.1:8080", "--admin-token", "token"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("console bad upstream = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "http or https") {
+		t.Fatalf("stderr = %s", stderr.String())
 	}
 }
 

@@ -11,12 +11,18 @@ and `docs/MCP.md` for the detailed contracts.
 
 ```text
 App             App SDK + WebSocket
+Browser         LAN UI through the console
+Levier console  SPA + same-origin proxy; injects the Admin token
 Levier      control plane: API, run store, scheduler, gateway, events
 React Runtime   built-in ReAct runtime (thin composition layer)
 Echo Runtime    minimal run(ctx) reference runtime
 MCP Runtime     independent shared MCP process and socket
 PostgreSQL      runs, events, sessions, apps, tools, registrations
 ```
+
+The console is an independent listener. Its embedded SPA is built from
+`console/`; the proxy adds the Admin credential server-side. See
+`docs/adr/0007-console.md`.
 
 ## Control-plane packages
 
@@ -29,8 +35,12 @@ runtime/         connection, gateway, internalapi, ports, runtimegateway
 app/             httpapi, appgateway
 ops/             maintenance, selfcheck, selfdesc, status
 testing/         testutil and fakedaemon
+console/         Vite + React + Material console source
 cmd/levier       dependency wiring and entry points
 ```
+
+`internal/console/` serves the built SPA and proxies same-origin API calls. It is
+not part of the control-plane dependency graph.
 
 Dependency direction:
 

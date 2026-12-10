@@ -1,0 +1,108 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { appsFixture, bindingsFixture, daemonsFixture } from "../test/fixtures";
+import { errorResponse, installFetch, jsonResponse, never, renderWithRouter } from "../test/helpers";
+import AppsPage from "./AppsPage";
+
+function installRoutes(overrides: Record<string, (url: URL, init?: RequestInit) => Response | Promise<Response>> = {}) {
+  return installFetch({
+    "/admin/apps": () => jsonResponse(appsFixture),
+    "/admin/app-bindings": () => jsonResponse(bindingsFixture),
+    "/admin/daemons": () => jsonResponse(daemonsFixture),
+    ...overrides
+  });
+}
+
+describe("AppsPage", () => {
+  it("shows a loading state", () => {
+    installRoutes({
+      "/admin/apps": () => never<Response>(),
+      "/admin/app-bindings": () => never<Response>(),
+      "/admin/daemons": () => never<Response>()
+    });
+    renderWithRouter(<AppsPage />);
+    expect(screen.getByText("正在加载…")).toBeInTheDocument();
+  });
+
+  it("shows an empty state", async () => {
+    installRoutes({
+      "/admin/apps": () => jsonResponse({ apps: [] }),
+      "/admin/app-bindings": () => jsonResponse({ bindings: [] }),
+      "/admin/daemons": () => jsonResponse({ daemons: [] })
+    });
+    renderWithRouter(<AppsPage />);
+    expect(await screen.findByText("还没有 App")).toBeInTheDocument();
+  });
+
+  it("shows an error", async () => {
+    installRoutes({ "/admin/apps": () => errorResponse("list apps failed") });
+    renderWithRouter(<AppsPage />);
+    expect(await screen.findByText("加载失败")).toBeInTheDocument();
+    expect(screen.getByText(/list apps failed/)).toBeInTheDocument();
+  });
+
+  it("renders the app registry with its default runtime", async () => {
+    installRoutes();
+    renderWithRouter(<AppsPage />);
+    expect((await screen.findAllByText("counter-agent")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("app_counter").length).toBeGreaterThan(0);
+    expect(screen.getByText("活跃")).toBeInTheDocument();
+    expect(screen.getAllByText("echo1").length).toBeGreaterThan(0);
+    expect(screen.getByText("在线 1")).toBeInTheDocument();
+    expect(screen.getByText("App → Runtime 关系")).toBeInTheDocument();
+  });
+
+  it("saves a default runtime binding", async () => {
+    const fetchMock = installRoutes({
+      "/admin/app-bindings": () => jsonResponse({ bindings: [] }),
+      "/admin/apps/app_counter/binding": (_url, init) =>
+        init?.method === "PUT"
+          ? jsonResponse({
+              app_id: "app_counter",
+              app_name: "counter-agent",
+              tenant_id: "default",
+              runtime_name: "echo1",
+              updated_at: "2026-12-10T08:00:00Z"
+            })
+          : jsonResponse({ error: { code: "NOT_FOUND", message: "binding not found" } }, 404)
+    });
+    renderWithRouter(<AppsPage />);
+
+    const select = await screen.findByRole("combobox", { name: "counter-agent 默认 Runtime" });
+    await userEvent.click(select);
+    await userEvent.click(await screen.findByRole("option", { name: "echo1" }));
+    expect(await screen.findByText("已绑定默认 Runtime：echo1")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/apps/app_counter/binding"),
+      expect.objectContaining({ method: "PUT" })
+    );
+  });
+
+  it("runs a connectivity probe without creating a run", async () => {
+    const fetchMock = installRoutes({
+      "/admin/probes": () =>
+        jsonResponse({
+          ok: true,
+          app_id: "app_counter",
+          runtime_name: "echo1",
+          runtime_source: "app_binding",
+          checks: [
+            { name: "app.connected", ok: true, severity: "info", detail: "1 live connection" },
+            { name: "runtime.online", ok: true, severity: "info", detail: "1 live instance" }
+          ],
+          duration_ms: 3
+        })
+    });
+    renderWithRouter(<AppsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /检查连接：counter-agent/ }));
+
+    expect(await screen.findByText(/检查通过/)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/probes"),
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+});

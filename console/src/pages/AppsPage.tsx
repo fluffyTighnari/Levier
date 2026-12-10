@@ -1,0 +1,388 @@
+import { useState } from "react";
+import {
+  AppsOutlined,
+  Refresh as RefreshIcon,
+  Search as SearchIcon
+} from "@mui/icons-material";
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Chip,
+  FormControl,
+  InputAdornment,
+  MenuItem,
+  Select,
+  Snackbar,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography
+} from "@mui/material";
+
+import { deleteJSON, getJSON, postJSON, putJSON } from "../api/client";
+import type {
+  AdminAppBindingListResponse,
+  AdminDaemonListResponse,
+  AppListResponse,
+  AppView,
+  ProbeResponse
+} from "../api/types";
+import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components/AsyncState";
+import BindingGraph from "../components/BindingGraph";
+import CopyButton from "../components/CopyButton";
+import DataTable, { type Column } from "../components/DataTable";
+import PageHeader from "../components/PageHeader";
+import Panel from "../components/Panel";
+import ProbeDialog from "../components/ProbeDialog";
+import StatusBadge from "../components/StatusBadge";
+import { useApi } from "../hooks/useApi";
+import { formatDate, shortId } from "../lib/format";
+import { colors } from "../theme";
+
+export default function AppsPage() {
+  const [search, setSearch] = useState("");
+  const [savingApp, setSavingApp] = useState("");
+  const [toast, setToast] = useState<{
+    severity: "success" | "error" | "warning";
+    message: string;
+  } | null>(null);
+  const [probeOpen, setProbeOpen] = useState(false);
+  const [probingApp, setProbingApp] = useState<AppView | null>(null);
+  const [probeLoading, setProbeLoading] = useState(false);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [probeResult, setProbeResult] = useState<ProbeResponse | null>(null);
+
+  const apps = useApi<AppListResponse>((signal) => getJSON("/admin/apps", signal), [], {
+    intervalMs: 15000
+  });
+  const bindings = useApi<AdminAppBindingListResponse>(
+    (signal) => getJSON("/admin/app-bindings", signal),
+    [],
+    { intervalMs: 15000 }
+  );
+  const daemons = useApi<AdminDaemonListResponse>((signal) => getJSON("/admin/daemons", signal), [], {
+    intervalMs: 15000
+  });
+
+  const allApps = apps.data?.apps ?? [];
+  const bindingRows = bindings.data?.bindings ?? [];
+  const bindingByApp = new Map(bindingRows.map((binding) => [binding.app_id, binding]));
+  const runtimeOptions = Array.from(
+    new Set([
+      ...(daemons.data?.daemons ?? []).map((daemon) => daemon.runtime_name).filter(Boolean),
+      ...bindingRows.map((binding) => binding.runtime_name)
+    ])
+  ).sort();
+
+  const needle = search.trim().toLowerCase();
+  const filtered = needle
+    ? allApps.filter((app) =>
+        [app.name, app.app_id, app.tenant_id].some((value) => value.toLowerCase().includes(needle))
+      )
+    : allApps;
+
+  const saveBinding = async (appID: string, runtimeName: string) => {
+    setSavingApp(appID);
+    try {
+      if (runtimeName === "") {
+        await deleteJSON(`/admin/apps/${encodeURIComponent(appID)}/binding`);
+        setToast({ severity: "success", message: "已清除默认 Runtime" });
+      } else {
+        const saved = await putJSON<{ warning?: string }>(
+          `/admin/apps/${encodeURIComponent(appID)}/binding`,
+          { runtime_name: runtimeName }
+        );
+        setToast({
+          severity: saved.warning ? "warning" : "success",
+          message: saved.warning ?? `已绑定默认 Runtime：${runtimeName}`
+        });
+      }
+      bindings.reload();
+    } catch (error) {
+      setToast({
+        severity: "error",
+        message: error instanceof Error ? error.message : "保存默认 Runtime 失败"
+      });
+    } finally {
+      setSavingApp("");
+    }
+  };
+
+  const checkConnection = async (app: AppView) => {
+    setProbingApp(app);
+    setProbeOpen(true);
+    setProbeLoading(true);
+    setProbeError(null);
+    setProbeResult(null);
+    try {
+      const result = await postJSON<ProbeResponse>("/admin/probes", { app_id: app.app_id });
+      setProbeResult(result);
+    } catch (error) {
+      setProbeError(error instanceof Error ? error.message : "检查连接失败");
+    } finally {
+      setProbeLoading(false);
+    }
+  };
+
+  const columns: Array<Column<AppView>> = [
+    {
+      id: "name",
+      label: "名称",
+      width: 180,
+      render: (app) => (
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: "center" }}>
+          <Avatar
+            sx={{
+              width: 28,
+              height: 28,
+              fontSize: 12,
+              fontWeight: 500,
+              backgroundColor: colors.primarySoft,
+              color: colors.primary
+            }}
+          >
+            {app.name.slice(0, 1).toUpperCase()}
+          </Avatar>
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {app.name}
+          </Typography>
+        </Stack>
+      )
+    },
+    {
+      id: "app_id",
+      label: "App ID",
+      width: 180,
+      render: (app) => (
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+          <Typography variant="body2" className="mono" color="text.secondary">
+            {shortId(app.app_id, 18)}
+          </Typography>
+          <CopyButton value={app.app_id} label="复制 App ID" />
+        </Stack>
+      )
+    },
+    {
+      id: "binding",
+      label: "默认 Runtime",
+      width: 180,
+      render: (app) => {
+        const binding = bindingByApp.get(app.app_id);
+        const value = binding?.runtime_name ?? "";
+        const saving = savingApp === app.app_id;
+        return (
+          <FormControl size="small" fullWidth disabled={!bindings.data || saving}>
+            <Select
+              value={value}
+              displayEmpty
+              onChange={(event) => void saveBinding(app.app_id, String(event.target.value))}
+              renderValue={(selected) =>
+                saving ? (
+                  <Typography variant="body2" color="text.secondary">
+                    保存中…
+                  </Typography>
+                ) : selected ? (
+                  <span className="mono">{selected}</span>
+                ) : (
+                  <Typography variant="body2" color="text.secondary">
+                    未绑定
+                  </Typography>
+                )
+              }
+              aria-label={`${app.name} 默认 Runtime`}
+            >
+              <MenuItem value="">
+                <em>未绑定</em>
+              </MenuItem>
+              {runtimeOptions.map((runtime) => (
+                <MenuItem key={runtime} value={runtime}>
+                  {runtime}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        );
+      }
+    },
+    {
+      id: "tenant",
+      label: "Tenant",
+      width: 140,
+      hideOnSmall: true,
+      render: (app) => <span className="mono">{app.tenant_id}</span>
+    },
+    {
+      id: "status",
+      label: "状态",
+      width: 80,
+      render: (app) => <StatusBadge status={app.status} size="small" />
+    },
+    {
+      id: "connection",
+      label: "连接 / 检查",
+      width: 120,
+      render: (app) => {
+        const count = app.websocket_connections;
+        const busy = probeLoading && probingApp?.app_id === app.app_id;
+        const label =
+          count === undefined
+            ? "检查"
+            : count > 0
+              ? `在线 ${count}`
+              : "未连接";
+        return (
+          <Tooltip title="点击检查连接（不执行工具、不创建 Run）">
+            <span>
+              <Chip
+                size="small"
+                clickable
+                disabled={busy}
+                color={count !== undefined && count > 0 ? "success" : "default"}
+                variant="outlined"
+                label={busy ? "检查中…" : label}
+                aria-label={`检查连接：${app.name}`}
+                onClick={() => void checkConnection(app)}
+              />
+            </span>
+          </Tooltip>
+        );
+      }
+    },
+    {
+      id: "multiagent",
+      label: "Multiagent",
+      width: 100,
+      hideOnSmall: true,
+      render: (app) => (app.multiagent ? "是" : "否")
+    },
+    {
+      id: "created",
+      label: "创建时间",
+      width: 190,
+      hideOnSmall: true,
+      render: (app) => formatDate(app.created_at)
+    }
+  ];
+
+  return (
+    <Box>
+      <PageHeader
+        title="Apps"
+        description="已注册的 App。默认 Runtime 决定未显式指定 runtime_name 的 Run 落到哪个 Runtime。"
+        actions={
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<RefreshIcon />}
+            onClick={() => {
+              apps.reload();
+              bindings.reload();
+              daemons.reload();
+            }}
+            disabled={apps.loading}
+          >
+            刷新
+          </Button>
+        }
+      />
+
+      <Panel
+        title="App 注册表"
+        subtitle={`${filtered.length} / ${allApps.length} 个 App`}
+        action={
+          <TextField
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="搜索名称、ID 或租户"
+            size="small"
+            sx={{ width: { xs: "100%", sm: 260 } }}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                )
+              }
+            }}
+          />
+        }
+        disablePadding
+      >
+        {apps.data ? <StaleNotice error={apps.error} onRetry={apps.reload} /> : null}
+        {bindings.data ? <StaleNotice error={bindings.error} onRetry={bindings.reload} /> : null}
+        {bindings.error && !bindings.data ? (
+          <Box sx={{ px: 2, pt: 2 }}>
+            <Alert severity="warning">
+              默认 Runtime 绑定不可用；请确认控制面已升级到包含 app_bindings 的版本。
+            </Alert>
+          </Box>
+        ) : null}
+        {apps.error && !apps.data ? (
+          <Box sx={{ p: 2 }}>
+            <ErrorState error={apps.error} onRetry={apps.reload} />
+          </Box>
+        ) : apps.loading && !apps.data ? (
+          <LoadingState />
+        ) : allApps.length === 0 ? (
+          <EmptyState
+            icon={<AppsOutlined />}
+            title="还没有 App"
+            description="运行 levier init 或 POST /admin/apps 后，App 会出现在这里。"
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<SearchIcon />}
+            title="没有匹配的 App"
+            description="换一个名称、App ID 或租户关键字。"
+            action={
+              <Button variant="outlined" size="small" onClick={() => setSearch("")}>
+                清除搜索
+              </Button>
+            }
+          />
+        ) : (
+          <DataTable
+            columns={columns}
+            rows={filtered}
+            getRowKey={(app) => app.app_id}
+            ariaLabel="App 列表"
+            minWidth={680}
+          />
+        )}
+      </Panel>
+
+      {filtered.length > 0 ? (
+        <Panel
+          title="App → Runtime 关系"
+          subtitle="默认绑定的只读视图；在注册表里修改后立即生效"
+          sx={{ mt: 2 }}
+        >
+          <BindingGraph apps={filtered} bindings={bindingRows} />
+        </Panel>
+      ) : null}
+
+      <ProbeDialog
+        open={probeOpen}
+        title={probingApp ? `连接检查：${probingApp.name}` : "连接检查"}
+        loading={probeLoading}
+        error={probeError}
+        result={probeResult}
+        onClose={() => setProbeOpen(false)}
+      />
+
+      <Snackbar
+        open={Boolean(toast)}
+        autoHideDuration={4000}
+        onClose={() => setToast(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert severity={toast?.severity ?? "info"} variant="filled" onClose={() => setToast(null)}>
+          {toast?.message}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+}

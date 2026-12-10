@@ -17,6 +17,7 @@
 # Build and runtime output
 /bin/
 /dist/
+/internal/console/dist/
 /data/
 /logs/
 /mw-daemon-check

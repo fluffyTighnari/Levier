@@ -1,0 +1,473 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+import {
+  ArrowBack,
+  InboxOutlined,
+  Refresh as RefreshIcon,
+  TimelineOutlined
+} from "@mui/icons-material";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
+  Snackbar,
+  Stack,
+  Tab,
+  Tabs,
+  Typography
+} from "@mui/material";
+import { useNavigate, useParams } from "react-router-dom";
+
+import { ApiError, getJSON, postJSON } from "../api/client";
+import type { AdminTaskView, AdminTimelineResponse } from "../api/types";
+import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components/AsyncState";
+import CopyButton from "../components/CopyButton";
+import DataTable, { type Column } from "../components/DataTable";
+import JsonDisclosure from "../components/JsonDisclosure";
+import PageHeader from "../components/PageHeader";
+import Panel from "../components/Panel";
+import StatusBadge from "../components/StatusBadge";
+import TimelineView from "../components/TimelineView";
+import { useApi } from "../hooks/useApi";
+import { formatDate, formatDuration, formatUptime } from "../lib/format";
+
+function MetaItem({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography variant="overline" color="text.secondary" component="div" sx={{ lineHeight: 1.4 }}>
+        {label}
+      </Typography>
+      <Typography variant="body2" component="div" sx={{ mt: 0.25, wordBreak: "break-word" }}>
+        {children}
+      </Typography>
+    </Box>
+  );
+}
+
+function InputView({ value }: { value: unknown }) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!Array.isArray(value)) {
+    return <pre className="event-payload">{JSON.stringify(value, null, 2)}</pre>;
+  }
+  return (
+    <Stack spacing={1.5}>
+      {value.map((item, index) => {
+        if (item && typeof item === "object" && "content" in item) {
+          const record = item as Record<string, unknown>;
+          const content =
+            typeof record.content === "string"
+              ? record.content
+              : JSON.stringify(record.content, null, 2);
+          return (
+            <Box key={index}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                <Chip size="small" label={String(record.role ?? "message")} />
+                {record.name ? (
+                  <Typography variant="caption" color="text.secondary" className="mono">
+                    {String(record.name)}
+                  </Typography>
+                ) : null}
+              </Stack>
+              <Typography variant="body2" component="div" sx={{ mt: 0.75, whiteSpace: "pre-wrap" }}>
+                {content}
+              </Typography>
+            </Box>
+          );
+        }
+        return <pre key={index} className="event-payload">{JSON.stringify(item, null, 2)}</pre>;
+      })}
+    </Stack>
+  );
+}
+
+export default function RunDetailPage() {
+  const { runId } = useParams<{ runId: string }>();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState("overview");
+  const [eventFilter, setEventFilter] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [toast, setToast] = useState<{ severity: "success" | "error"; message: string } | null>(null);
+
+  const timeline = useApi<AdminTimelineResponse>(
+    (signal) =>
+      getJSON(
+        `/admin/runs/${encodeURIComponent(runId ?? "")}/timeline?limit=1000&tool_limit=1000`,
+        signal
+      ),
+    [runId]
+  );
+
+  const back = () => navigate("/runs");
+
+  if (!runId) {
+    return <ErrorState title="Run 不存在" error={new Error("URL 中没有 Run ID")} />;
+  }
+
+  if (timeline.error && !timeline.data) {
+    const notFound = timeline.error instanceof ApiError && timeline.error.status === 404;
+    return (
+      <Box>
+        <Button startIcon={<ArrowBack />} onClick={back} sx={{ mb: 2 }}>
+          返回 Runs
+        </Button>
+        <ErrorState
+          title={notFound ? "Run 不存在" : "加载 Run 失败"}
+          error={timeline.error}
+          onRetry={timeline.reload}
+        />
+      </Box>
+    );
+  }
+
+  if (timeline.loading && !timeline.data) {
+    return (
+      <Box>
+        <Button startIcon={<ArrowBack />} onClick={back} sx={{ mb: 2 }}>
+          返回 Runs
+        </Button>
+        <LoadingState label="正在加载 Run…" />
+      </Box>
+    );
+  }
+
+  const run = timeline.data?.run;
+  const events = timeline.data?.events ?? [];
+  const tools = timeline.data?.tool_invocations ?? [];
+  const tasks = run?.tasks ?? [];
+  const status = run?.status ?? "";
+  const terminal = ["completed", "failed", "cancelled", "timeout"].includes(status);
+  const canCancel = !terminal && status !== "";
+  const canResume = status === "waiting";
+
+  const eventTypes = Array.from(new Set(events.map((event) => event.event_type))).sort();
+  const visibleEvents = eventFilter ? events.filter((event) => event.event_type === eventFilter) : events;
+
+  const runAction = async (action: () => Promise<unknown>, success: string): Promise<boolean> => {
+    setActionBusy(true);
+    try {
+      await action();
+      setToast({ severity: "success", message: success });
+      timeline.reload();
+      return true;
+    } catch (error) {
+      setToast({
+        severity: "error",
+        message: error instanceof Error ? error.message : "操作失败"
+      });
+      return false;
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const resumeRun = () => {
+    void runAction(
+      () => postJSON(`/admin/runs/${encodeURIComponent(runId)}/resume`, {}),
+      "已提交恢复请求"
+    );
+  };
+
+  const cancelRun = async () => {
+    const ok = await runAction(
+      () => postJSON(`/admin/runs/${encodeURIComponent(runId)}/cancel`, { reason: "console" }),
+      "已提交取消请求"
+    );
+    if (ok) {
+      setConfirmCancel(false);
+    }
+  };
+
+  const taskColumns: Array<Column<AdminTaskView>> = [
+    {
+      id: "type",
+      label: "任务",
+      width: 160,
+      render: (task) => <span className="mono">{task.task_type}</span>
+    },
+    {
+      id: "status",
+      label: "状态",
+      width: 110,
+      render: (task) => <StatusBadge status={task.status.toLowerCase()} size="small" />
+    },
+    {
+      id: "attempt",
+      label: "Attempt",
+      width: 90,
+      align: "right",
+      render: (task) => `${task.attempt} / ${task.max_attempts}`
+    },
+    {
+      id: "lease",
+      label: "Lease owner",
+      width: 180,
+      hideOnSmall: true,
+      render: (task) => <span className="mono">{task.lease_owner || "—"}</span>
+    },
+    {
+      id: "available",
+      label: "Available at",
+      width: 180,
+      hideOnSmall: true,
+      render: (task) => formatDate(task.available_at)
+    },
+    {
+      id: "error",
+      label: "Last error",
+      render: (task) => task.last_error || "—"
+    }
+  ];
+
+  return (
+    <Box>
+      <Button startIcon={<ArrowBack />} onClick={back} sx={{ mb: 2 }}>
+        返回 Runs
+      </Button>
+      <PageHeader
+        title="Run 详情"
+        description={
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Typography component="span" variant="body2" className="mono">
+              {runId}
+            </Typography>
+            <CopyButton value={runId} label="复制 Run ID" />
+            {run ? <StatusBadge status={run.status} /> : null}
+            {timeline.loading ? (
+              <Typography component="span" variant="caption" color="text.secondary">
+                正在刷新…
+              </Typography>
+            ) : null}
+          </Stack>
+        }
+        actions={
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            {canResume ? (
+              <Button variant="outlined" size="small" onClick={resumeRun} disabled={actionBusy}>
+                恢复 Run
+              </Button>
+            ) : null}
+            {canCancel ? (
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                onClick={() => setConfirmCancel(true)}
+                disabled={actionBusy}
+              >
+                取消 Run
+              </Button>
+            ) : null}
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<RefreshIcon />}
+              onClick={timeline.reload}
+              disabled={timeline.loading}
+            >
+              刷新
+            </Button>
+          </Stack>
+        }
+      />
+
+      <StaleNotice error={timeline.error} onRetry={timeline.reload} />
+
+      <Tabs
+        value={tab}
+        onChange={(_, value: string) => setTab(value)}
+        aria-label="Run 详情标签"
+        sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
+      >
+        <Tab value="overview" label="概览" />
+        <Tab value="timeline" label={`时间线 ${events.length + tools.length}`} />
+      </Tabs>
+
+      {tab === "overview" ? (
+        <Stack spacing={2}>
+          <Panel title="状态与归属">
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  sm: "repeat(2, minmax(0, 1fr))",
+                  lg: "repeat(3, minmax(0, 1fr))"
+                },
+                gap: 2
+              }}
+            >
+              <MetaItem label="Status">
+                <StatusBadge status={run?.status} />
+              </MetaItem>
+              <MetaItem label="App">
+                <span className="mono">{run?.app_id ?? "—"}</span>
+              </MetaItem>
+              <MetaItem label="Runtime">
+                <span className="mono">{run?.runtime_name || run?.runtime || "—"}</span>
+              </MetaItem>
+              <MetaItem label="Attempt">{run?.attempt ?? "—"}</MetaItem>
+              <MetaItem label="Duration">{formatDuration(run?.created_at, run?.updated_at)}</MetaItem>
+              <MetaItem label="Created">{formatDate(run?.created_at)}</MetaItem>
+              <MetaItem label="Updated">{formatDate(run?.updated_at)}</MetaItem>
+              <MetaItem label="Session">
+                <span className="mono">{run?.session_id || "—"}</span>
+              </MetaItem>
+              <MetaItem label="Trace">
+                <span className="mono">{run?.trace_id || "—"}</span>
+              </MetaItem>
+              <MetaItem label="Assigned daemon">
+                <span className="mono">{run?.assigned_daemon_id || "—"}</span>
+              </MetaItem>
+              <MetaItem label="Lease epoch">
+                <span className="mono">{run?.lease_epoch ?? "—"}</span>
+              </MetaItem>
+              <MetaItem label="Last event">
+                <span className="mono">
+                  attempt {run?.last_event_attempt ?? "—"} · seq {run?.last_event_seq ?? "—"}
+                </span>
+              </MetaItem>
+              <MetaItem label="Run timeout">
+                {run?.run_timeout_ms ? formatUptime(Math.round(run.run_timeout_ms / 1000)) : "—"}
+              </MetaItem>
+              <MetaItem label="Tool timeout">
+                {run?.tool_timeout_ms ? formatUptime(Math.round(run.tool_timeout_ms / 1000)) : "—"}
+              </MetaItem>
+            </Box>
+          </Panel>
+
+          {run?.input || run?.model || run?.params ? (
+            <Panel title="输入与模型" subtitle="服务端已脱敏">
+              <Stack spacing={2}>
+                {run?.input ? (
+                  <Box>
+                    <Typography variant="overline" color="text.secondary" component="div">
+                      Input
+                    </Typography>
+                    <Box sx={{ mt: 1 }}>
+                      <InputView value={run.input} />
+                    </Box>
+                  </Box>
+                ) : null}
+                <Box>
+                  <JsonDisclosure value={run?.model} label="查看 model" />
+                  <JsonDisclosure value={run?.params} label="查看 params" />
+                </Box>
+              </Stack>
+            </Panel>
+          ) : null}
+
+          <Panel title="Workflow tasks" subtitle={`${tasks.length} 个任务`} disablePadding>
+            {tasks.length === 0 ? (
+              <EmptyState
+                icon={<InboxOutlined />}
+                title="没有 workflow task"
+                description="这个 Run 可能还没有进入调度，或任务记录已被清理。"
+              />
+            ) : (
+              <DataTable
+                columns={taskColumns}
+                rows={tasks}
+                getRowKey={(task) => task.task_id}
+                ariaLabel="Workflow tasks"
+                minWidth={640}
+              />
+            )}
+          </Panel>
+        </Stack>
+      ) : (
+        <Panel
+          title="事件与工具调用"
+          subtitle={`${events.length} 条事件 · ${tools.length} 次工具调用`}
+          action={
+            eventTypes.length > 0 ? (
+              <FormControl size="small" sx={{ minWidth: 180 }}>
+                <InputLabel id="event-filter-label">事件类型</InputLabel>
+                <Select
+                  labelId="event-filter-label"
+                  value={eventFilter}
+                  label="事件类型"
+                  onChange={(event) => setEventFilter(String(event.target.value))}
+                >
+                  <MenuItem value="">全部类型</MenuItem>
+                  {eventTypes.map((type) => (
+                    <MenuItem key={type} value={type}>
+                      {type}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            ) : undefined
+          }
+          disablePadding
+        >
+          {timeline.data?.has_more ? (
+            <Alert severity="info" sx={{ m: 2, mb: 0 }}>
+              当前视图最多展示 1000 条事件；更早或更晚的事件需要分页。
+            </Alert>
+          ) : null}
+          {timeline.data?.tool_invocations_truncated ? (
+            <Alert severity="warning" sx={{ m: 2, mb: 0 }}>
+              工具调用超过 1000 条，当前视图已截断。
+            </Alert>
+          ) : null}
+          {eventFilter && visibleEvents.length === 0 ? (
+            <Box sx={{ p: 2 }}>
+              <EmptyState
+                icon={<TimelineOutlined />}
+                title="没有匹配的事件"
+                description="换一个事件类型；工具调用仍然显示在下方。"
+                action={
+                  <Button variant="outlined" size="small" onClick={() => setEventFilter("")}>
+                    清除筛选
+                  </Button>
+                }
+              />
+            </Box>
+          ) : null}
+          <TimelineView events={visibleEvents} tools={tools} />
+        </Panel>
+      )}
+
+      <Dialog open={confirmCancel} onClose={() => (actionBusy ? undefined : setConfirmCancel(false))}>
+        <DialogTitle>取消这个 Run？</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            取消会终止当前执行，并取消该 Run 的剩余 workflow task。该操作不可撤销。
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmCancel(false)} disabled={actionBusy}>
+            保留
+          </Button>
+          <Button variant="contained" color="error" onClick={cancelRun} disabled={actionBusy}>
+            {actionBusy ? "提交中…" : "确认取消"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar
+        open={Boolean(toast)}
+        autoHideDuration={4000}
+        onClose={() => setToast(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert severity={toast?.severity ?? "info"} variant="filled" onClose={() => setToast(null)}>
+          {toast?.message}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+}

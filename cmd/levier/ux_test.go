@@ -131,7 +131,7 @@ func TestUpDryRunStartsCoreServices(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("up --dry-run = %d, stderr = %s", code, stderr.String())
 	}
-	for _, want := range []string{"docker compose", "up", "--build", "postgres", "react-runtime", "mcp-runtime"} {
+	for _, want := range []string{"docker compose", "up", "--build", "postgres", "console", "react-runtime", "mcp-runtime"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Fatalf("up output missing %q: %s", want, stdout.String())
 		}

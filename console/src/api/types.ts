@@ -1,0 +1,43 @@
+import type { components } from "./generated";
+
+// Generated from docs/api/openapi.yaml by `npm run generate:api`.
+// Keep the aliases here so page code never depends on generated structure names.
+export type StatusSnapshot = components["schemas"]["StatusSnapshot"];
+export type AdminTaskView = components["schemas"]["AdminTaskView"];
+export type AdminRunView = components["schemas"]["AdminRunView"];
+export type AdminRunListResponse = components["schemas"]["AdminRunListResponse"];
+export type AdminDaemonView = components["schemas"]["AdminDaemonView"];
+export type AdminDaemonListResponse = components["schemas"]["AdminDaemonListResponse"];
+export type AdminAppBindingView = components["schemas"]["AdminAppBindingView"];
+export type AdminAppBindingListResponse = components["schemas"]["AdminAppBindingListResponse"];
+export type ProbeRequest = components["schemas"]["ProbeRequest"];
+export type ProbeCheck = components["schemas"]["ProbeCheck"];
+export type ProbeResponse = components["schemas"]["ProbeResponse"];
+export type MCPCheckTool = components["schemas"]["MCPCheckTool"];
+export type MCPCheckResult = components["schemas"]["MCPCheckResult"];
+export type MCPServerView = components["schemas"]["MCPServerView"];
+export type MCPListResponse = components["schemas"]["MCPListResponse"];
+export type AppView = components["schemas"]["AppView"];
+export type AppListResponse = components["schemas"]["AppListResponse"];
+export type RunEventView = components["schemas"]["RunEventView"];
+export type EventListResponse = components["schemas"]["EventListResponse"];
+export type AdminTimelineRunView = components["schemas"]["AdminTimelineRunView"];
+export type AdminToolInvocationView = components["schemas"]["AdminToolInvocationView"];
+export type AdminTimelineResponse = components["schemas"]["AdminTimelineResponse"];
+export type LogEntry = components["schemas"]["LogEntry"];
+export type AdminLogListResponse = components["schemas"]["AdminLogListResponse"];
+export type MetaDocument = components["schemas"]["MetaDocument"];
+export type ErrorEnvelope = components["schemas"]["ErrorResponse"];
+
+export const RUN_STATUSES = [
+  "queued",
+  "assigned",
+  "running",
+  "waiting",
+  "completed",
+  "failed",
+  "cancelled",
+  "timeout"
+] as const;
+
+export type RunStatus = (typeof RUN_STATUSES)[number] | string;

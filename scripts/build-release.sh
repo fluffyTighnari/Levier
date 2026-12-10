@@ -20,6 +20,12 @@ VERSION=${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo de
 COMMIT=${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}
 BUILT=${BUILT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
 OUT_DIR=${OUT_DIR:-dist}
+if [ -z "${NPM:-}" ]; then
+	NPM=npm
+	case "$(uname -s 2>/dev/null || true)" in
+		MINGW* | MSYS* | CYGWIN*) NPM=npm.cmd ;;
+	esac
+fi
 
 case "$OUT_DIR" in
 	"" | "/" | "." | "..")
@@ -49,6 +55,20 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/levier-release.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT INT TERM
 
 LDFLAGS="-X ${MODULE}/internal/platform/version.Version=${VERSION} -X ${MODULE}/internal/platform/version.Commit=${COMMIT} -X ${MODULE}/internal/platform/version.Built=${BUILT}"
+
+# The console is embedded into the binary. Release builds must not silently ship
+# the placeholder page, so require npm and build the SPA first.
+if [ -f console/package.json ]; then
+	if ! "$NPM" --version >/dev/null 2>&1; then
+		echo "npm is required to build the embedded console" >&2
+		exit 2
+	fi
+	(cd console && "$NPM" ci --no-audit --no-fund && "$NPM" run build)
+fi
+CONSOLE_FLAGS=""
+if [ -f internal/console/dist/index.html ]; then
+	CONSOLE_FLAGS="-tags consoleembed"
+fi
 
 sha256_file() {
 	if command -v sha256sum >/dev/null 2>&1; then
@@ -128,7 +148,7 @@ build_target() {
 
 	echo "building ${goos}/${goarch}"
 	CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-		go build -trimpath -ldflags "$LDFLAGS" -o "$stage/$bin" ./cmd/levier
+		go build $CONSOLE_FLAGS -trimpath -ldflags "$LDFLAGS" -o "$stage/$bin" ./cmd/levier
 	chmod 0755 "$stage/$bin"
 
 	if [ "$goos" = "windows" ]; then

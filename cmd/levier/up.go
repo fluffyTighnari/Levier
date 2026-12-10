@@ -49,9 +49,9 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	}
 	compose = append(compose, "--detach")
 	if *all {
-		compose = append(compose, "postgres", "levier", "mcp-runtime", "react-runtime", "echo-runtime", "agent")
+		compose = append(compose, "postgres", "levier", "console", "mcp-runtime", "react-runtime", "echo-runtime", "agent")
 	} else {
-		compose = append(compose, "postgres", "levier", "mcp-runtime", "react-runtime", "echo-runtime")
+		compose = append(compose, "postgres", "levier", "console", "mcp-runtime", "react-runtime", "echo-runtime")
 	}
 	if *dryRun {
 		fmt.Fprintln(stdout, formatCommand(compose))
@@ -62,20 +62,24 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	}
 
 	serverURL := serverBase(*server)
+	consoleURL := "http://127.0.0.1:3000"
 	if *wait {
 		fmt.Fprintf(stdout, "waiting for %s ...\n", serverURL)
-		if err := waitForReady(serverURL, *waitTimeout); err != nil {
+		if err := waitForReady("control plane", serverURL, *waitTimeout); err != nil {
 			fmt.Fprintf(stderr, "up: %v\n", err)
 			fmt.Fprintln(stderr, "logs: levier logs")
+			return 1
+		}
+		fmt.Fprintf(stdout, "waiting for %s ...\n", consoleURL)
+		if err := waitForReady("console", consoleURL, *waitTimeout); err != nil {
+			fmt.Fprintf(stderr, "up: %v\n", err)
+			fmt.Fprintln(stderr, "logs: levier logs console")
 			return 1
 		}
 	}
 	profile := loadProfile()
 	profile.Server = serverURL
 	profile.StackFile = target.file
-	if strings.TrimSpace(profile.Runtime) == "" {
-		profile.Runtime = "react1"
-	}
 	profile.MiddlewareAddress = middlewareAddressFor(serverURL)
 	if strings.TrimSpace(profile.MCPSocket) == "" && isLoopbackServer(serverURL) {
 		profile.MCPSocket = "tcp://127.0.0.1:9091"
@@ -95,6 +99,7 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	fmt.Fprintln(stdout, "levier is ready")
+	fmt.Fprintf(stdout, "console: %s\n", consoleURL)
 	fmt.Fprintln(stdout, "next:")
 	fmt.Fprintf(stdout, "  levier model connect --url https://api.deepseek.com --key sk-... --model deepseek-chat\n")
 	fmt.Fprintln(stdout, "  levier init")
@@ -172,7 +177,7 @@ func runPS(args []string, stdout, stderr io.Writer) int {
 	return runCompose(compose, false, stdout, stderr)
 }
 
-func waitForReady(serverURL string, timeout time.Duration) error {
+func waitForReady(label, serverURL string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	client := &http.Client{Timeout: 2 * time.Second}
@@ -182,7 +187,7 @@ func waitForReady(serverURL string, timeout time.Duration) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("control plane did not become ready within %s", timeout)
+			return fmt.Errorf("%s did not become ready within %s", label, timeout)
 		case <-time.After(time.Second):
 		}
 	}

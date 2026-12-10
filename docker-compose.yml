@@ -2,7 +2,8 @@
 #
 # Core services:
 #   postgres      PostgreSQL 16
-#   levier        Go control plane
+#   levier        Go control plane (Admin API only on loopback)
+#   console       web console; the LAN entry point, injects the admin token
 #   mcp-runtime   independent MCP server shared by the runtimes
 #   react-runtime the built-in daemon: checkpoint / session / waiting / tools
 #   echo-runtime  zero-capability fixture, so the smoke gate needs no model key
@@ -47,6 +48,7 @@ services:
     environment:
       LEVIER_DATABASE_URL: postgres://levier:${POSTGRES_PASSWORD:-change-me}@postgres:5432/levier?sslmode=disable
       LEVIER_HTTP_ADMIN_TOKEN: ${LEVIER_ADMIN_TOKEN:-${MW_ADMIN_TOKEN:-admin-change-me}}
+      LEVIER_HTTP_CONSOLE_TOKEN: ${LEVIER_CONSOLE_TOKEN:-}
       LEVIER_LOG_LEVEL: ${LEVIER_LOG_LEVEL:-${MW_LOG_LEVEL:-info}}
       LEVIER_LOG_FORMAT: json
       LEVIER_SECRET_DEEPSEEK_API_KEY: ${LEVIER_SECRET_DEEPSEEK_API_KEY:-${DEEPSEEK_API_KEY:-}}
@@ -55,11 +57,15 @@ services:
       # `levier model connect` writes provider keys here. The file is 0600
       # inside the container and persists in ./data/control on the host.
       LEVIER_SECRETS_WRITE_FILE: /data/secrets.json
+      # Read-only MCP checks dial the shared runtime over the Compose network.
+      LEVIER_MCP_RUNTIME_ADDR: tcp://mcp-runtime:9091
     volumes:
       - ./data/control:/data
+    # The Admin API stays on loopback. LAN clients use the console service
+    # below, which injects the credential server-side.
     ports:
-      - "8080:8080"
-      - "9090:9090"
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9090:9090"
     networks:
       - default
       # Sandbox containers join this dedicated network to reach the gateway.
@@ -74,6 +80,38 @@ services:
       timeout: 3s
       retries: 30
     stop_grace_period: 30s
+    restart: unless-stopped
+
+  console:
+    build:
+      context: .
+      dockerfile: deploy/levier.Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+        VERSION: ${LEVIER_VERSION:-dev}
+        COMMIT: ${LEVIER_COMMIT:-unknown}
+        BUILD_TIME: ${LEVIER_BUILD_TIME:-unknown}
+    entrypoint: ["/app/levier"]
+    command:
+      - "console"
+      - "--listen"
+      - "0.0.0.0:3000"
+      - "--upstream"
+      - "http://levier:8080"
+    environment:
+      LEVIER_ADMIN_TOKEN: ${LEVIER_ADMIN_TOKEN:-${MW_ADMIN_TOKEN:-admin-change-me}}
+      LEVIER_CONSOLE_TOKEN: ${LEVIER_CONSOLE_TOKEN:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      levier:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    stop_grace_period: 10s
     restart: unless-stopped
 
   mcp-runtime:

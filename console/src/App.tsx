@@ -1,0 +1,28 @@
+import { Route, Routes } from "react-router-dom";
+
+import AppShell from "./components/AppShell";
+import AppsPage from "./pages/AppsPage";
+import LogsPage from "./pages/LogsPage";
+import McpPage from "./pages/McpPage";
+import NotFoundPage from "./pages/NotFoundPage";
+import OverviewPage from "./pages/OverviewPage";
+import RunDetailPage from "./pages/RunDetailPage";
+import RunsPage from "./pages/RunsPage";
+import RuntimesPage from "./pages/RuntimesPage";
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<OverviewPage />} />
+        <Route path="runs" element={<RunsPage />} />
+        <Route path="runs/:runId" element={<RunDetailPage />} />
+        <Route path="apps" element={<AppsPage />} />
+        <Route path="runtimes" element={<RuntimesPage />} />
+        <Route path="mcp" element={<McpPage />} />
+        <Route path="logs" element={<LogsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}

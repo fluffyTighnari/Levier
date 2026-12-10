@@ -3,6 +3,7 @@
 
 SHELL := /bin/sh
 GO ?= go
+NPM ?= $(if $(filter Windows_NT,$(OS)),npm.cmd,npm)
 PYTHON ?= $(if $(wildcard execution/react_runtime/.venv/bin/python),execution/react_runtime/.venv/bin/python,$(if $(wildcard execution/react_runtime/.venv/Scripts/python.exe),execution/react_runtime/.venv/Scripts/python.exe,$(if $(filter Windows_NT,$(OS)),python,python3)))
 MCP_PYTHON ?= $(if $(wildcard execution/mcp_runtime/.venv/bin/python),execution/mcp_runtime/.venv/bin/python,$(if $(wildcard execution/mcp_runtime/.venv/Scripts/python.exe),execution/mcp_runtime/.venv/Scripts/python.exe,$(if $(filter Windows_NT,$(OS)),python,python3)))
 PYTHONPATH_SEP ?= $(if $(filter Windows_NT,$(OS)),;,:)
@@ -27,7 +28,12 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 	-X github.com/fluffyTighnari/levier/internal/platform/version.Commit=$(COMMIT) \
 	-X github.com/fluffyTighnari/levier/internal/platform/version.Built=$(BUILD_TIME)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test mvp-demo mvp-demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist
+# The console is embedded only after `make console-build` has produced assets.
+# A clean checkout still builds the binary with the placeholder page.
+CONSOLE_DIST := internal/console/dist
+CONSOLE_TAGS := $(if $(wildcard $(CONSOLE_DIST)/index.html),consoleembed,)
+
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test mvp-demo mvp-demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -35,7 +41,35 @@ all: build
 
 build:
 	@mkdir -p $(BIN_DIR)
-	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(LEVIER_BIN) ./cmd/levier
+	$(GO) build $(if $(CONSOLE_TAGS),-tags $(CONSOLE_TAGS)) -trimpath -ldflags "$(LDFLAGS)" -o $(LEVIER_BIN) ./cmd/levier
+
+console-proxy-test:
+	$(GO) test ./internal/console/...
+
+console-install:
+	cd console && $(NPM) install --no-audit --no-fund
+
+console-build:
+	cd console && $(NPM) ci --no-audit --no-fund && $(NPM) run build
+
+console-test:
+	cd console && $(NPM) test
+
+console-contract:
+	cd console && $(NPM) run generate:api
+	@git diff --exit-code -- console/src/api/generated.ts || { \
+		echo "generated API types are stale; run make console-contract and commit the result" >&2; \
+		exit 1; \
+	}
+
+console-smoke:
+	LEVIER_CONSOLE_URL="$${LEVIER_CONSOLE_URL:-http://127.0.0.1:3000}" $(PYTHON) tests/e2e/console_smoke.py
+
+console-dev:
+	cd console && $(NPM) run dev
+
+console-dev-stack:
+	sh scripts/console-dev.sh
 
 install: build
 	@mkdir -p "$(PREFIX)"
@@ -200,7 +234,7 @@ secrets-check:
 	python3 tests/checks/check_secrets.py
 
 docker-up:
-	docker compose up --build -d postgres levier mcp-runtime react-runtime echo-runtime
+	docker compose up --build -d postgres levier console mcp-runtime react-runtime echo-runtime
 	@mkdir -p data/agent
 	@if [ ! -f data/agent/credentials.json ]; then \
 		for i in $$(seq 1 100); do \
