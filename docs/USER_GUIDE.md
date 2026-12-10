@@ -73,12 +73,15 @@ levier up
 ```text
 PostgreSQL
 Levier 控制面
+Levier Console
 MCP Runtime
 内置 React Runtime
 内置 Echo Runtime
 ```
 
-并等待控制面 `/readyz`，然后写入用户级 profile。
+并等待控制面与 Console 的 `/readyz`，然后写入用户级 profile。
+浏览器打开 `http://127.0.0.1:3000` 进入 Console；控制面的 `:8080`
+Admin API 仍只监听本机回环地址。
 
 确认：
 
@@ -273,8 +276,11 @@ schema 由函数签名和 docstring 自动生成。`App` 默认从项目 `.levie
 在项目目录执行：
 
 ```sh
-levier init
+levier init --runtime react1
 ```
+
+不传 `--runtime` 时项目/profile 不写默认 runtime，提交 Run 时由控制面解析 App
+的默认 Runtime 绑定；也可以之后在 console 的 Apps 页设置。
 
 它会：
 
@@ -331,7 +337,7 @@ levier run "Add 2, then add 3, then read the counter."
 
 ```text
 使用当前项目 App
-使用默认 runtime
+使用项目/profile 的 runtime；没有时使用 App 的默认 Runtime 绑定
 使用默认 provider
 等待 Run 到终态
 输出最终 assistant 消息
@@ -369,6 +375,11 @@ app.run("Add 2, then add 3.")
 ```
 
 `app.run()` 不带 prompt 时是“服务工具”；带 prompt 时是“临时连接、提交、等待、打印”。
+
+控制台把 `app.run()` / `levier dev` 的常驻连接当作正式 App 资源：默认 Runtime
+绑定、连接检查和 M4 探针都按这个语义工作。`app.run("...")` 和
+`levier run --with-app` 是临时模式，连接只在 Run 期间存在；控制台不会把
+这种临时离线当成故障，但如果 App 声明了本地工具，Run 期间仍需要它在线。
 
 ### 3.7 查看 Run
 

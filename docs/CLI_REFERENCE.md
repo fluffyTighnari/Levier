@@ -16,6 +16,7 @@ levier run "prompt"
 levier runtime init
 levier runtime start
 levier status
+levier console
 levier logs
 levier down
 ```
@@ -57,9 +58,10 @@ should use `levier admin ...`.
 ## Golden path
 
 ```sh
-levier up
+levier up                      # control plane + console + runtimes
+# console: http://127.0.0.1:3000
 levier model connect --url https://api.deepseek.com --key sk-... --model deepseek-chat
-levier init                    # App name defaults to the current directory
+levier init --runtime echo1    # App name defaults to the current directory
 levier dev                     # serves ./app.py with profile defaults
 levier run "hello"             # uses the profile App, runtime, and provider
 levier run "hello" --with-app  # starts ./app.py for the duration of the Run
@@ -71,10 +73,38 @@ levier runtime start           # serves the runtime with profile defaults
 and records `server`, `runtime`, `app_name`, and MCP refs in the user profile.
 The paths and tokens are not part of the onboarding surface.
 
+If `--runtime` is omitted and no project/profile runtime is configured, the
+control plane resolves the App's default Runtime binding. Set the binding from
+the console's Apps page, or pass `--runtime`. A Run without either is rejected
+with a message that names both options.
+
 `levier model connect` infers the provider name and adapter from the URL,
 generates the secret reference, stores the key through the Admin API, and makes
 the provider the default. `--name` and `--adapter` remain available if the URL
 is ambiguous.
+
+## Web console
+
+`levier console` serves the browser console on its own listener and proxies the
+API to the control plane. The admin token is injected on the server; the browser
+never receives it.
+
+```sh
+LEVIER_ADMIN_TOKEN=... levier console \
+  --listen 127.0.0.1:3000 \
+  --upstream http://127.0.0.1:8080
+```
+
+- `--admin-token-file PATH` is preferred over `--admin-token`; otherwise
+  `LEVIER_ADMIN_TOKEN`, `LEVIER_HTTP_ADMIN_TOKEN`, or the user profile is used.
+- `--console-token` / `--console-token-file` sets `X-Console-Token` for actor
+  trust on future write endpoints.
+- `--allow-origin http://localhost:5173` is required for the Vite dev server.
+- Non-GET proxy requests with a cross-site `Origin`/`Referer` are rejected with
+  403.
+- The SPA is embedded after `make console-build`; a clean checkout serves a
+  placeholder page. `make console-test` runs the frontend tests, and
+  `make console-smoke` checks a running console.
 
 ## Common flags
 

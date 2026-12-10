@@ -151,6 +151,7 @@ func redactedConfig(cfg config.Config) map[string]any {
 			"bearer_token_file":   cfg.HTTP.BearerTokenFile,
 			"admin_token":         redactSecret(cfg.HTTP.AdminToken),
 			"admin_token_file":    cfg.HTTP.AdminTokenFile,
+			"console_token":       redactSecret(cfg.HTTP.ConsoleToken),
 			"allow_legacy_bearer": cfg.HTTP.AllowLegacyBearer,
 			"ws_token_ttl":        cfg.HTTP.WSTokenTTL.Std().String(),
 			"ws_token_secret":     redactSecret(cfg.HTTP.WSTokenSecret),

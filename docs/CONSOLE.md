@@ -1,7 +1,9 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）
+> 状态：计划稿（2026-12-08）；M1.1–M1.3、M2.1–M2.3、M3.1–M3.4、M4.1–M4.3 初版已实现（2026-12-10）
+>
+> 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留。
 >
 > 目标：把“两端都要写代码、敲 CLI”收敛成“打开一个局域网页面，能看、能配、能测、能管本机进程、能改 runtime”。
 >
@@ -301,20 +303,42 @@ cd console && npm test
 
 **结果**：页面一键检查 App↔Runtime、MCP 是否可用；不产生 Run、不调模型、不执行工具。
 
+#### 连接模型（M4 前提）
+
+App 和 Runtime 都是**出站长连接**，控制台不能反向拨号；探针读取控制面持有的连接注册表，只有 MCP Runtime 是真正的主动 dial。
+
+App 有两种生命周期：
+
+| 模式 | 入口 | 连接语义 | 探针判定 |
+|---|---|---|---|
+| 常驻工具服务（正式语义） | `levier dev`、`app.run()` | 跨 Run 常驻、断线重连 | 在线状态是资源健康度 |
+| 临时伴生进程 | `levier run --with-app`、`app.run(prompt)` | 仅 Run 期间在线 | 仅检查当前是否在线 |
+
+因此 `app.connected` 只在 App 声明了本地工具（`tool_defs.scope='local'`）时作为硬条件；只有 MCP 引用、没有本地工具的 App 不需要在线。一次性模式仍然可用，但控制台不把它当作常驻资源。
+
+Runtime 的本地 CLI 启动和容器内启动走同一个 gRPC 注册流程，探针不区分部署形态；绑定到离线 Runtime 仍然有效，Run 会留在 `queued`，探针只报 warning。
+
 #### M4.1 `POST /admin/probes`
 
 **改动**
 
 - 新增 `internal/ops/probe/`。
-- 请求：`{app_id, runtime_name?, capabilities?}`。
+- 请求：`{app_id?, runtime_name?, capabilities?}`；允许只带 `runtime_name` 检查 Runtime。
+- 连接注册表：
+  - 单进程：`AppHub.Count` + `DaemonHub.List`。
+  - split 控制面/API：`app_connections` + `runtime_connections` 租约。
+  - 由启动时注入 `Presence` 实现，不能在 handler 里用 `AppHub != nil` 猜测。
 - 检查项：
-  - App 存在且 active。
-  - App 至少有一个活跃 WebSocket 连接（`AppHub` 按 App 查询）。
-  - 工具清单数量、MCP 引用数量。
-  - Runtime 在线、健康、容量可用；`runtime_name` 为空时使用 M3 的默认配对。
-  - 可选 `capabilities` 是否满足。
-- 返回 `{ok, checks[], duration_ms}`；每项带 `fix` 提示。
-- 不创建 Run、不写事件、不调模型。
+  - `app.registered`：App 存在且 active。
+  - `app.catalog`：本地工具数、MCP 引用数。
+  - `app.connected`：有本地工具时必须至少 1 个活跃 WebSocket；没有本地工具时仅提示。
+  - `runtime.requested`：显式 `runtime_name` 或 M3 的 App binding。
+  - `runtime.online` / `runtime.healthy`：至少 1 个在线且心跳新鲜的实例。
+  - `runtime.capabilities`：单个实例满足全部要求，不能跨实例取并集。
+  - `runtime.capacity`：可满足能力要求的实例至少 1 个可用槽位。
+- 返回 `{ok, app_id?, runtime_name?, runtime_source?, checks[], duration_ms}`；每项带 `severity`、`detail` 和 `fix`。
+- `runtime.online/healthy/capacity` 失败是 warning；能力不匹配和配置缺失是 error。只要任一检查失败，`ok=false`。
+- 不创建 Run、不写事件、不调模型、不启动进程。
 
 **验收**
 
@@ -323,17 +347,18 @@ go test ./internal/ops/probe/...
 go test ./internal/app/httpapi -run TestAdminProbe
 ```
 
-- 测试覆盖：App 未连接、Runtime 离线、能力不匹配、默认配对、全部通过。
-- 手动：停掉 echo Runtime，probe 返回 `ok=false` 和修复提示。
+- 测试覆盖：App 未连接、无本地工具、Runtime 离线、能力不匹配、默认配对、仅 Runtime 探针、全部通过。
+- 手动：停掉 echo Runtime，probe 返回 `ok=false`、`runtime.online` warning 和修复提示。
 
 #### M4.2 `POST /admin/mcp/{name}/check`
 
 **改动**
 
-- 新增 `internal/ops/mcpcheck/`：读取 MCP 定义、解析 secret、通过 Unix socket/TCP 调 MCP Runtime JSON-RPC。
-- 步骤：`health` → `open` → 列出 tools → `close`。
-- 返回 `{reachable, tools[], allowed[], rejected[], error}`。
-- 不实际调用任何工具。
+- 新增 `internal/ops/mcpcheck/`：读取 MCP 定义、通过 Unix socket/TCP 调 MCP Runtime JSON-RPC；secret 仍由 mcp_runtime 解析。
+- 控制面配置 `mcp.runtime_addr`（`unix:/path` 或 `tcp://host:port`）和 `mcp.timeout`；env 为 `LEVIER_MCP_RUNTIME_ADDR` / `LEVIER_MCP_SOCKET`。
+- 步骤：`mcp.health` → `mcp.open`（列出全部 tools）→ 本地计算 allowed/rejected → `mcp.close`。
+- 返回 `{reachable, tools[], allowed[], rejected[], error?, fix?, duration_ms}`。
+- 不实际调用任何工具；`mcp.open` 失败时返回可读的 secret/server 修复提示。
 
 **验收**
 
@@ -341,17 +366,17 @@ go test ./internal/app/httpapi -run TestAdminProbe
 go test ./internal/ops/mcpcheck/...
 ```
 
-- 用假 JSON-RPC server 覆盖：成功、超时、配置错误、secret 缺失。
+- 用假 JSON-RPC server 覆盖：成功、health 失败、不可达、未配置地址、catalog 缺失。
 - 手动：`levier mcp add` 示例后 check 返回工具列表；停掉 mcp-runtime 返回不可达。
 
 #### M4.3 前端检查面板
 
 **改动**
 
-- Apps/Runtimes 页“Test connection”按钮。
-- MCP 页“Test”按钮。
-- 结果用检查项列表展示；失败项显示 `fix`。
-- 明确标注“未执行工具、未调用模型”。
+- Apps/Runtimes 页“检查连接”按钮，复用检查项列表；失败项显示 `fix`。
+- 新增 MCP 页：列出 `/admin/mcp`，每个 server 有“测试”按钮。
+- 结果明确标注“未执行工具、未调用模型”。
+- Runtime 离线的结果用 warning 样式，不显示成绑定配置错误。
 
 **验收**
 
@@ -695,7 +720,7 @@ make lint
 
 建议每个子步骤一个 PR，按顺序合并：
 
-1. `docs/adr/0004-console.md` + 本文（范围冻结）。
+1. `docs/adr/0007-console.md` + 本文（范围冻结）。
 2. `console-proxy`：`levier console` + 代理测试。
 3. `console-ui-shell`：SPA 外壳 + 四个只读页 + Vitest。
 4. `timeline-api`：Aggregation + 测试。

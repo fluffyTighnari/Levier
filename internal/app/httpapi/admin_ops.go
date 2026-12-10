@@ -266,41 +266,67 @@ func (s *Server) handleAdminListDaemons(w http.ResponseWriter, r *http.Request) 
 		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
 		return
 	}
-	if s.cfg.Daemons == nil {
-		writeErrorCode(w, errs.CodeNotImplemented, "daemon inventory is not configured", false)
+	if s.cfg.Daemons != nil {
+		infos := s.cfg.Daemons.List()
+		daemons := make([]AdminDaemonView, 0, len(infos))
+		for _, info := range infos {
+			used := info.RunningCount
+			if info.Reserved > used {
+				used = info.Reserved
+			}
+			total := info.MaxConcurrentRuns
+			if total <= 0 {
+				total = 1
+			}
+			available := total - used
+			if available < 0 {
+				available = 0
+			}
+			daemons = append(daemons, AdminDaemonView{
+				DaemonID:          info.DaemonID,
+				RuntimeName:       info.RuntimeName,
+				Status:            info.Status,
+				RuntimeType:       info.RuntimeType.String(),
+				MaxConcurrentRuns: total,
+				Capabilities:      info.Capabilities,
+				Running:           info.RunningCount,
+				Reserved:          info.Reserved,
+				Available:         available,
+				Healthy:           info.Healthy,
+				ConnectedAt:       info.ConnectedAt,
+				LastHeartbeat:     info.LastHeartbeat,
+			})
+		}
+		writeJSON(w, http.StatusOK, AdminDaemonListResponse{Daemons: daemons})
 		return
 	}
-	infos := s.cfg.Daemons.List()
-	daemons := make([]AdminDaemonView, 0, len(infos))
-	for _, info := range infos {
-		used := info.RunningCount
-		if info.Reserved > used {
-			used = info.Reserved
+	if s.cfg.Presence != nil {
+		runtimes, err := s.cfg.Presence.Runtimes(r.Context())
+		if err != nil {
+			writeErrorCode(w, errs.CodeInternal, "list runtime connections failed", true)
+			return
 		}
-		total := info.MaxConcurrentRuns
-		if total <= 0 {
-			total = 1
+		daemons := make([]AdminDaemonView, 0, len(runtimes))
+		for _, runtime := range runtimes {
+			daemons = append(daemons, AdminDaemonView{
+				DaemonID:          runtime.DaemonID,
+				RuntimeName:       runtime.RuntimeName,
+				Status:            runtime.Status,
+				RuntimeType:       runtime.RuntimeType,
+				MaxConcurrentRuns: int32(runtime.MaxConcurrentRuns),
+				Capabilities:      runtime.Capabilities,
+				Running:           int32(runtime.Running),
+				Reserved:          int32(runtime.Reserved),
+				Available:         int32(runtime.Available),
+				Healthy:           runtime.Healthy,
+				ConnectedAt:       runtime.ConnectedAt,
+				LastHeartbeat:     runtime.LastHeartbeat,
+			})
 		}
-		available := total - used
-		if available < 0 {
-			available = 0
-		}
-		daemons = append(daemons, AdminDaemonView{
-			DaemonID:          info.DaemonID,
-			RuntimeName:       info.RuntimeName,
-			Status:            info.Status,
-			RuntimeType:       info.RuntimeType.String(),
-			MaxConcurrentRuns: total,
-			Capabilities:      info.Capabilities,
-			Running:           info.RunningCount,
-			Reserved:          info.Reserved,
-			Available:         available,
-			Healthy:           info.Healthy,
-			ConnectedAt:       info.ConnectedAt,
-			LastHeartbeat:     info.LastHeartbeat,
-		})
+		writeJSON(w, http.StatusOK, AdminDaemonListResponse{Daemons: daemons})
+		return
 	}
-	writeJSON(w, http.StatusOK, AdminDaemonListResponse{Daemons: daemons})
+	writeErrorCode(w, errs.CodeNotImplemented, "daemon inventory is not configured", false)
 }
 
 func (s *Server) handleAdminListTasks(w http.ResponseWriter, r *http.Request) {

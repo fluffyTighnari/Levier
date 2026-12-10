@@ -319,6 +319,20 @@ secrets-file JSON：secret name -> value
 `secrets-file` 在 Unix 上要求 0600 权限。
 `MCP_E2E_TOKEN` 只用于本地 e2e 脚本；Compose 不再内置测试 secret。
 
+### 5.1 控制面 MCP 检查
+
+`POST /admin/mcp/{name}/check` 由控制面拨号 MCP Runtime，因此控制面需要知道
+Runtime 地址；MCP Runtime 自身的 `--socket` / `--addr` 仍然只决定它监听哪里。
+
+| YAML | 环境变量 | 类型 | 默认 | 说明 |
+|---|---|---|---|---|
+| `mcp.runtime_addr` | `LEVIER_MCP_RUNTIME_ADDR`，回退 `LEVIER_MCP_SOCKET` | string | 空 | `unix:/path` 或 `tcp://host:port`；为空时检查返回可操作的未配置提示 |
+| `mcp.timeout` | `LEVIER_MCP_TIMEOUT` | duration | `5s` | `health`、`open`、`close` 的总超时 |
+
+Compose 默认把控制面的 `LEVIER_MCP_RUNTIME_ADDR` 设为
+`tcp://mcp-runtime:9091`，因此不依赖共享 Unix socket 卷。
+
+
 ---
 
 ## 6. Counter Agent 配置

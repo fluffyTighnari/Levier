@@ -28,8 +28,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/MetaDocument'
   /status:
     servers:
       - url: /
@@ -43,8 +42,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/StatusSnapshot'
   /healthz:
     get:
       summary: Liveness check
@@ -75,12 +73,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+  /metrics:
+    servers:
+      - url: /
+    get:
+      summary: Prometheus text exposition
+      operationId: metrics
+      security: []
+      responses:
+        "200":
+          description: Prometheus metrics
+          content:
+            text/plain:
+              schema:
+                type: string
   /admin/apps:
     get:
       summary: List App metadata without API keys
       operationId: listApps
       security:
         - adminToken: []
+      parameters:
+        - name: tenant_id
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: App metadata
@@ -102,6 +119,12 @@ paths:
             schema:
               $ref: '#/components/schemas/AppUpsertRequest'
       responses:
+        "200":
+          description: App already existed; api_key is empty
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateAppResponse'
         "201":
           description: App created
           content:
@@ -128,6 +151,81 @@ paths:
                 properties:
                   api_key:
                     type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/apps/{app_id}/binding:
+    parameters:
+      - $ref: '#/components/parameters/AppID'
+    get:
+      summary: Read an App's default Runtime binding
+      operationId: getAdminAppBinding
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: App binding
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAppBindingView'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      summary: Set an App's default Runtime binding
+      operationId: putAdminAppBinding
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAppBindingRequest'
+      responses:
+        "200":
+          description: Saved App binding
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAppBindingView'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      summary: Clear an App's default Runtime binding
+      operationId: deleteAdminAppBinding
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Binding deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/app-bindings:
+    get:
+      summary: List all App default Runtime bindings
+      operationId: listAdminAppBindings
+      security:
+        - adminToken: []
+      parameters:
+        - name: tenant_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Binding inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAppBindingListResponse'
         default:
           $ref: '#/components/responses/Error'
   /admin/runs:
@@ -189,6 +287,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminRunView'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runs/{run_id}/timeline:
+    get:
+      summary: Aggregate a run, its events, and its tool invocations
+      operationId: getAdminTimeline
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/RunID'
+        - $ref: '#/components/parameters/AfterAttempt'
+        - $ref: '#/components/parameters/AfterSeq'
+        - name: cursor
+          in: query
+          description: Opaque event cursor returned as next_cursor.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+        - name: tool_limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: Run timeline with redacted input, event payloads, and tool results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTimelineResponse'
         default:
           $ref: '#/components/responses/Error'
   /admin/runs/{run_id}/cancel:
@@ -296,6 +432,153 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminTaskListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/logs:
+    get:
+      summary: Read the bounded platform log ring
+      operationId: listAdminLogs
+      security:
+        - adminToken: []
+      parameters:
+        - name: since
+          in: query
+          description: RFC3339 timestamp or Unix milliseconds.
+          schema:
+            type: string
+        - name: level
+          in: query
+          schema:
+            type: string
+            enum: [debug, info, warn, error]
+        - name: run_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: Redacted platform log entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminLogListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/mcp:
+    get:
+      summary: List MCP server definitions without config bodies or secrets
+      operationId: listAdminMCP
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: MCP server list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      summary: Create or update an MCP server definition
+      operationId: upsertAdminMCP
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MCPServerUpsertRequest'
+      responses:
+        "200":
+          description: Saved MCP server view
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPServerView'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/mcp/{name}/check:
+    post:
+      summary: Check one MCP server through the shared MCP runtime
+      operationId: checkAdminMCP
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: MCP runtime reachability, tool list, and allowlist result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPCheckResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/probes:
+    post:
+      summary: Run read-only App and Runtime connectivity checks
+      description: |
+        Never creates a Run, calls a model, starts a process, or executes a tool.
+        Runtime-only probes may omit app_id.
+      operationId: runAdminProbe
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProbeRequest'
+      responses:
+        "200":
+          description: Named probe checks with operator fixes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProbeResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/mcp/{name}:
+    delete:
+      summary: Delete an MCP server definition
+      operationId: deleteAdminMCP
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: force
+          in: query
+          description: Remove App references instead of returning 409.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Deleted MCP server name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: string
         default:
           $ref: '#/components/responses/Error'
   /model-providers:
@@ -782,6 +1065,142 @@ components:
           type: string
         database:
           type: string
+    MetaDocument:
+      type: object
+      additionalProperties: true
+      required: [meta_version, service, build]
+      properties:
+        meta_version:
+          type: integer
+        service:
+          type: string
+        build:
+          type: object
+          required: [version, commit]
+          properties:
+            version:
+              type: string
+            commit:
+              type: string
+            built:
+              type: string
+            go:
+              type: string
+            platform:
+              type: string
+    RuntimeSummary:
+      type: object
+      required: [connected, healthy, capacity, used, available]
+      properties:
+        connected:
+          type: integer
+        healthy:
+          type: integer
+        capacity:
+          type: integer
+        used:
+          type: integer
+        available:
+          type: integer
+    DaemonSummary:
+      type: object
+      required: [connected, healthy, capacity, used, available, by_runtime]
+      properties:
+        connected:
+          type: integer
+        healthy:
+          type: integer
+        capacity:
+          type: integer
+        used:
+          type: integer
+        available:
+          type: integer
+        by_runtime:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/RuntimeSummary'
+    StatusSnapshot:
+      type: object
+      required: [status_version, service, as_of, uptime_seconds, build, health, daemons, apps, runs, workflow]
+      properties:
+        status_version:
+          type: integer
+        service:
+          type: string
+        as_of:
+          type: string
+        uptime_seconds:
+          type: integer
+          format: int64
+        build:
+          type: object
+          required: [version, commit]
+          properties:
+            version:
+              type: string
+            commit:
+              type: string
+        health:
+          type: object
+          required: [liveness, readiness, database]
+          properties:
+            liveness:
+              type: string
+            readiness:
+              type: string
+            database:
+              type: string
+        daemons:
+          $ref: '#/components/schemas/DaemonSummary'
+        apps:
+          type: object
+          required: [registered, websocket_connections]
+          properties:
+            registered:
+              type: integer
+            websocket_connections:
+              type: integer
+        runs:
+          type: object
+          required: [total, active, by_status]
+          properties:
+            total:
+              type: integer
+              format: int64
+            active:
+              type: integer
+              format: int64
+            by_status:
+              type: object
+              additionalProperties:
+                type: integer
+                format: int64
+        workflow:
+          type: object
+          required: [total, pending, leased, done, dead, cancelled, oldest_pending_seconds]
+          properties:
+            total:
+              type: integer
+              format: int64
+            pending:
+              type: integer
+              format: int64
+            leased:
+              type: integer
+              format: int64
+            done:
+              type: integer
+              format: int64
+            dead:
+              type: integer
+              format: int64
+            cancelled:
+              type: integer
+              format: int64
+            oldest_pending_seconds:
+              type: integer
+              format: int64
     ErrorResponse:
       type: object
       required: [error]
@@ -840,22 +1259,10 @@ components:
         runtime_name:
           type: string
           description: App-facing runtime routing name such as react1.
-        capabilities:
-          type: array
-          description: >-
-            Abilities this run needs. A runtime is only eligible when it
-            advertises every one of them. Any combination is valid and no
-            capability excludes another; "waiting" also implies "checkpoint".
-          items:
-            type: string
-            enum:
-              - checkpoint
-              - custom_events
-              - runtime_tools
-              - providers
-              - waiting
-              - sandbox
-              - session
+        runtime:
+          type: string
+          description: Optional compatibility placement type; capabilities are derived from the request.
+          enum: [normal, sandbox, longterm]
         params:
           type: object
           additionalProperties: true
@@ -925,9 +1332,11 @@ components:
           enum: [daemon, mw]
         event_type:
           type: string
-        data:
-          type: object
-          additionalProperties: true
+        name:
+          type: string
+        schema_version:
+          type: string
+        data: {}
         ts_ms:
           type: integer
           format: int64
@@ -996,22 +1405,20 @@ components:
             $ref: '#/components/schemas/SessionView'
     SessionView:
       type: object
-      required: [session_id, app_id, status, event_attempt, event_watermark, created_at, updated_at]
+      required: [session_id, app_id, tenant_id, status, created_at, updated_at]
       properties:
         session_id:
           type: string
         app_id:
           type: string
+        tenant_id:
+          type: string
         status:
           type: string
         current_run_id:
           type: string
-        event_attempt:
-          type: integer
-          format: int32
-        event_watermark:
-          type: integer
-          format: int64
+        daemon_id:
+          type: string
         created_at:
           type: string
           format: date-time
@@ -1054,9 +1461,11 @@ components:
             type: string
     AppView:
       type: object
-      required: [app_id, name, multiagent, status, created_at, updated_at]
+      required: [app_id, tenant_id, name, multiagent, status, created_at, updated_at]
       properties:
         app_id:
+          type: string
+        tenant_id:
           type: string
         name:
           type: string
@@ -1064,6 +1473,9 @@ components:
           type: boolean
         status:
           type: string
+        websocket_connections:
+          type: integer
+          description: Live App WebSocket connections; populated by the admin list.
         created_at:
           type: string
           format: date-time
@@ -1086,6 +1498,150 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AppView'
+    LogEntry:
+      type: object
+      required: [at, level, message]
+      properties:
+        at:
+          type: string
+          format: date-time
+        level:
+          type: string
+        message:
+          type: string
+        attrs:
+          type: object
+          additionalProperties: true
+    AdminLogListResponse:
+      type: object
+      required: [logs]
+      properties:
+        logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogEntry'
+    MCPServerUpsertRequest:
+      type: object
+      required: [name, transport, config]
+      properties:
+        name:
+          type: string
+        transport:
+          type: string
+          enum: [stdio, sse, streamable_http]
+        config:
+          type: object
+          additionalProperties: true
+        allowed_tools:
+          type: array
+          items:
+            type: string
+    MCPServerView:
+      type: object
+      required: [name, transport, allowed_tools, secret_refs]
+      properties:
+        name:
+          type: string
+        transport:
+          type: string
+          enum: [stdio, sse, streamable_http]
+        allowed_tools:
+          type: array
+          items:
+            type: string
+        secret_refs:
+          type: array
+          items:
+            type: string
+    MCPListResponse:
+      type: object
+      required: [servers]
+      properties:
+        servers:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPServerView'
+    MCPCheckTool:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        namespaced_name:
+          type: string
+        description:
+          type: string
+    MCPCheckResult:
+      type: object
+      required: [reachable, tools, allowed, rejected, duration_ms]
+      properties:
+        reachable:
+          type: boolean
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPCheckTool'
+        allowed:
+          type: array
+          items:
+            type: string
+        rejected:
+          type: array
+          items:
+            type: string
+        error:
+          type: string
+        fix:
+          type: string
+        duration_ms:
+          type: integer
+          format: int64
+    ProbeRequest:
+      type: object
+      properties:
+        app_id:
+          type: string
+        runtime_name:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+    ProbeCheck:
+      type: object
+      required: [name, ok, severity]
+      properties:
+        name:
+          type: string
+        ok:
+          type: boolean
+        severity:
+          type: string
+          enum: [error, warning, info]
+        detail:
+          type: string
+        fix:
+          type: string
+    ProbeResponse:
+      type: object
+      required: [ok, checks, duration_ms]
+      properties:
+        ok:
+          type: boolean
+        app_id:
+          type: string
+        runtime_name:
+          type: string
+        runtime_source:
+          type: string
+          enum: [request, app_binding, none]
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProbeCheck'
+        duration_ms:
+          type: integer
+          format: int64
     AdminTaskView:
       type: object
       required: [task_id, run_id, task_type, status, attempt, max_attempts, available_at, created_at, updated_at]
@@ -1118,13 +1674,51 @@ components:
         updated_at:
           type: string
           format: date-time
+    AdminAppBindingRequest:
+      type: object
+      required: [runtime_name]
+      properties:
+        runtime_name:
+          type: string
+    AdminAppBindingView:
+      type: object
+      required: [app_id, app_name, tenant_id, runtime_name, updated_at]
+      properties:
+        app_id:
+          type: string
+        app_name:
+          type: string
+        tenant_id:
+          type: string
+        runtime_name:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        updated_by_ip:
+          type: string
+        updated_by_nickname:
+          type: string
+        warning:
+          type: string
+          description: Present on PUT when no connected Runtime currently matches runtime_name.
+    AdminAppBindingListResponse:
+      type: object
+      required: [bindings]
+      properties:
+        bindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAppBindingView'
     AdminRunView:
       type: object
-      required: [run_id, app_id, runtime, runtime_name, status, attempt, created_at, updated_at]
+      required: [run_id, app_id, tenant_id, runtime, runtime_name, status, attempt, created_at, updated_at]
       properties:
         run_id:
           type: string
         app_id:
+          type: string
+        tenant_id:
           type: string
         runtime:
           type: string
@@ -1161,6 +1755,56 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminTaskView'
+    AdminTimelineRunView:
+      allOf:
+        - $ref: '#/components/schemas/AdminRunView'
+        - type: object
+          properties:
+            input: {}
+            params: {}
+            model: {}
+            run_timeout_ms:
+              type: integer
+            tool_timeout_ms:
+              type: integer
+    AdminToolInvocationView:
+      type: object
+      required: [invocation_id, tool_name, status, created_at]
+      properties:
+        invocation_id:
+          type: string
+        tool_name:
+          type: string
+        status:
+          type: string
+        result: {}
+        error: {}
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+    AdminTimelineResponse:
+      type: object
+      required: [run, events, tool_invocations, has_more]
+      properties:
+        run:
+          $ref: '#/components/schemas/AdminTimelineRunView'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunEventView'
+        tool_invocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminToolInvocationView'
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+        tool_invocations_truncated:
+          type: boolean
     AdminRunListResponse:
       type: object
       required: [runs]
@@ -1193,6 +1837,10 @@ components:
           type: string
         max_concurrent_runs:
           type: integer
+        capabilities:
+          type: object
+          additionalProperties:
+            type: string
         running:
           type: integer
         reserved:

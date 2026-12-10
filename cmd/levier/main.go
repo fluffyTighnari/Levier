@@ -31,6 +31,8 @@ import (
 	"github.com/fluffyTighnari/levier/internal/controlplane/controlremote"
 	"github.com/fluffyTighnari/levier/internal/controlplane/controlservice"
 	"github.com/fluffyTighnari/levier/internal/ops/maintenance"
+	"github.com/fluffyTighnari/levier/internal/ops/mcpcheck"
+	"github.com/fluffyTighnari/levier/internal/ops/probe"
 	"github.com/fluffyTighnari/levier/internal/ops/quota"
 	"github.com/fluffyTighnari/levier/internal/ops/selfdesc"
 	statuspkg "github.com/fluffyTighnari/levier/internal/ops/status"
@@ -527,6 +529,27 @@ func runServer(args []string) {
 		RunsPerMinute:     cfg.Quota.RunsPerMinute,
 	})
 
+	// Probes read the connection inventory this process actually owns. In the
+	// single-process deployment that is AppHub + DaemonHub; the split control/api
+	// role owns neither, so it reads the shared PostgreSQL leases instead.
+	presence := probe.Inventory{}
+	if hub != nil {
+		presence.LocalApps = appHub
+		presence.LocalDaemons = hub
+	} else {
+		presence.Cluster = cluster.New(pool)
+	}
+	probes := probe.New(probe.Options{
+		Apps:      registry,
+		Bindings:  registry,
+		Inventory: presence,
+	})
+	mcpChecks := mcpcheck.New(mcpcheck.Options{
+		Resolver: registry,
+		Address:  cfg.MCP.RuntimeAddr,
+		Timeout:  cfg.MCP.Timeout.Std(),
+	})
+
 	api := httpapi.NewServer(runs, queue, httpapi.Config{
 		BearerToken:          cfg.HTTP.BearerToken,
 		AdminToken:           cfg.HTTP.AdminToken,
@@ -547,10 +570,13 @@ func runServer(args []string) {
 			MaxToolTimeoutMS:     selfdesc.DefaultMaxToolTimeoutMS,
 			WSTokenTTL:           cfg.HTTP.WSTokenTTL.Std(),
 		}),
-		Status:  statusService,
-		Logs:    logRing,
-		AppHub:  appHub,
-		Daemons: hub,
+		Status:   statusService,
+		Logs:     logRing,
+		AppHub:   appHub,
+		Daemons:  hub,
+		Presence: &presence,
+		Probes:   probes,
+		MCPCheck: mcpChecks,
 		ReadinessCheck: func(ctx context.Context) error {
 			return db.Health(ctx, pool, cfg.Database.HealthTimeout.Std())
 		},

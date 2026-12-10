@@ -161,6 +161,30 @@ func (r *Registry) DeleteMCPServer(ctx context.Context, name string, force bool)
 	return nil
 }
 
+// GetMCPMaterial returns one registered MCP server as a runtime binding.
+// Secret placeholders are preserved; mcp_runtime resolves them.
+func (r *Registry) GetMCPMaterial(ctx context.Context, name string) (MCPMaterial, error) {
+	if r == nil || r.pool == nil {
+		return MCPMaterial{}, fmt.Errorf("register: postgres pool is nil")
+	}
+	if strings.TrimSpace(name) == "" {
+		return MCPMaterial{}, ErrMCPServerNotFound
+	}
+	var transport, configJSON, allowedJSON string
+	err := r.pool.QueryRow(ctx, `
+		SELECT transport, config_json, COALESCE(allowed_tools_json, '')
+		FROM mcp_server_defs
+		WHERE name = $1
+	`, name).Scan(&transport, &configJSON, &allowedJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MCPMaterial{}, ErrMCPServerNotFound
+	}
+	if err != nil {
+		return MCPMaterial{}, fmt.Errorf("register: get MCP server: %w", err)
+	}
+	return r.buildMCPMaterial(ctx, name, transport, configJSON, allowedJSON)
+}
+
 // SetAppMCPRefs replaces an App's MCP server references.
 func (r *Registry) SetAppMCPRefs(ctx context.Context, appID string, names []string) error {
 	if r == nil || r.pool == nil {

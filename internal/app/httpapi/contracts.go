@@ -181,13 +181,16 @@ type SessionView struct {
 
 // AppView is the App registration projection.
 type AppView struct {
-	AppID      string    `json:"app_id"`
-	TenantID   string    `json:"tenant_id"`
-	Name       string    `json:"name"`
-	Multiagent bool      `json:"multiagent"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	AppID      string `json:"app_id"`
+	TenantID   string `json:"tenant_id"`
+	Name       string `json:"name"`
+	Multiagent bool   `json:"multiagent"`
+	Status     string `json:"status"`
+	// WebSocketConnections is populated by the admin list only; the public
+	// projection and an older control plane omit it.
+	WebSocketConnections int       `json:"websocket_connections"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
 }
 
 // ToolDefinition is one local tool declared by an App.

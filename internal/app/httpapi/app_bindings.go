@@ -114,20 +114,11 @@ func (s *Server) handleAdminUpsertAppBinding(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	view := adminAppBindingView(binding)
-	if s.cfg.Daemons != nil {
-		online := false
-		for _, daemon := range s.cfg.Daemons.List() {
-			if daemon.RuntimeName == runtimeName {
-				online = true
-				break
-			}
-		}
-		if !online {
-			view.Warning = fmt.Sprintf(
-				"runtime %q is not connected; the binding will be used when it comes online",
-				runtimeName,
-			)
-		}
+	if online, known := s.runtimeOnline(r.Context(), runtimeName); known && !online {
+		view.Warning = fmt.Sprintf(
+			"runtime %q is not connected; the binding will be used when it comes online",
+			runtimeName,
+		)
 	}
 	writeJSON(w, http.StatusOK, view)
 }
@@ -174,6 +165,30 @@ func (s *Server) handleAdminListAppBindings(w http.ResponseWriter, r *http.Reque
 		views = append(views, adminAppBindingView(binding))
 	}
 	writeJSON(w, http.StatusOK, AdminAppBindingListResponse{Bindings: views})
+}
+
+func (s *Server) runtimeOnline(ctx context.Context, runtimeName string) (online, known bool) {
+	if s.cfg.Daemons != nil {
+		for _, daemon := range s.cfg.Daemons.List() {
+			if daemon.RuntimeName == runtimeName {
+				return true, true
+			}
+		}
+		return false, true
+	}
+	if s.cfg.Presence != nil {
+		runtimes, err := s.cfg.Presence.Runtimes(ctx)
+		if err != nil {
+			return false, false
+		}
+		for _, runtime := range runtimes {
+			if runtime.RuntimeName == runtimeName {
+				return true, true
+			}
+		}
+		return false, true
+	}
+	return false, false
 }
 
 func adminAppBindingView(binding register.AppBinding) AdminAppBindingView {

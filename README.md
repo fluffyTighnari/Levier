@@ -40,6 +40,13 @@ app = App(tools=[counter_add, counter_get])
 app.run()
 ```
 
+`app.run()` without a prompt is the serving lifecycle: the App stays connected
+and can serve local tools for many runs. `app.run("...")` is the one-shot form:
+it connects, submits that run, serves its tools, then disconnects. The console
+treats the serving lifecycle as the normal resource; `levier run --with-app`
+starts the same App only for the duration of one run.
+
+
 <details>
 <summary>Before: framework wiring</summary>
 
@@ -112,12 +119,16 @@ levier up
 levier status
 ```
 
+`levier up` starts the control plane, console, MCP runtime, and the built-in
+runtimes. Open `http://127.0.0.1:3000` for the console; the control plane's
+`:8080` Admin API stays on loopback.
+
 Connect a model, save the App sample above as `app.py`, initialize the project, and submit a run:
 
 ```sh
 levier model connect --url https://api.deepseek.com --key sk-... --model deepseek-chat
 
-levier init
+levier init --runtime echo1
 levier run "Add 2, then add 3, then read the counter." --with-app
 ```
 

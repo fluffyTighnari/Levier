@@ -18,13 +18,14 @@
 - `levier logs [--file PATH] [--follow]` — `[主]` 查看 Compose 日志；`--follow` 持续跟随。
 - `levier ps [--file PATH]` — `[主]` 查看 Compose 服务状态。
 - `levier status [--server URL] [--json] [--timeout DUR]` — `[主]` 查询 `/status`，显示健康、就绪、daemon、App 和 Run 概览。
+- `levier console [--listen ADDR] [--upstream URL] [--admin-token-file PATH] [--console-token-file PATH] [--allow-origin CSV] [--static-dir PATH]` — `[主]` 在独立端口托管 Web 控制台，并把 API 代理到控制面；Admin token 只在服务端注入。
 - `levier init [name] [--name NAME] [--server URL] [--admin-token TOKEN] [--runtime NAME] [--mcp-ref CSV] [--rotate] [--force] [--json] [--timeout DUR]` — `[主]` 创建/复用当前项目的 App，写默认凭据、用户 profile 和项目 `.levier.json`。
 - `levier dev [--file PATH] [--python PY] [--server URL] [--credentials PATH] [--mcp-ref CSV]` — `[主]` 启动项目 App，默认查找 `app.py`/`levier_app.py`，自动注入凭据、server 和 MCP 引用。
 - `levier model connect --url URL --key KEY --model MODEL [--name NAME] [--adapter auto|openai_compatible|anthropic] [--models CSV] [--default] [--server URL] [--admin-token TOKEN] [--timeout DUR] [--json]` — `[主]` 从 URL 推断 provider/adapter/secret_ref，保存 provider 元数据并把 key 写入 managed secret 文件。
 - `levier model list [--server URL] [--admin-token TOKEN] [--timeout DUR] [--json]` — `[主]` 列出已连接模型，不显示 secret_ref。
 - `levier model check --name NAME [--server URL] [--admin-token TOKEN] [--timeout DUR] [--json]` — `[主]` 检查 provider 和 secret 是否可用。
 - `levier model remove --name NAME --yes [--server URL] [--admin-token TOKEN] [--timeout DUR] [--json]` — `[主]` 删除 provider 元数据。
-- `levier run "prompt" [--runtime NAME] [--provider NAME] [--model NAME] [--max-steps N] [--run-ms N] [--tool-ms N] [--no-watch] [--watch] [--with-app] [--app PATH] [--python PY] [--interval DUR] [--watch-timeout DUR] [--timeout DUR] [--credentials PATH] [--server URL] [--json]` — `[主]` 用 profile/项目默认凭据提交 Run 并默认观测到终态；prompt 前后都可以放 flag。
+- `levier run "prompt" [--runtime NAME] [--provider NAME] [--model NAME] [--max-steps N] [--run-ms N] [--tool-ms N] [--no-watch] [--watch] [--with-app] [--app PATH] [--python PY] [--interval DUR] [--watch-timeout DUR] [--timeout DUR] [--credentials PATH] [--server URL] [--json]` — `[主]` 用 profile/项目默认凭据提交 Run 并默认观测到终态；不传 `--runtime` 且 profile/项目没有 runtime 时，由控制面解析 App 的默认 Runtime 绑定；prompt 前后都可以放 flag。
 - `levier run ... --with-app` — `[主]` 在 Run 期间临时启动 `app.py`；如果已有 App 连接则不重复启动。
 - `levier runtime init [--file PATH] [--force]` — `[主]` 生成最小 `runtime.py` 模板。
 - `levier runtime start [--file PATH] [--name NAME] [--token TOKEN] [--grpc ADDR] [--python PY] [--config PATH] [--log-level LEVEL]` — `[主]` 启动自定义 Runtime，默认查找 `runtime.py`/`levier_runtime.py`/`my_runtime.py`，自动注入地址和 token。
@@ -233,14 +234,22 @@
 - `POST /admin/apps` — 创建 App 并一次性返回 key。
 - `GET /admin/apps` — 管理员列出 App。
 - `POST /admin/apps/{id}/rotate-key` — 轮换 App key。
+- `GET /admin/apps/{id}/binding` — 读取 App 的默认 Runtime 绑定。
+- `PUT /admin/apps/{id}/binding` — 设置默认 Runtime；body `{"runtime_name":"..."}`。
+- `DELETE /admin/apps/{id}/binding` — 清除默认 Runtime。
+- `GET /admin/app-bindings?tenant_id=` — 列出全部 App→Runtime 绑定。
+- `POST /admin/probes` — 只读检查 App/Runtime 连接、容量与能力；不创建 Run、不调用模型或工具。
 - `GET /admin/runs` — 管理员分页查询 Run。
 - `GET /admin/runs/{id}` — 管理员查看单个 Run。
+- `GET /admin/runs/{id}/timeline` — 聚合 Run、脱敏后的事件与工具调用；返回 `has_more` / `next_cursor`。
+- `GET /admin/logs?since=&level=&run_id=&limit=` — 读取进程内有界结构化日志环，服务端已脱敏。
 - `POST /admin/runs/{id}/cancel` — 管理员取消 Run。
 - `POST /admin/runs/{id}/resume` — 管理员恢复 waiting Run。
 - `GET /admin/daemons` — 管理员 daemon 视图。
 - `GET /admin/tasks` — 管理员 workflow task 视图。
 - `GET /admin/mcp` / `POST /admin/mcp` — 列出/写入 MCP Server。
 - `DELETE /admin/mcp/{name}?force=` — 删除 MCP Server。
+- `POST /admin/mcp/{name}/check` — 通过 MCP Runtime 打开临时会话并列工具；不调用任何工具。
 - `GET /admin/model-providers` / `POST /admin/model-providers` — 列出/写入 provider。
 - `GET /admin/model-providers/{name}` / `DELETE /admin/model-providers/{name}` — 查询/删除 provider。
 - `POST /admin/model-providers/{name}/check` — 检查 provider 和 secret。
@@ -272,6 +281,7 @@
 - `LEVIER_RUNTIME_LABELS` — Runtime 标签。
 - `LEVIER_RUNTIME_LOG_LEVEL` — Runtime 日志级别。
 - `LEVIER_MCP_SOCKET` / `LEVIER_MCP_ADDR` / `LEVIER_MCP_RUNTIME_SOCKET` — MCP Runtime 的 Unix socket 或 TCP 地址。
+- `LEVIER_MCP_RUNTIME_ADDR` — 控制面执行 MCP 检查时拨号的 MCP Runtime 地址（`unix:/path` 或 `tcp://host:port`）。
 - `LEVIER_MCP_SECRETS_FILE` — MCP Runtime 的 secret JSON 文件。
 - `LEVIER_STACK_FILE` — `levier up/down/logs/ps` 默认 Compose 文件。
 - `LEVIER_PYTHON` — `levier dev` / `levier runtime start` 使用的 Python。
@@ -282,7 +292,7 @@
 
 ## 11. 控制面部署配置
 
-- `levier.example.yaml` — 控制面 YAML，包含 `http`、`grpc`、`database`、`workflow`、`retention`、`sandbox`、`log` 七组配置。
+- `levier.example.yaml` — 控制面 YAML，包含 `http`、`grpc`、`database`、`workflow`、`retention`、`sandbox`、`mcp`、`log` 八组配置。
 - `LEVIER_DATABASE_URL` / `LEVIER_DATABASE_URL_FILE` — PostgreSQL DSN 或其 0600 文件。
 - `LEVIER_HTTP_ADMIN_TOKEN` / `LEVIER_HTTP_ADMIN_TOKEN_FILE` — 控制面 Admin token 或其文件。
 - `LEVIER_GRPC_DAEMON_TOKENS_FILE` — daemon token JSON 文件。

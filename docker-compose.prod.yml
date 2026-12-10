@@ -31,6 +31,20 @@ services:
       - ./deploy/secrets/levier_database_url:/run/secrets/levier_database_url:ro
       - ./deploy/secrets/levier_model_secrets.json:/run/secrets/levier_model_secrets.json:ro
 
+  console:
+    environment:
+      LEVIER_ADMIN_TOKEN: ""
+    command:
+      - "console"
+      - "--listen"
+      - "0.0.0.0:3000"
+      - "--upstream"
+      - "http://levier:8080"
+      - "--admin-token-file"
+      - "/run/secrets/levier_admin_token"
+    volumes:
+      - ./deploy/secrets/levier_admin_token:/run/secrets/levier_admin_token:ro
+
   react-runtime:
     environment:
       LEVIER_RUNTIME_TOKEN: ""

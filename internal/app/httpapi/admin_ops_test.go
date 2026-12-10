@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/fluffyTighnari/levier/internal/ops/probe"
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
+	"github.com/fluffyTighnari/levier/internal/state/cluster"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
@@ -18,6 +21,82 @@ type fakeDaemonSource struct {
 
 func (f *fakeDaemonSource) List() []connection.DaemonInfo {
 	return f.daemons
+}
+
+type fakeLocalAppSource struct {
+	count int
+}
+
+func (f fakeLocalAppSource) Count(string) int { return f.count }
+
+type fakeClusterSource struct {
+	runtimes []cluster.RuntimeConnection
+}
+
+func (f fakeClusterSource) ListAppConnections(context.Context, string, string) ([]cluster.AppConnection, error) {
+	return nil, nil
+}
+
+func (f fakeClusterSource) ListOnlineRuntimes(context.Context) ([]cluster.RuntimeConnection, error) {
+	return f.runtimes, nil
+}
+
+func TestAdminListDaemonsUsesSharedPresenceInSplitMode(t *testing.T) {
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
+		AdminToken: "admin-token",
+		Presence: &probe.Inventory{Cluster: fakeClusterSource{runtimes: []cluster.RuntimeConnection{{
+			DaemonID:          "echo-local-1",
+			RuntimeName:       "echo1",
+			RuntimeType:       "normal",
+			Status:            cluster.StatusOnline,
+			MaxConcurrentRuns: 4,
+			RunningCount:      1,
+			ConnectedAt:       time.Now().UTC(),
+			LastHeartbeatAt:   time.Now().UTC(),
+			LeaseExpiresAt:    time.Now().UTC().Add(time.Minute),
+		}}}},
+	})
+	httpServer := httptest.NewServer(server.Handler())
+	t.Cleanup(httpServer.Close)
+
+	resp := request(t, http.MethodGet, httpServer.URL+"/admin/daemons", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var body AdminDaemonListResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	resp.Body.Close()
+	if len(body.Daemons) != 1 || body.Daemons[0].RuntimeName != "echo1" {
+		t.Fatalf("daemons = %+v", body.Daemons)
+	}
+}
+
+func TestAdminListAppsIncludesConnectionCount(t *testing.T) {
+	apps := newFakeApps()
+	if _, _, _, err := apps.RegisterApp(context.Background(), "counter-agent", false); err != nil {
+		t.Fatalf("RegisterApp() error = %v", err)
+	}
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
+		AdminToken: "admin-token",
+		Presence:   &probe.Inventory{LocalApps: fakeLocalAppSource{count: 2}},
+	}, apps)
+	httpServer := httptest.NewServer(server.Handler())
+	t.Cleanup(httpServer.Close)
+
+	resp := request(t, http.MethodGet, httpServer.URL+"/admin/apps", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var body AppListResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	resp.Body.Close()
+	if len(body.Apps) != 1 || body.Apps[0].WebSocketConnections != 2 {
+		t.Fatalf("apps = %+v", body.Apps)
+	}
 }
 
 func TestAdminRunAndTaskSurface(t *testing.T) {

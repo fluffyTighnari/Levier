@@ -37,14 +37,23 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/status":                              {"get"},
 		"/healthz":                             {"get"},
 		"/readyz":                              {"get"},
+		"/metrics":                             {"get"},
 		"/admin/apps":                          {"get", "post"},
 		"/admin/apps/{app_id}/rotate-key":      {"post"},
+		"/admin/apps/{app_id}/binding":         {"delete", "get", "put"},
+		"/admin/app-bindings":                  {"get"},
 		"/admin/runs":                          {"get"},
 		"/admin/runs/{run_id}":                 {"get"},
+		"/admin/runs/{run_id}/timeline":        {"get"},
 		"/admin/runs/{run_id}/cancel":          {"post"},
 		"/admin/runs/{run_id}/resume":          {"post"},
 		"/admin/daemons":                       {"get"},
 		"/admin/tasks":                         {"get"},
+		"/admin/logs":                          {"get"},
+		"/admin/mcp":                           {"get", "post"},
+		"/admin/mcp/{name}":                    {"delete"},
+		"/admin/mcp/{name}/check":              {"post"},
+		"/admin/probes":                        {"post"},
 		"/model-providers":                     {"get"},
 		"/admin/model-providers":               {"get", "post"},
 		"/admin/model-providers/{name}":        {"delete", "get"},
@@ -76,6 +85,54 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		if !equalStrings(actual, methods) {
 			t.Fatalf("OpenAPI %s methods = %v, want %v", path, actual, methods)
 		}
+	}
+}
+
+func TestOpenAPIConsoleSchemas(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "docs", "api", "openapi.yaml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	var doc struct {
+		Components struct {
+			Schemas map[string]map[string]any `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("parse OpenAPI: %v", err)
+	}
+
+	properties := func(schema string) map[string]any {
+		t.Helper()
+		entry, ok := doc.Components.Schemas[schema]
+		if !ok {
+			t.Fatalf("missing schema %q", schema)
+		}
+		props, _ := entry["properties"].(map[string]any)
+		if props == nil {
+			t.Fatalf("schema %q has no properties", schema)
+		}
+		return props
+	}
+
+	createRun := properties("CreateRunRequest")
+	if _, ok := createRun["capabilities"]; ok {
+		t.Fatal("CreateRunRequest must not document capabilities; the handler rejects unknown fields")
+	}
+	if _, ok := createRun["runtime"]; !ok {
+		t.Fatal("CreateRunRequest is missing runtime")
+	}
+	for _, schema := range []string{"AppView", "AdminRunView", "SessionView"} {
+		if _, ok := properties(schema)["tenant_id"]; !ok {
+			t.Fatalf("%s is missing tenant_id", schema)
+		}
+	}
+	if _, ok := properties("SessionView")["event_attempt"]; ok {
+		t.Fatal("SessionView still documents event_attempt")
+	}
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView"} {
+		properties(schema)
 	}
 }
 

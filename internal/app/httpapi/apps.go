@@ -85,7 +85,15 @@ func (s *Server) handleAdminListApps(w http.ResponseWriter, r *http.Request) {
 		if tenantID != "" && app.TenantID != tenantID {
 			continue
 		}
-		views = append(views, appView(app))
+		view := appView(app)
+		if s.cfg.Presence != nil {
+			// The split control/api role reads the shared lease table; the
+			// single-process role reads AppHub. Both answer the same question.
+			if count, err := s.cfg.Presence.AppConnections(r.Context(), app.AppID, app.TenantID); err == nil {
+				view.WebSocketConnections = count
+			}
+		}
+		views = append(views, view)
 	}
 	writeJSON(w, http.StatusOK, AppListResponse{Apps: views})
 }

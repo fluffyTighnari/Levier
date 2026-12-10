@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fluffyTighnari/levier/internal/ops/mcpcheck"
+	"github.com/fluffyTighnari/levier/internal/ops/probe"
 	"github.com/fluffyTighnari/levier/internal/ops/selfdesc"
 	statuspkg "github.com/fluffyTighnari/levier/internal/ops/status"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
@@ -131,6 +133,16 @@ type QuotaPolicy interface {
 	AllowRun(ctx context.Context, tenantID, appID string) error
 }
 
+// ProbeRunner executes read-only App/Runtime connectivity checks.
+type ProbeRunner interface {
+	Run(ctx context.Context, request probe.Request) probe.Response
+}
+
+// MCPChecker checks one MCP server through the shared MCP runtime.
+type MCPChecker interface {
+	Check(ctx context.Context, name string) (mcpcheck.Result, error)
+}
+
 // Config controls the minimal HTTP API.
 type Config struct {
 	BearerToken          string
@@ -146,6 +158,7 @@ type Config struct {
 	DisableWS            bool
 	AppHub               ports.AppConnections
 	Daemons              DaemonSource
+	Presence             *probe.Inventory
 	ReadinessCheck       func(context.Context) error
 	Canceller            Canceller
 	Resumer              Resumer
@@ -156,6 +169,8 @@ type Config struct {
 	Meta                 selfdesc.Document
 	Status               StatusProvider
 	Logs                 LogSource
+	Probes               ProbeRunner
+	MCPCheck             MCPChecker
 }
 
 // Server implements the minimal App HTTP API.
@@ -271,6 +286,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/mcp", s.handleAdminUpsertMCP)
 	s.mux.HandleFunc("GET /admin/mcp", s.handleAdminListMCP)
 	s.mux.HandleFunc("DELETE /admin/mcp/{name}", s.handleAdminDeleteMCP)
+	s.mux.HandleFunc("POST /admin/mcp/{name}/check", s.handleAdminMCPCheck)
+	s.mux.HandleFunc("POST /admin/probes", s.handleAdminProbe)
 	s.mux.HandleFunc("GET "+APIPrefix+"/model-providers", s.handlePublicListModelProviders)
 	s.mux.HandleFunc("GET /admin/model-providers", s.handleAdminListModelProviders)
 	s.mux.HandleFunc("POST /admin/model-providers", s.handleAdminUpsertModelProvider)

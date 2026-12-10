@@ -17,11 +17,15 @@
 
 ```text
 postgres      PostgreSQL 16
-levier        Go 控制面
+levier        Go 控制面（Admin API 只绑定 loopback）
+console       Web 控制台；浏览器从这里进入，服务端注入 Admin token
 mcp-runtime   runtime 1：MCP 连接/会话/凭据
 react-runtime       runtime 2：Agent 循环
 agent         counter_agent App
 ```
+
+浏览器入口是 `http://127.0.0.1:3000`。控制面的 `8080`/`9090` 只发布到
+loopback，不从局域网直接暴露。
 
 ## 1. 构建并启动
 
@@ -31,6 +35,9 @@ mkdir -p data/agent
 
 # 启动基础设施；agent 会等待 /data/credentials.json
 docker compose up --build -d
+
+# 打开 Web 控制台
+# http://127.0.0.1:3000
 
 # 首次运行：用 canonical CLI 创建 App，credentials 写入宿主机 bind mount
 LEVIER_ADMIN_TOKEN=admin-change-me bin/levier app init \
