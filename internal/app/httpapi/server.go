@@ -110,6 +110,11 @@ type StatusProvider interface {
 	Snapshot(ctx context.Context) statuspkg.Snapshot
 }
 
+// LogSource supplies the bounded platform log ring.
+type LogSource interface {
+	List(filter observe.LogFilter) []observe.LogEntry
+}
+
 type CatalogRegistry interface {
 	ReplaceLocalTools(ctx context.Context, appID string, tools []register.ToolInput) ([]register.ToolMaterial, error)
 	SetAppMCPRefs(ctx context.Context, appID string, names []string) error
@@ -149,6 +154,7 @@ type Config struct {
 	Logger               *slog.Logger
 	Meta                 selfdesc.Document
 	Status               StatusProvider
+	Logs                 LogSource
 }
 
 // Server implements the minimal App HTTP API.
@@ -255,10 +261,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/apps", s.handleAdminListApps)
 	s.mux.HandleFunc("GET /admin/runs", s.handleAdminListRuns)
 	s.mux.HandleFunc("GET /admin/runs/{run_id}", s.handleAdminGetRun)
+	s.mux.HandleFunc("GET /admin/runs/{run_id}/timeline", s.handleAdminTimeline)
 	s.mux.HandleFunc("POST /admin/runs/{run_id}/cancel", s.handleAdminCancelRun)
 	s.mux.HandleFunc("POST /admin/runs/{run_id}/resume", s.handleAdminResumeRun)
 	s.mux.HandleFunc("GET /admin/daemons", s.handleAdminListDaemons)
 	s.mux.HandleFunc("GET /admin/tasks", s.handleAdminListTasks)
+	s.mux.HandleFunc("GET /admin/logs", s.handleAdminLogs)
 	s.mux.HandleFunc("POST /admin/mcp", s.handleAdminUpsertMCP)
 	s.mux.HandleFunc("GET /admin/mcp", s.handleAdminListMCP)
 	s.mux.HandleFunc("DELETE /admin/mcp/{name}", s.handleAdminDeleteMCP)

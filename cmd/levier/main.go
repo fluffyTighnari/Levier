@@ -70,11 +70,13 @@ func runServer(args []string) {
 		os.Exit(1)
 	}
 
+	logRing := observe.NewRing(10_000)
 	logger, err := observe.NewLogger(cfg.Log.Level, cfg.Log.Format)
 	if err != nil {
 		slog.Error("initialize logger failed", "err", err)
 		os.Exit(1)
 	}
+	logger = slog.New(observe.NewRingHandler(logger.Handler(), logRing))
 
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
@@ -545,6 +547,7 @@ func runServer(args []string) {
 			WSTokenTTL:           cfg.HTTP.WSTokenTTL.Std(),
 		}),
 		Status:  statusService,
+		Logs:    logRing,
 		AppHub:  appHub,
 		Daemons: hub,
 		ReadinessCheck: func(ctx context.Context) error {
