@@ -530,6 +530,7 @@ func runServer(args []string) {
 	api := httpapi.NewServer(runs, queue, httpapi.Config{
 		BearerToken:          cfg.HTTP.BearerToken,
 		AdminToken:           cfg.HTTP.AdminToken,
+		ConsoleToken:         cfg.HTTP.ConsoleToken,
 		AllowLegacyBearer:    cfg.HTTP.AllowLegacyBearer,
 		WSTokenTTL:           cfg.HTTP.WSTokenTTL.Std(),
 		WSTokenSecret:        cfg.HTTP.WSTokenSecret,

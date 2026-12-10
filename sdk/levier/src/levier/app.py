@@ -302,7 +302,7 @@ def _default_runtime() -> str:
     value = project_values().get("runtime", "")
     if isinstance(value, str) and value:
         return value
-    return profile_values().get("runtime", "") or "react1"
+    return profile_values().get("runtime", "") or ""
 
 
 def _question_from(arguments_json: str) -> str:

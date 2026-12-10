@@ -35,6 +35,8 @@ func TestSchemaTablesIndexesAndConstraints(t *testing.T) {
 		"idx_apps_status",
 		"uq_apps_tenant_name",
 		"idx_apps_tenant_status",
+		"idx_app_bindings_tenant",
+		"idx_app_bindings_runtime",
 		"idx_runs_tenant_status",
 		"idx_sessions_tenant_app_status",
 		"idx_app_mcp_refs_mcp",

@@ -135,6 +135,7 @@ type QuotaPolicy interface {
 type Config struct {
 	BearerToken          string
 	AdminToken           string
+	ConsoleToken         string
 	AllowLegacyBearer    bool
 	DefaultRunTimeoutMS  int
 	DefaultToolTimeoutMS int
@@ -278,6 +279,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /admin/model-providers/{name}", s.handleAdminDeleteModelProvider)
 	s.mux.HandleFunc("POST /admin/model-providers/{name}/check", s.handleAdminCheckModelProvider)
 	s.mux.HandleFunc("POST /admin/apps/{app_id}/rotate-key", s.handleAdminRotateKey)
+	s.mux.HandleFunc("GET /admin/apps/{app_id}/binding", s.handleAdminGetAppBinding)
+	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
+	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)
+	s.mux.HandleFunc("GET /admin/app-bindings", s.handleAdminListAppBindings)
 	s.mux.HandleFunc("POST "+APIPrefix+"/apps", s.handleUpdateApp)
 	s.mux.HandleFunc("GET "+APIPrefix+"/apps/{app_id}", s.handleGetApp)
 	if !s.cfg.DisableWS {

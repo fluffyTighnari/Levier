@@ -12,6 +12,8 @@ http:
   admin_token: "admin-change-me"
   # Production: prefer admin_token_file or LEVIER_HTTP_ADMIN_TOKEN.
   # admin_token_file: "/run/secrets/levier_admin_token"
+  # Shared with `levier console`; enables trusted actor metadata on writes.
+  # console_token: "change-me"
   # Compatibility switch; keep false in production.
   allow_legacy_bearer: false
   ws_token_ttl: "10m"
@@ -97,6 +99,15 @@ sandbox:
   orphan_age: "30m"
   # max_age: "6h"
   reap_interval: "10s"
+
+# Read-only connectivity checks use the shared MCP runtime. Leave empty when
+# the MCP runtime is not deployed; the console will explain how to configure it.
+mcp:
+  # Unix socket/TCP address, for example:
+  #   runtime_addr: "unix:/run/levier/mcp.sock"
+  #   runtime_addr: "tcp://127.0.0.1:9091"
+  runtime_addr: ""
+  timeout: "5s"
 
 # Offline data maintenance is disabled by default.
 # Enable it only when you are ready to run `levier maintenance prune --yes`.

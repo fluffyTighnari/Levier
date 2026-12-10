@@ -84,6 +84,13 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(payload["runtime_name"], "react1")
         self.assertEqual(payload["model"]["provider"], "deepseek")
 
+    def test_submit_run_allows_server_default_binding(self) -> None:
+        transport = FakeTransport(response(202, {"run_id": "run-1", "status": "queued"}))
+        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client.submit_run("hello")
+        payload = json.loads(transport.requests[0].body)
+        self.assertNotIn("runtime_name", payload)
+
     def test_submit_run_passes_session_and_runtime_type(self) -> None:
         transport = FakeTransport(response(202, {
             "run_id": "run-1",

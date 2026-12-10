@@ -19,6 +19,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/contract/capability"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/id"
+	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
@@ -44,6 +45,20 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenantID := s.tenantForApp(r.Context(), appID)
+	request.RuntimeName = strings.TrimSpace(request.RuntimeName)
+	if request.RuntimeName == "" {
+		resolved, resolveErr := s.resolveAppRuntime(r.Context(), appID)
+		if resolveErr != nil {
+			writeErrorCode(w, errs.CodeInternal, "resolve app runtime binding failed", true)
+			return
+		}
+		if resolved == "" {
+			writeErrorCode(w, errs.CodeBadRequest,
+				"runtime_name is required; set a default Runtime for this App or pass runtime_name", false)
+			return
+		}
+		request.RuntimeName = resolved
+	}
 	if err := request.Validate(); err != nil {
 		writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
 		return
@@ -242,6 +257,24 @@ func (s *Server) createRun(
 		return nil
 	})
 	return created, true, err
+}
+
+func (s *Server) resolveAppRuntime(ctx context.Context, appID string) (string, error) {
+	if s.apps == nil {
+		return "", nil
+	}
+	bindings, ok := s.apps.(AppBindingGetter)
+	if !ok {
+		return "", nil
+	}
+	binding, err := bindings.GetAppBinding(ctx, appID)
+	if errors.Is(err, register.ErrAppBindingNotFound) || errors.Is(err, runstore.ErrAppNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(binding.RuntimeName), nil
 }
 
 func (s *Server) tenantForApp(ctx context.Context, appID string) string {

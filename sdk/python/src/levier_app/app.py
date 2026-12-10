@@ -212,7 +212,7 @@ class LevierApp:
         self,
         prompt: str,
         *,
-        runtime: str,
+        runtime: str = "",
         runtime_type: str = "",
         session_id: str = "",
         provider: str = "",

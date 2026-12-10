@@ -231,7 +231,7 @@ class LevierClient:
         self,
         prompt: str,
         *,
-        runtime: str,
+        runtime: str = "",
         runtime_type: str = "",
         session_id: str = "",
         provider: str = "",
@@ -245,14 +245,13 @@ class LevierClient:
         """Submit one user prompt and return the queued Run view."""
         if not prompt.strip():
             raise ValueError("prompt is required")
-        if not runtime.strip():
-            raise ValueError("runtime is required")
         payload: dict[str, Any] = {
-            "runtime_name": runtime,
             "params": {"max_steps": max_steps, **(params or {})},
             "input": [{"role": "user", "content": prompt}],
             "timeouts": {"run_ms": run_ms, "tool_ms": tool_ms},
         }
+        if runtime.strip():
+            payload["runtime_name"] = runtime.strip()
         if runtime_type:
             payload["runtime"] = runtime_type
         if session_id:

@@ -170,7 +170,7 @@ func runRunSubmit(args []string, stdout, stderr io.Writer) int {
 	credentialsPath := flags.String("credentials", defaultCredentialsValue(), "credentials file")
 	server := flags.String("server", "", "Levier HTTP address")
 	prompt := flags.String("prompt", "", "user prompt")
-	runtimeName := flags.String("runtime", "", "target runtime name, e.g. react1")
+	runtimeName := flags.String("runtime", "", "target runtime name (default: App binding)")
 	provider := flags.String("provider", "", "provider name (default: control-plane default)")
 	model := flags.String("model", "", "model name (default: provider default)")
 	maxSteps := flags.Int("max-steps", 8, "maximum ReAct steps")
@@ -194,10 +194,6 @@ func runRunSubmit(args []string, stdout, stderr io.Writer) int {
 	}
 	if strings.TrimSpace(*prompt) == "" {
 		fmt.Fprintln(stderr, "prompt is required: --prompt")
-		return 2
-	}
-	if strings.TrimSpace(*runtimeName) == "" {
-		fmt.Fprintln(stderr, "runtime name is required: --runtime")
 		return 2
 	}
 	credentials, err := readCredentials(*credentialsPath)

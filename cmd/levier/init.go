@@ -215,10 +215,18 @@ func saveInitResult(stdout, stderr io.Writer, result initResult, asJSON bool, ru
 	}
 	fmt.Fprintf(stdout, "app:     %s\n", result.AppID)
 	fmt.Fprintf(stdout, "server:  %s\n", result.Server)
-	fmt.Fprintf(stdout, "runtime: %s\n", result.Runtime)
+	if strings.TrimSpace(result.Runtime) == "" {
+		fmt.Fprintln(stdout, "runtime: (server default binding)")
+	} else {
+		fmt.Fprintf(stdout, "runtime: %s\n", result.Runtime)
+	}
 	fmt.Fprintln(stdout, "next:")
 	fmt.Fprintln(stdout, "  levier dev            # serve this project's tools")
-	fmt.Fprintln(stdout, `  levier run "hello"    # submit a run without flags`)
+	if strings.TrimSpace(result.Runtime) != "" {
+		fmt.Fprintln(stdout, `  levier run "hello"    # submit a run without flags`)
+	} else {
+		fmt.Fprintln(stdout, `  levier run "hello" --runtime echo1   # or set a default Runtime in the console`)
+	}
 	return 0
 }
 

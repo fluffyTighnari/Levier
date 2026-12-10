@@ -69,6 +69,9 @@ func TestParseDefaultsAndOverrides(t *testing.T) {
 	if cfg.Log.Level != "debug" || cfg.Log.Format != "text" {
 		t.Fatalf("Log = %+v", cfg.Log)
 	}
+	if cfg.MCP.RuntimeAddr != "" || cfg.MCP.Timeout.Std() != 5*time.Second {
+		t.Fatalf("MCP defaults = %+v", cfg.MCP)
+	}
 }
 
 func TestParseRejectsUnknownGatewayRole(t *testing.T) {
@@ -144,6 +147,8 @@ func TestApplyEnv(t *testing.T) {
 		"LEVIER_RETENTION_BATCH_SIZE":     "250",
 		"LEVIER_LOG_LEVEL":                "warn",
 		"LEVIER_HTTP_ALLOW_LEGACY_BEARER": "true",
+		"LEVIER_MCP_RUNTIME_ADDR":         "tcp://127.0.0.1:19091",
+		"LEVIER_MCP_TIMEOUT":              "7s",
 	}
 
 	if err := ApplyEnv(&cfg, func(key string) (string, bool) {
@@ -177,6 +182,9 @@ func TestApplyEnv(t *testing.T) {
 	}
 	if cfg.Log.Level != "warn" {
 		t.Fatalf("Log.Level = %q", cfg.Log.Level)
+	}
+	if cfg.MCP.RuntimeAddr != "tcp://127.0.0.1:19091" || cfg.MCP.Timeout.Std() != 7*time.Second {
+		t.Fatalf("MCP = %+v", cfg.MCP)
 	}
 	if !cfg.HTTP.AllowLegacyBearer {
 		t.Fatal("AllowLegacyBearer was not applied")

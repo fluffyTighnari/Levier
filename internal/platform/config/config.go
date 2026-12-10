@@ -34,7 +34,15 @@ type Config struct {
 	Retention     RetentionConfig `yaml:"retention"`
 	Quota         QuotaConfig     `yaml:"quota"`
 	Sandbox       SandboxConfig   `yaml:"sandbox"`
+	MCP           MCPConfig       `yaml:"mcp"`
 	Log           LogConfig       `yaml:"log"`
+}
+
+// MCPConfig points the control plane at the shared MCP runtime used for
+// read-only connectivity checks. The runtime itself resolves secrets.
+type MCPConfig struct {
+	RuntimeAddr string   `yaml:"runtime_addr"`
+	Timeout     Duration `yaml:"timeout"`
 }
 
 // DefaultSandboxNetwork is the dedicated, user-defined network a sandbox
@@ -88,6 +96,7 @@ type HTTPConfig struct {
 	BearerTokenFile   string   `yaml:"bearer_token_file"`
 	AdminToken        string   `yaml:"admin_token"`
 	AdminTokenFile    string   `yaml:"admin_token_file"`
+	ConsoleToken      string   `yaml:"console_token"`
 	AllowLegacyBearer bool     `yaml:"allow_legacy_bearer"`
 	WSTokenTTL        Duration `yaml:"ws_token_ttl"`
 	WSTokenSecret     string   `yaml:"ws_token_secret"`
@@ -227,6 +236,9 @@ func Default() Config {
 			OrphanAge:    Duration(30 * time.Minute),
 			ReapInterval: Duration(10 * time.Second),
 		},
+		MCP: MCPConfig{
+			Timeout: Duration(5 * time.Second),
+		},
 		Log: LogConfig{
 			Level:  "info",
 			Format: "json",
@@ -285,6 +297,8 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	stringOverride(lookup, "LEVIER_HTTP_BEARER_TOKEN_FILE", &cfg.HTTP.BearerTokenFile)
 	stringOverride(lookup, "LEVIER_HTTP_ADMIN_TOKEN", &cfg.HTTP.AdminToken)
 	stringOverride(lookup, "LEVIER_HTTP_ADMIN_TOKEN_FILE", &cfg.HTTP.AdminTokenFile)
+	stringOverride(lookup, "LEVIER_CONSOLE_TOKEN", &cfg.HTTP.ConsoleToken)
+	stringOverride(lookup, "LEVIER_HTTP_CONSOLE_TOKEN", &cfg.HTTP.ConsoleToken)
 	if err := boolOverride(lookup, "LEVIER_HTTP_ALLOW_LEGACY_BEARER", &cfg.HTTP.AllowLegacyBearer); err != nil {
 		return err
 	}
@@ -418,6 +432,13 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		return err
 	}
 	if err := durationOverride(lookup, "LEVIER_SANDBOX_REAP_INTERVAL", &cfg.Sandbox.ReapInterval); err != nil {
+		return err
+	}
+	stringOverride(lookup, "LEVIER_MCP_RUNTIME_ADDR", &cfg.MCP.RuntimeAddr)
+	if !envPresent(lookup, "LEVIER_MCP_RUNTIME_ADDR") {
+		stringOverride(lookup, "LEVIER_MCP_SOCKET", &cfg.MCP.RuntimeAddr)
+	}
+	if err := durationOverride(lookup, "LEVIER_MCP_TIMEOUT", &cfg.MCP.Timeout); err != nil {
 		return err
 	}
 	return nil

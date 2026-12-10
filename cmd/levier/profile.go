@@ -108,10 +108,7 @@ func defaultRuntimeValue() string {
 	if value := strings.TrimSpace(loadProjectConfig().Runtime); value != "" {
 		return value
 	}
-	if value := strings.TrimSpace(loadProfile().Runtime); value != "" {
-		return value
-	}
-	return "react1"
+	return strings.TrimSpace(loadProfile().Runtime)
 }
 
 func defaultAppNameValue() string {
