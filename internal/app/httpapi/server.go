@@ -171,6 +171,9 @@ type Config struct {
 	Logs                 LogSource
 	Probes               ProbeRunner
 	MCPCheck             MCPChecker
+	Runners              RunnerStore
+	RunnerToken          string
+	RunnerLeaseTTL       time.Duration
 }
 
 // Server implements the minimal App HTTP API.
@@ -296,6 +299,15 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /admin/model-providers/{name}", s.handleAdminDeleteModelProvider)
 	s.mux.HandleFunc("POST /admin/model-providers/{name}/check", s.handleAdminCheckModelProvider)
 	s.mux.HandleFunc("POST /admin/apps/{app_id}/rotate-key", s.handleAdminRotateKey)
+	s.mux.HandleFunc("POST /runner/register", s.handleRunnerRegister)
+	s.mux.HandleFunc("POST /runner/{runner_id}/heartbeat", s.handleRunnerHeartbeat)
+	s.mux.HandleFunc("GET /runner/{runner_id}/desired", s.handleRunnerDesired)
+	s.mux.HandleFunc("POST /runner/{runner_id}/logs", s.handleRunnerLogs)
+	s.mux.HandleFunc("GET /admin/runners", s.handleAdminListRunners)
+	s.mux.HandleFunc("GET /admin/managed-processes", s.handleAdminListManagedProcesses)
+	s.mux.HandleFunc("POST /admin/managed-processes/{name}/start", s.handleAdminManagedProcessStart)
+	s.mux.HandleFunc("POST /admin/managed-processes/{name}/stop", s.handleAdminManagedProcessStop)
+	s.mux.HandleFunc("GET /admin/managed-processes/{name}/logs", s.handleAdminManagedProcessLogs)
 	s.mux.HandleFunc("GET /admin/apps/{app_id}/binding", s.handleAdminGetAppBinding)
 	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
 	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)

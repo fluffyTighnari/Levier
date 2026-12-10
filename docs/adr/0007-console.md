@@ -93,6 +93,16 @@ App 同时支持两种生命周期，控制台必须区分它们：
 控制台把常驻模式作为正式语义。`POST /admin/probes` 的 `app.connected` 只在 App 声明了本地工具时作为硬条件；只有 MCP 引用、没有本地工具的 App 不要求在线。Runtime 的本地 CLI 启动和容器内启动走同一个出站 gRPC 注册流程，探针只读注册表/租约，不扫描端口；MCP 是唯一由控制面主动拨号的检查。
 
 
+### 2.7 本机 Runner
+
+M5 的进程托管由宿主机上的 `levier runner` 完成，而不是由 Console 或控制面 `exec`：
+
+- Runner 是出站代理，注册和心跳使用独立 runner token，不走 Admin token。
+- 控制面只保存 runner 上报的 `spec_hash`、desired state 和 actual state；command/cwd/env 只存在宿主机 `runner.yaml`。
+- Console 只能对已批准 `name` 发送 start/stop；不能新增规格或修改命令行。
+- Runner 用进程组/Job Object 管理生命周期，停止先优雅终止、超时再强杀；日志按行批量上报并有界保留。
+- App/Runtime 仍直接连接控制面的 WS/gRPC，Runner 不代理流量。
+
 ## 3. 安全不变量
 
 1. Admin API 默认只监听本机或容器内部网络；console 是唯一对外入口。

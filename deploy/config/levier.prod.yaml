@@ -29,6 +29,10 @@ database:
   connect_timeout: "5s"
   health_timeout: "2s"
 
+runner:
+  token_file: "/run/secrets/levier_runner_token"
+  lease_ttl: "30s"
+
 workflow:
   workers: 4
   lease_ttl: "30s"

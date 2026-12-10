@@ -332,6 +332,20 @@ Runtime 地址；MCP Runtime 自身的 `--socket` / `--addr` 仍然只决定它�
 Compose 默认把控制面的 `LEVIER_MCP_RUNTIME_ADDR` 设为
 `tcp://mcp-runtime:9091`，因此不依赖共享 Unix socket 卷。
 
+### 5.2 控制面 Runner 配置
+
+Runner 端点使用独立 token，不复用 Admin token。
+
+| YAML | 环境变量 | 类型 | 默认 | 说明 |
+|---|---|---|---|---|
+| `runner.token` | `LEVIER_RUNNER_TOKEN` | string | 空 | Runner 注册/心跳 Bearer token；为空时 Runner API 返回 501 |
+| `runner.token_file` | `LEVIER_RUNNER_TOKEN_FILE` | path | 空 | 生产优先使用 0600 token 文件 |
+| `runner.lease_ttl` | `LEVIER_RUNNER_LEASE_TTL` | duration | `30s` | 心跳租约；过期后 Runner 显示离线 |
+
+宿主机端 `runner.yaml` 使用同一 token，并声明本机已批准的 specs。控制面只保存
+`spec_hash`、期望状态和实际状态，不保存 command/cwd/env。
+
+
 
 ---
 

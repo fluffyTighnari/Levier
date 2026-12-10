@@ -1,9 +1,9 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1.1–M1.3、M2.1–M2.3、M3.1–M3.4、M4.1–M4.3 初版已实现（2026-12-10）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10）
 >
-> 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留。
+> 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
 > 目标：把“两端都要写代码、敲 CLI”收敛成“打开一个局域网页面，能看、能配、能测、能管本机进程、能改 runtime”。
 >
@@ -397,96 +397,97 @@ cd console && npm test
 
 #### M5.1 Runner 注册与在线状态
 
-**改动**
+**已实现**
 
-- 新增 `cmd/levier/runner.go`、`internal/runner/`。
-- `levier runner --server http://127.0.0.1:8080 --token-file PATH`。
-- 迁移 `0028_runners.sql`：`runners(runner_id, status, version, hostname, last_seen, capabilities_json)`。
+- 新增 `cmd/levier/runner.go`、`internal/runner/`、`internal/state/runnerstore/`。
+- `levier runner --config runner.yaml --server http://127.0.0.1:8080 --token-file PATH`。
+- 迁移 `0028_runners.sql`：runner 注册、版本、主机、能力、心跳租约。
 - API：`POST /runner/register`、`POST /runner/{id}/heartbeat`、`GET /admin/runners`。
-- Runner 端点只允许内部/本机访问；runner token 校验。
+- Runner 端点使用独立的 `runner.token` / `LEVIER_RUNNER_TOKEN`，与 Admin token 分离；Console 代理不转发 `/runner/*`。
+- 后台每 2 秒心跳；租约过期后 `GET /admin/runners` 计算为 offline。
 
 **验收**
 
 ```sh
-go test ./internal/runner/...
-go test ./internal/app/httpapi -run TestAdminRunners
+go test ./internal/state/runnerstore/...
+go test ./internal/app/httpapi -run TestAdminRunner
 ```
 
-- 测试覆盖：注册、心跳、超时离线、错误 token。
-- 手动：启动 runner，页面显示在线；kill 后超时变离线。
+- 测试覆盖：注册、心跳、离线租约、错误 token。
+- 手动：启动 runner，页面显示在线；kill 后租约过期变离线。
 
 #### M5.2 已批准启动规格与 reconcile
 
-**改动**
+**已实现**
 
-- 迁移 `0029_managed_processes.sql`：
-
-```sql
-CREATE TABLE IF NOT EXISTS managed_processes (
-  process_id    TEXT PRIMARY KEY,
-  runner_id     TEXT NOT NULL,
-  kind          TEXT NOT NULL CHECK (kind IN ('app', 'runtime')),
-  name          TEXT NOT NULL,
-  spec_json     JSONB NOT NULL,
-  desired_state TEXT NOT NULL CHECK (desired_state IN ('running', 'stopped')),
-  actual_state  TEXT NOT NULL DEFAULT 'unknown',
-  last_error    TEXT NOT NULL DEFAULT '',
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-```
-
-- Runner 本地保存批准清单（`runner.yaml`），启动时上报；控制面只保存 `spec_hash`，不保存可执行命令行。
-- API：`GET /admin/managed-processes`、`POST /admin/managed-processes/{name}/start|stop`。
-- Runner：`GET /runner/{id}/desired` + `POST /runner/{id}/status`，按 desired state reconcile。
-- 进程停止：先优雅终止，超时再 kill；崩溃后按策略重启（v1 可先只报告，不自动重启）。
+- 迁移 `0029_managed_processes.sql`：`managed_processes` 保存 runner、kind、name、spec_hash、期望/实际状态、PID、退出码和错误。
+- Runner 本地 `runner.yaml` 是唯一可执行命令行来源；控制面只保存 `spec_hash`，不接收 command/cwd/env。
+- API：
+  - `GET /admin/managed-processes?runner_id=&kind=`
+  - `POST /admin/managed-processes/{name}/start|stop` body `{"runner_id":"..."}`
+  - `GET /runner/{id}/desired` 及 heartbeat 响应返回期望状态。
+- Runner 按 desired state reconcile：
+  - running + stopped → 启动；
+  - stopped + running/starting → 优雅停止，超时后强杀进程组；
+  - failed/exited 不会自动无限重启；页面再次 Start 会以新的 `updated_at` 触发重试。
+- Windows 使用进程组 + `taskkill /T`，Unix 使用 `SIGTERM` → `SIGKILL`。
+- Runner 离线时 Start/Stop 仍然可以保存期望状态；响应带 warning，Runner 重新上线后应用。
 
 **验收**
 
 ```sh
-go test ./internal/runner -run TestReconcile
-go test ./internal/app/httpapi -run TestManagedProcess
+go test ./internal/runner -run TestManager
+go test ./internal/app/httpapi -run TestAdminManagedProcess
 ```
 
-- 测试覆盖：启动、停止、超时、未知规格拒绝、runner 离线。
-- E2E：在 `runner.yaml` 声明 echo runtime；页面启动 → `/admin/daemons` 出现；停止 → 离线。
+- 测试覆盖：启动、停止、失败不自动重启、未知规格拒绝、runner 离线 warning。
+- E2E：启动一个受管进程，`/admin/managed-processes` 出现 running/PID；停止后进程退出。
 
 #### M5.3 日志采集与查看
 
-**改动**
+**已实现**
 
-- Runner 采集 stdout/stderr，按行/批次上报 `POST /runner/{id}/logs`。
-- 控制面落本地文件 `data/logs/<date>/<source>.log`，并写 `log_segments` 索引；提供 `GET /admin/logs?source=&run_id=&since=&limit=`。
-- 前端日志页支持 source 过滤（控制面 / app / runtime）。
-- 30 天保留在 M8 统一做。
+- Runner 采集 stdout/stderr，按行批量上传 `POST /runner/{id}/logs`。
+- 控制面写入 `0030_managed_process_logs.sql` 的 `managed_process_logs`，每个进程保留最近 2000 行；16 KiB 以上行截断并标记。
+- API：`GET /admin/managed-processes/{name}/logs?runner_id=&limit=&after_seq=`。
+- Runners 页提供进程日志弹窗，打开后自动刷新；stderr 用错误色显示。
+- 日志只在控制面脱敏范围内展示；不在浏览器暴露 runner token。
 
 **验收**
 
 ```sh
-go test ./internal/runner -run TestLogCapture
-go test ./internal/app/httpapi -run TestAdminLogsSource
+go test ./internal/runner -run TestReadLogLines
+go test ./internal/state/runnerstore -run TestRunner
 ```
 
-- 测试覆盖：长行、多行、截断、脱敏、按 source 查询。
-- 手动：启动 echo runtime，日志页能看到它的输出；停止后日志仍在。
+- 测试覆盖：长行截断、多行、顺序、未知进程日志丢弃。
+- 手动：启动一个会输出日志的进程，Runners 页能看到 stdout/stderr；停止后日志仍在。
 
 #### M5.4 托管 App
 
-**改动**
+**已实现**
 
-- `runner.yaml` 增加 App 规格：命令、工作目录、环境变量、凭据路径。
-- 页面启动 App → WS 连接 → `/admin/apps` 显示在线、工具清单出现。
-- 页面停止 App → 连接断开，probe 变红。
+- `runner.yaml` 同时支持 `kind: app` 和 `kind: runtime` 规格。
+- 页面启动 App → App 自己按规格连接控制面 WebSocket → Apps 页显示在线、工具清单出现。
+- 页面停止 App → WS 断开，probe 的 `app.connected` 变红。
+- Runner 不代理 App WS 或 Runtime gRPC；它只负责进程生命周期。
 
 **验收**
 
-```sh
-go test ./internal/runner -run TestManagedApp
+- `examples/counter_agent/app.py` 可作为 App 规格；需要提供 `LEVIER_CREDENTIALS` 和 `LEVIER_SERVER`。
+- 启动后 Apps 页在线；停止后 probe 显示本地工具 App 未连接。
+
+**配置示例**
+
+见仓库根目录 `runner.example.yaml`。控制面需要共享 runner token：
+
+```yaml
+runner:
+  token: "change-me"
+  lease_ttl: "30s"
 ```
 
-- E2E：启动 `examples/counter_agent/app.py`；probe 通过；提交 Run 成功；停止后 probe 失败。
-
 ---
-
 ### M6 Runtime 在线编辑
 
 **结果**：在页面上编辑 Runtime 草稿，查看差异，在隔离容器里测试，应用/回滚。

@@ -354,6 +354,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runner/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register a host runner and its approved spec catalog */
+        post: operations["registerRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runner/{runner_id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renew a runner lease and report managed process state */
+        post: operations["heartbeatRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runner/{runner_id}/desired": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read desired managed process state for one runner */
+        get: operations["getRunnerDesired"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runner/{runner_id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload bounded stdout/stderr lines from managed processes */
+        post: operations["uploadRunnerLogs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List host runners and their lease status */
+        get: operations["listAdminRunners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/managed-processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List approved managed processes and desired/actual state */
+        get: operations["listAdminManagedProcesses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/managed-processes/{name}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desired state running for one approved local spec */
+        post: operations["startAdminManagedProcess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/managed-processes/{name}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desired state stopped for one approved local spec */
+        post: operations["stopAdminManagedProcess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/managed-processes/{name}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read recent stdout/stderr for one managed process */
+        get: operations["listAdminManagedProcessLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp/{name}": {
         parameters: {
             query?: never;
@@ -1010,6 +1163,136 @@ export interface components {
             checks: components["schemas"]["ProbeCheck"][];
             /** Format: int64 */
             duration_ms: number;
+        };
+        RunnerSpec: {
+            name: string;
+            /** @enum {string} */
+            kind: "app" | "runtime";
+            spec_hash: string;
+        };
+        RunnerView: {
+            runner_id: string;
+            /** @enum {string} */
+            status: "online" | "offline";
+            version?: string;
+            hostname?: string;
+            capabilities?: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            registered_at?: string;
+            /** Format: date-time */
+            last_seen_at?: string;
+            /** Format: date-time */
+            lease_expires_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            online: boolean;
+            process_count: number;
+            running_processes: number;
+        };
+        ManagedProcessView: {
+            process_id: string;
+            runner_id: string;
+            /** @enum {string} */
+            kind: "app" | "runtime";
+            name: string;
+            spec_hash?: string;
+            /** @enum {string} */
+            desired_state: "running" | "stopped";
+            /** @enum {string} */
+            actual_state: "unknown" | "stopped" | "starting" | "running" | "stopping" | "exited" | "failed";
+            pid: number;
+            exit_code?: number;
+            last_error?: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            stopped_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        ManagedProcessLog: {
+            /** Format: int64 */
+            seq: number;
+            runner_id: string;
+            name: string;
+            /** @enum {string} */
+            stream: "stdout" | "stderr";
+            line: string;
+            truncated?: boolean;
+            /** Format: date-time */
+            ts: string;
+        };
+        RunnerRegisterRequest: {
+            runner_id: string;
+            version?: string;
+            hostname?: string;
+            capabilities?: {
+                [key: string]: string;
+            };
+            specs: components["schemas"]["RunnerSpec"][];
+        };
+        RunnerRegisterResponse: {
+            runner: components["schemas"]["RunnerView"];
+            /** Format: int64 */
+            heartbeat_interval_ms: number;
+            processes: components["schemas"]["ManagedProcessView"][];
+        };
+        RunnerHeartbeatRequest: {
+            runner_id?: string;
+            version?: string;
+            processes?: {
+                name?: string;
+                /** @enum {string} */
+                actual_state?: "unknown" | "stopped" | "starting" | "running" | "stopping" | "exited" | "failed";
+                pid?: number;
+                exit_code?: number;
+                last_error?: string;
+                /** Format: date-time */
+                started_at?: string;
+                /** Format: date-time */
+                stopped_at?: string;
+            }[];
+        };
+        RunnerHeartbeatResponse: {
+            runner: components["schemas"]["RunnerView"];
+            processes: components["schemas"]["ManagedProcessView"][];
+        };
+        RunnerDesiredResponse: {
+            processes: components["schemas"]["ManagedProcessView"][];
+        };
+        RunnerLogsRequest: {
+            entries: {
+                name: string;
+                /** @enum {string} */
+                stream: "stdout" | "stderr";
+                line: string;
+                truncated?: boolean;
+                /** Format: date-time */
+                ts?: string;
+            }[];
+        };
+        RunnerLogsResponse: {
+            accepted: number;
+        };
+        AdminRunnerListResponse: {
+            runners: components["schemas"]["RunnerView"][];
+        };
+        AdminManagedProcessListResponse: {
+            processes: components["schemas"]["ManagedProcessView"][];
+        };
+        ManagedProcessActionRequest: {
+            runner_id: string;
+        };
+        ManagedProcessActionResponse: {
+            process: components["schemas"]["ManagedProcessView"];
+            warning?: string;
+        };
+        ManagedProcessLogsResponse: {
+            runner_id: string;
+            name: string;
+            logs: components["schemas"]["ManagedProcessLog"][];
         };
         AdminTaskView: {
             task_id: string;
@@ -1746,6 +2029,234 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProbeResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    registerRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Runner registration and current desired process state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerRegisterResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    heartbeatRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerHeartbeatRequest"];
+            };
+        };
+        responses: {
+            /** @description Lease renewed and desired state returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerHeartbeatResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRunnerDesired: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Desired process state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerDesiredResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    uploadRunnerLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerLogsRequest"];
+            };
+        };
+        responses: {
+            /** @description Log batch accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerLogsResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminRunners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runner inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRunnerListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminManagedProcesses: {
+        parameters: {
+            query?: {
+                runner_id?: string;
+                kind?: "app" | "runtime";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Managed process inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminManagedProcessListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    startAdminManagedProcess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedProcessActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Desired state updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedProcessActionResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    stopAdminManagedProcess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedProcessActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Desired state updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedProcessActionResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminManagedProcessLogs: {
+        parameters: {
+            query: {
+                runner_id: string;
+                after_seq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Process log tail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedProcessLogsResponse"];
                 };
             };
             default: components["responses"]["Error"];

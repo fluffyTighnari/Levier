@@ -47,6 +47,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/runtime/runtimegateway"
 	"github.com/fluffyTighnari/levier/internal/state/cluster"
 	"github.com/fluffyTighnari/levier/internal/state/register"
+	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
@@ -549,6 +550,7 @@ func runServer(args []string) {
 		Address:  cfg.MCP.RuntimeAddr,
 		Timeout:  cfg.MCP.Timeout.Std(),
 	})
+	runnerStore := runnerstore.New(pool)
 
 	api := httpapi.NewServer(runs, queue, httpapi.Config{
 		BearerToken:          cfg.HTTP.BearerToken,
@@ -570,13 +572,16 @@ func runServer(args []string) {
 			MaxToolTimeoutMS:     selfdesc.DefaultMaxToolTimeoutMS,
 			WSTokenTTL:           cfg.HTTP.WSTokenTTL.Std(),
 		}),
-		Status:   statusService,
-		Logs:     logRing,
-		AppHub:   appHub,
-		Daemons:  hub,
-		Presence: &presence,
-		Probes:   probes,
-		MCPCheck: mcpChecks,
+		Status:         statusService,
+		Logs:           logRing,
+		AppHub:         appHub,
+		Daemons:        hub,
+		Presence:       &presence,
+		Probes:         probes,
+		MCPCheck:       mcpChecks,
+		Runners:        runnerStore,
+		RunnerToken:    cfg.Runner.Token,
+		RunnerLeaseTTL: cfg.Runner.LeaseTTL.Std(),
 		ReadinessCheck: func(ctx context.Context) error {
 			return db.Health(ctx, pool, cfg.Database.HealthTimeout.Std())
 		},

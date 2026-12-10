@@ -36,6 +36,8 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		return runUp(args[1:], stdout, stderr)
 	case "console":
 		return runConsole(args[1:], stdout, stderr)
+	case "runner":
+		return runRunner(args[1:], stdout, stderr)
 	case "down":
 		return runDown(args[1:], stdout, stderr)
 	case "logs":
@@ -147,6 +149,7 @@ func printUsage(out io.Writer) {
 	fmt.Fprintln(out, "Start:")
 	fmt.Fprintln(out, "  levier up                     start the local Levier stack")
 	fmt.Fprintln(out, "  levier console                serve the web console on a separate port")
+	fmt.Fprintln(out, "  levier runner                 supervise locally approved App/Runtime specs")
 	fmt.Fprintln(out, "  levier init [name]            connect this project (defaults: current directory)")
 	fmt.Fprintln(out, "  levier model connect --url URL --key KEY --model MODEL")
 	fmt.Fprintln(out, "  levier dev                    serve tools from ./app.py")

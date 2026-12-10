@@ -72,6 +72,9 @@ func TestParseDefaultsAndOverrides(t *testing.T) {
 	if cfg.MCP.RuntimeAddr != "" || cfg.MCP.Timeout.Std() != 5*time.Second {
 		t.Fatalf("MCP defaults = %+v", cfg.MCP)
 	}
+	if cfg.Runner.Token != "" || cfg.Runner.LeaseTTL.Std() != 30*time.Second {
+		t.Fatalf("Runner defaults = %+v", cfg.Runner)
+	}
 }
 
 func TestParseRejectsUnknownGatewayRole(t *testing.T) {
@@ -149,6 +152,8 @@ func TestApplyEnv(t *testing.T) {
 		"LEVIER_HTTP_ALLOW_LEGACY_BEARER": "true",
 		"LEVIER_MCP_RUNTIME_ADDR":         "tcp://127.0.0.1:19091",
 		"LEVIER_MCP_TIMEOUT":              "7s",
+		"LEVIER_RUNNER_TOKEN":             "runner-secret",
+		"LEVIER_RUNNER_LEASE_TTL":         "45s",
 	}
 
 	if err := ApplyEnv(&cfg, func(key string) (string, bool) {
@@ -185,6 +190,9 @@ func TestApplyEnv(t *testing.T) {
 	}
 	if cfg.MCP.RuntimeAddr != "tcp://127.0.0.1:19091" || cfg.MCP.Timeout.Std() != 7*time.Second {
 		t.Fatalf("MCP = %+v", cfg.MCP)
+	}
+	if cfg.Runner.Token != "runner-secret" || cfg.Runner.LeaseTTL.Std() != 45*time.Second {
+		t.Fatalf("Runner = %+v", cfg.Runner)
 	}
 	if !cfg.HTTP.AllowLegacyBearer {
 		t.Fatal("AllowLegacyBearer was not applied")

@@ -1,0 +1,185 @@
+// Package runner supervises locally approved App and Runtime processes.
+//
+// The control plane stores only desired state and spec hashes. Commands,
+// working directories, and environment variables stay in the host runner.yaml.
+//
+// Copyright 2026 The Levier Authors.
+package runner
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Duration is a YAML-friendly duration string.
+type Duration time.Duration
+
+// Std returns the duration as time.Duration.
+func (d Duration) Std() time.Duration { return time.Duration(d) }
+
+// UnmarshalYAML parses values such as "2s" or "10s".
+func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
+	var raw string
+	if err := node.Decode(&raw); err != nil {
+		return err
+	}
+	parsed, err := time.ParseDuration(strings.TrimSpace(raw))
+	if err != nil {
+		return fmt.Errorf("invalid duration %q: %w", raw, err)
+	}
+	*d = Duration(parsed)
+	return nil
+}
+
+// Spec is one locally approved process launch specification.
+type Spec struct {
+	Name        string            `yaml:"name" json:"name"`
+	Kind        string            `yaml:"kind" json:"kind"`
+	Command     []string          `yaml:"command" json:"command"`
+	Cwd         string            `yaml:"cwd" json:"cwd"`
+	Env         map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
+	StopTimeout Duration          `yaml:"stop_timeout,omitempty" json:"-"`
+}
+
+// StopTimeoutValue returns the configured stop timeout or ten seconds.
+func (s Spec) StopTimeoutValue() time.Duration {
+	if s.StopTimeout.Std() > 0 {
+		return s.StopTimeout.Std()
+	}
+	return 10 * time.Second
+}
+
+// Hash returns the stable hash reported to the control plane.
+func (s Spec) Hash() string {
+	canonical := struct {
+		Name        string            `json:"name"`
+		Kind        string            `json:"kind"`
+		Command     []string          `json:"command"`
+		Cwd         string            `json:"cwd"`
+		Env         map[string]string `json:"env,omitempty"`
+		StopTimeout string            `json:"stop_timeout"`
+	}{
+		Name:        s.Name,
+		Kind:        s.Kind,
+		Command:     s.Command,
+		Cwd:         s.Cwd,
+		Env:         s.Env,
+		StopTimeout: s.StopTimeoutValue().String(),
+	}
+	encoded, _ := json.Marshal(canonical)
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
+}
+
+// Config is the host runner configuration file.
+type Config struct {
+	RunnerID  string   `yaml:"runner_id"`
+	Server    string   `yaml:"server"`
+	Token     string   `yaml:"token"`
+	TokenFile string   `yaml:"token_file"`
+	Interval  Duration `yaml:"interval"`
+	Specs     []Spec   `yaml:"specs"`
+}
+
+// LoadConfig reads and validates runner.yaml.
+func LoadConfig(path string) (Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("read runner config: %w", err)
+	}
+	var cfg Config
+	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("parse runner config: %w", err)
+	}
+	baseDir := filepath.Dir(path)
+	if strings.TrimSpace(cfg.RunnerID) == "" {
+		hostname, _ := os.Hostname()
+		cfg.RunnerID = hostname
+	}
+	if strings.TrimSpace(cfg.Server) == "" {
+		cfg.Server = "http://127.0.0.1:8080"
+	}
+	parsed, err := url.Parse(cfg.Server)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return Config{}, fmt.Errorf("runner server must be an http(s) URL")
+	}
+	if strings.TrimSpace(cfg.Token) == "" && strings.TrimSpace(cfg.TokenFile) != "" {
+		if !filepath.IsAbs(cfg.TokenFile) {
+			cfg.TokenFile = filepath.Join(baseDir, cfg.TokenFile)
+		}
+	}
+	if cfg.Interval.Std() <= 0 {
+		cfg.Interval = Duration(2 * time.Second)
+	}
+	if len(cfg.Specs) == 0 {
+		return Config{}, fmt.Errorf("runner config must declare at least one spec")
+	}
+	seen := make(map[string]struct{}, len(cfg.Specs))
+	for index := range cfg.Specs {
+		spec := &cfg.Specs[index]
+		spec.Name = strings.TrimSpace(spec.Name)
+		spec.Kind = strings.TrimSpace(spec.Kind)
+		if spec.Name == "" || (spec.Kind != "app" && spec.Kind != "runtime") {
+			return Config{}, fmt.Errorf("spec %d needs a name and kind app|runtime", index)
+		}
+		if _, exists := seen[spec.Name]; exists {
+			return Config{}, fmt.Errorf("duplicate spec %q", spec.Name)
+		}
+		seen[spec.Name] = struct{}{}
+		if len(spec.Command) == 0 || strings.TrimSpace(spec.Command[0]) == "" {
+			return Config{}, fmt.Errorf("spec %q needs a command", spec.Name)
+		}
+		if strings.TrimSpace(spec.Cwd) == "" {
+			return Config{}, fmt.Errorf("spec %q needs a cwd", spec.Name)
+		}
+		if !filepath.IsAbs(spec.Cwd) {
+			spec.Cwd = filepath.Join(baseDir, spec.Cwd)
+		}
+		spec.Cwd = filepath.Clean(spec.Cwd)
+		info, err := os.Stat(spec.Cwd)
+		if err != nil || !info.IsDir() {
+			return Config{}, fmt.Errorf("spec %q cwd %q is not a directory", spec.Name, spec.Cwd)
+		}
+		if spec.StopTimeout.Std() <= 0 {
+			spec.StopTimeout = Duration(10 * time.Second)
+		}
+	}
+	return cfg, nil
+}
+
+// ResolveToken loads token_file when no inline token is set.
+func (c *Config) ResolveToken() error {
+	if strings.TrimSpace(c.Token) != "" || strings.TrimSpace(c.TokenFile) == "" {
+		return nil
+	}
+	data, err := os.ReadFile(c.TokenFile)
+	if err != nil {
+		return fmt.Errorf("read runner token file: %w", err)
+	}
+	c.Token = strings.TrimSpace(string(data))
+	if c.Token == "" {
+		return fmt.Errorf("runner token file %s is empty", c.TokenFile)
+	}
+	return nil
+}
+
+// SpecByName returns one approved spec.
+func (c Config) SpecByName(name string) (Spec, bool) {
+	for _, spec := range c.Specs {
+		if spec.Name == name {
+			return spec, true
+		}
+	}
+	return Spec{}, false
+}

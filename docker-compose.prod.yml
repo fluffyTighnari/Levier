@@ -23,6 +23,7 @@ services:
       LEVIER_ENV: production
       LEVIER_DATABASE_URL: ""
       LEVIER_HTTP_ADMIN_TOKEN: ""
+      LEVIER_RUNNER_TOKEN: ""
       LEVIER_SECRETS_FILE: /run/secrets/levier_model_secrets.json
     volumes:
       - ./deploy/config/levier.prod.yaml:/app/levier.yaml:ro
@@ -30,6 +31,7 @@ services:
       - ./deploy/secrets/levier_daemon_tokens.json:/run/secrets/levier_daemon_tokens.json:ro
       - ./deploy/secrets/levier_database_url:/run/secrets/levier_database_url:ro
       - ./deploy/secrets/levier_model_secrets.json:/run/secrets/levier_model_secrets.json:ro
+      - ./deploy/secrets/levier_runner_token:/run/secrets/levier_runner_token:ro
 
   console:
     environment:

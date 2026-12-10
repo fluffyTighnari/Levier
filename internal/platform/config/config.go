@@ -35,7 +35,15 @@ type Config struct {
 	Quota         QuotaConfig     `yaml:"quota"`
 	Sandbox       SandboxConfig   `yaml:"sandbox"`
 	MCP           MCPConfig       `yaml:"mcp"`
+	Runner        RunnerConfig    `yaml:"runner"`
 	Log           LogConfig       `yaml:"log"`
+}
+
+// RunnerConfig configures host-agent registration and heartbeat leases.
+type RunnerConfig struct {
+	Token     string   `yaml:"token"`
+	TokenFile string   `yaml:"token_file"`
+	LeaseTTL  Duration `yaml:"lease_ttl"`
 }
 
 // MCPConfig points the control plane at the shared MCP runtime used for
@@ -239,6 +247,9 @@ func Default() Config {
 		MCP: MCPConfig{
 			Timeout: Duration(5 * time.Second),
 		},
+		Runner: RunnerConfig{
+			LeaseTTL: Duration(30 * time.Second),
+		},
 		Log: LogConfig{
 			Level:  "info",
 			Format: "json",
@@ -441,6 +452,11 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if err := durationOverride(lookup, "LEVIER_MCP_TIMEOUT", &cfg.MCP.Timeout); err != nil {
 		return err
 	}
+	stringOverride(lookup, "LEVIER_RUNNER_TOKEN", &cfg.Runner.Token)
+	stringOverride(lookup, "LEVIER_RUNNER_TOKEN_FILE", &cfg.Runner.TokenFile)
+	if err := durationOverride(lookup, "LEVIER_RUNNER_LEASE_TTL", &cfg.Runner.LeaseTTL); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -458,6 +474,13 @@ func resolveSecretFiles(cfg *Config, lookup func(string) (string, bool)) error {
 			return fmt.Errorf("read http.bearer_token_file: %w", err)
 		}
 		cfg.HTTP.BearerToken = value
+	}
+	if cfg.Runner.TokenFile != "" && !envPresent(lookup, "LEVIER_RUNNER_TOKEN") {
+		value, err := readSecretText(cfg.Runner.TokenFile)
+		if err != nil {
+			return fmt.Errorf("read runner.token_file: %w", err)
+		}
+		cfg.Runner.Token = value
 	}
 	if cfg.GRPC.InternalTokenFile != "" && !envPresent(lookup, "LEVIER_GRPC_INTERNAL_TOKEN") {
 		value, err := readSecretText(cfg.GRPC.InternalTokenFile)

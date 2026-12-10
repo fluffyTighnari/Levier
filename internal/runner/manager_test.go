@@ -1,0 +1,177 @@
+package runner
+
+import (
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
+)
+
+type fakeProcess struct {
+	pid        int
+	exit       chan error
+	termMu     sync.Mutex
+	terminated []bool
+	code       *int
+	waitOnce   sync.Once
+	waitErr    error
+}
+
+func newFakeProcess(pid int) *fakeProcess {
+	return &fakeProcess{pid: pid, exit: make(chan error, 1), code: intPtr(0)}
+}
+
+func (p *fakeProcess) PID() int { return p.pid }
+
+func (p *fakeProcess) Wait() error {
+	p.waitOnce.Do(func() {
+		p.waitErr = <-p.exit
+	})
+	return p.waitErr
+}
+
+func (p *fakeProcess) Terminate(force bool) error {
+	p.termMu.Lock()
+	p.terminated = append(p.terminated, force)
+	p.termMu.Unlock()
+	select {
+	case p.exit <- nil:
+	default:
+	}
+	return nil
+}
+
+func (p *fakeProcess) ExitCode() *int { return p.code }
+
+type fakeLauncher struct {
+	mu       sync.Mutex
+	started  []Spec
+	startErr error
+	nextPID  int
+	process  *fakeProcess
+}
+
+func (l *fakeLauncher) Start(spec Spec, _ func(stream, line string, truncated bool)) (Process, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.started = append(l.started, spec)
+	if l.startErr != nil {
+		return nil, l.startErr
+	}
+	l.nextPID++
+	process := newFakeProcess(l.nextPID)
+	l.process = process
+	return process, nil
+}
+
+func (l *fakeLauncher) startedCount() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.started)
+}
+
+func testManager(t *testing.T) (*Manager, *fakeLauncher) {
+	t.Helper()
+	launcher := &fakeLauncher{}
+	manager := NewManager([]Spec{{
+		Name:    "counter",
+		Kind:    "app",
+		Command: []string{"python", "app.py"},
+		Cwd:     ".",
+	}}, launcher, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return manager, launcher
+}
+
+func waitForState(t *testing.T, manager *Manager, want string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, status := range manager.Statuses() {
+			if status.Name == "counter" && status.ActualState == want {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("process did not reach %q: %+v", want, manager.Statuses())
+}
+
+func TestManagerStartsAndStopsApprovedProcess(t *testing.T) {
+	manager, launcher := testManager(t)
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: time.Now().UTC(),
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+	if launcher.startedCount() != 1 {
+		t.Fatalf("started = %d", launcher.startedCount())
+	}
+
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredStopped, UpdatedAt: time.Now().UTC().Add(time.Second),
+	}})
+	waitForState(t, manager, runnerstore.StateStopped)
+	if launcher.process == nil || len(launcher.process.terminated) == 0 {
+		t.Fatal("process was not terminated")
+	}
+}
+
+func TestManagerDoesNotRestartFailedProcessUntilDesiredChanges(t *testing.T) {
+	manager, launcher := testManager(t)
+	now := time.Now().UTC()
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+	launcher.process.exit <- errors.New("boom")
+	waitForState(t, manager, runnerstore.StateFailed)
+
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+	}})
+	time.Sleep(50 * time.Millisecond)
+	if launcher.startedCount() != 1 {
+		t.Fatalf("failed process restarted automatically: %d starts", launcher.startedCount())
+	}
+
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now.Add(time.Second),
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+	if launcher.startedCount() != 2 {
+		t.Fatalf("start after explicit retry = %d, want 2", launcher.startedCount())
+	}
+}
+
+func TestManagerIgnoresUnknownAndQueuesLogs(t *testing.T) {
+	manager, _ := testManager(t)
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "unknown", DesiredState: runnerstore.DesiredRunning, UpdatedAt: time.Now().UTC(),
+	}})
+	time.Sleep(20 * time.Millisecond)
+	manager.recordLog("counter", "stdout", "hello", false)
+	manager.recordLog("counter", "stderr", "world", false)
+	logs := manager.DrainLogs(10)
+	if len(logs) != 2 || logs[0].Line != "hello" || logs[1].Stream != "stderr" {
+		t.Fatalf("logs = %+v", logs)
+	}
+}
+
+func TestReadLogLinesTruncatesLongLines(t *testing.T) {
+	var lines []string
+	var truncated []bool
+	readLogLines(strings.NewReader(strings.Repeat("x", maxLogLineBytes+100)+"\nshort\n"),
+		func(line string, wasTruncated bool) {
+			lines = append(lines, line)
+			truncated = append(truncated, wasTruncated)
+		})
+	if len(lines) != 2 || len(lines[0]) > maxLogLineBytes || !truncated[0] || lines[1] != "short" {
+		t.Fatalf("lines = %d/%d truncated=%v", len(lines), len(lines[0]), truncated)
+	}
+}
+
+func intPtr(value int) *int { return &value }

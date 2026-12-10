@@ -109,6 +109,14 @@ mcp:
   runtime_addr: ""
   timeout: "5s"
 
+# Host runner registration. A runner can only start/stop specs that are
+# approved in its local runner.yaml; this token only authenticates the agent.
+runner:
+  token: ""
+  # Production: prefer token_file or LEVIER_RUNNER_TOKEN.
+  # token_file: "/run/secrets/levier_runner_token"
+  lease_ttl: "30s"
+
 # Offline data maintenance is disabled by default.
 # Enable it only when you are ready to run `levier maintenance prune --yes`.
 retention:

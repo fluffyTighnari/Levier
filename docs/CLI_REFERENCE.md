@@ -17,6 +17,7 @@ levier runtime init
 levier runtime start
 levier status
 levier console
+levier runner
 levier logs
 levier down
 ```
@@ -105,6 +106,26 @@ LEVIER_ADMIN_TOKEN=... levier console \
 - The SPA is embedded after `make console-build`; a clean checkout serves a
   placeholder page. `make console-test` runs the frontend tests, and
   `make console-smoke` checks a running console.
+
+## Host runner
+
+`levier runner` supervises processes that the host operator has explicitly
+approved in `runner.yaml`. The control plane can only change their desired
+state; it never sends a command line.
+
+```sh
+levier runner --config runner.yaml \
+  --server http://127.0.0.1:8080 \
+  --token-file ./deploy/secrets/levier_runner_token
+```
+
+- `--config` defaults to `runner.yaml` or `LEVIER_RUNNER_CONFIG`.
+- `--server` overrides the config file.
+- `--token` / `--token-file` override the config token.
+- `--id` overrides the runner id; `--interval` overrides the heartbeat interval.
+- The control plane must configure the same `runner.token` / `LEVIER_RUNNER_TOKEN`.
+- Start/stop is available from the Runners page; the runner keeps the approved
+  command, cwd, and environment locally.
 
 ## Common flags
 

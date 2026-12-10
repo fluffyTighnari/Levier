@@ -68,6 +68,7 @@ func TestSubcommandHelp(t *testing.T) {
 		{name: "selfcheck", run: runSelfcheck},
 		{name: "status", run: runStatus},
 		{name: "console", run: runConsole},
+		{name: "runner", run: runRunner},
 		{name: "app init", run: runAppInit},
 		{name: "app show", run: runAppShow},
 		{name: "app check", run: runAppCheck},

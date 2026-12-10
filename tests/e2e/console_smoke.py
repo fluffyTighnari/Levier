@@ -61,6 +61,8 @@ for path in (
     "/admin/apps",
     "/admin/app-bindings",
     "/admin/daemons",
+    "/admin/runners",
+    "/admin/managed-processes",
     "/admin/mcp",
     "/admin/runs",
     "/admin/logs?limit=10",

@@ -7,6 +7,7 @@ import McpPage from "./pages/McpPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import OverviewPage from "./pages/OverviewPage";
 import RunDetailPage from "./pages/RunDetailPage";
+import RunnersPage from "./pages/RunnersPage";
 import RunsPage from "./pages/RunsPage";
 import RuntimesPage from "./pages/RuntimesPage";
 
@@ -19,6 +20,7 @@ export default function App() {
         <Route path="runs/:runId" element={<RunDetailPage />} />
         <Route path="apps" element={<AppsPage />} />
         <Route path="runtimes" element={<RuntimesPage />} />
+        <Route path="runners" element={<RunnersPage />} />
         <Route path="mcp" element={<McpPage />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="*" element={<NotFoundPage />} />

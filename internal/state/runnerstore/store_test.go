@@ -1,0 +1,190 @@
+package runnerstore
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/fluffyTighnari/levier/internal/platform/db"
+	"github.com/fluffyTighnari/levier/internal/platform/id"
+	"github.com/fluffyTighnari/levier/internal/testing/testutil"
+)
+
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	if testutil.EnvOrLegacy("LEVIER_TEST_POSTGRES", "MIDDLEWARE_TEST_POSTGRES") != "1" {
+		t.Skip("LEVIER_TEST_POSTGRES is not set to 1")
+	}
+	dsn := testutil.EnvOrLegacy("LEVIER_TEST_DATABASE_URL", "MIDDLEWARE_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("LEVIER_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	schema := strings.ToLower("mw_test_" + id.New())
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("ParseConfig() error = %v", err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatalf("NewWithConfig() error = %v", err)
+	}
+	quoted := pgx.Identifier{schema}.Sanitize()
+	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
+		pool.Close()
+		t.Fatalf("create schema: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE")
+		pool.Close()
+	})
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	return pool
+}
+
+func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+
+	runner, processes, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Version:  "0.2.0",
+		Hostname: "localhost",
+		Specs: []Spec{
+			{Name: "counter", Kind: "app", SpecHash: "aaa"},
+			{Name: "echo", Kind: "runtime", SpecHash: "bbb"},
+		},
+	}, time.Minute)
+	if err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	if runner.RunnerID != "host-1" || !runner.Online {
+		t.Fatalf("runner = %+v", runner)
+	}
+	if len(processes) != 2 {
+		t.Fatalf("processes = %+v", processes)
+	}
+	for _, process := range processes {
+		if process.DesiredState != DesiredStopped || process.ActualState != StateUnknown {
+			t.Fatalf("initial process = %+v", process)
+		}
+	}
+
+	started, err := store.SetDesiredState(ctx, "host-1", "counter", DesiredRunning)
+	if err != nil {
+		t.Fatalf("SetDesiredState() error = %v", err)
+	}
+	if started.DesiredState != DesiredRunning {
+		t.Fatalf("started = %+v", started)
+	}
+
+	now := time.Now().UTC()
+	runner, processes, err = store.Heartbeat(ctx, Heartbeat{
+		RunnerID: "host-1",
+		Processes: []ProcessStatus{
+			{Name: "counter", ActualState: StateRunning, PID: 4321, StartedAt: &now},
+			{Name: "echo", ActualState: StateStopped},
+		},
+	}, time.Minute)
+	if err != nil {
+		t.Fatalf("Heartbeat() error = %v", err)
+	}
+	if len(processes) != 2 {
+		t.Fatalf("processes = %+v", processes)
+	}
+	var counter ManagedProcess
+	for _, process := range processes {
+		if process.Name == "counter" {
+			counter = process
+		}
+	}
+	if counter.ActualState != StateRunning || counter.PID != 4321 || counter.DesiredState != DesiredRunning {
+		t.Fatalf("counter = %+v", counter)
+	}
+
+	if err := store.AppendLogs(ctx, "host-1", []LogInput{
+		{Name: "counter", Stream: "stdout", Line: "first"},
+		{Name: "counter", Stream: "stderr", Line: "second"},
+		{Name: "unknown", Stream: "stdout", Line: "ignored"},
+	}); err != nil {
+		t.Fatalf("AppendLogs() error = %v", err)
+	}
+	logs, err := store.ListLogs(ctx, LogFilter{RunnerID: "host-1", Name: "counter", Limit: 10})
+	if err != nil {
+		t.Fatalf("ListLogs() error = %v", err)
+	}
+	if len(logs) != 2 || logs[0].Line != "first" || logs[1].Line != "second" {
+		t.Fatalf("logs = %+v", logs)
+	}
+
+	runners, err := store.ListRunners(ctx)
+	if err != nil {
+		t.Fatalf("ListRunners() error = %v", err)
+	}
+	if len(runners) != 1 || runners[0].ProcessCount != 2 || runners[0].RunningProcesses != 1 {
+		t.Fatalf("runners = %+v", runners)
+	}
+
+	if _, err := store.SetDesiredState(ctx, "host-1", "missing", DesiredRunning); !errors.Is(err, ErrProcessNotFound) {
+		t.Fatalf("missing process error = %v", err)
+	}
+	if _, _, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Specs:    []Spec{{Name: "counter", Kind: "app"}},
+	}, time.Minute); err != nil {
+		t.Fatalf("Register(replace) error = %v", err)
+	}
+	processes, err = store.ListProcesses(ctx, ProcessFilter{RunnerID: "host-1"})
+	if err != nil {
+		t.Fatalf("ListProcesses() error = %v", err)
+	}
+	if len(processes) != 1 || processes[0].Name != "counter" {
+		t.Fatalf("pruned processes = %+v", processes)
+	}
+}
+
+func TestRunnerOfflineAndValidation(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	if _, _, err := store.Register(ctx, Registration{RunnerID: ""}, time.Minute); !errors.Is(err, ErrInvalidRegistration) {
+		t.Fatalf("empty runner error = %v", err)
+	}
+	if _, _, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Specs:    []Spec{{Name: "dup", Kind: "app"}, {Name: "dup", Kind: "runtime"}},
+	}, time.Minute); !errors.Is(err, ErrInvalidRegistration) {
+		t.Fatalf("duplicate spec error = %v", err)
+	}
+	if _, _, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Specs:    []Spec{{Name: "bad", Kind: "container"}},
+	}, time.Minute); !errors.Is(err, ErrInvalidRegistration) {
+		t.Fatalf("bad kind error = %v", err)
+	}
+
+	if _, _, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Specs:    []Spec{{Name: "echo", Kind: "runtime"}},
+	}, 10*time.Millisecond); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	runners, err := store.ListRunners(ctx)
+	if err != nil {
+		t.Fatalf("ListRunners() error = %v", err)
+	}
+	if len(runners) != 1 || runners[0].Online || runners[0].Status != StatusOffline {
+		t.Fatalf("offline runner = %+v", runners)
+	}
+	if _, _, err := store.Heartbeat(ctx, Heartbeat{RunnerID: "missing"}, time.Minute); !errors.Is(err, ErrRunnerNotFound) {
+		t.Fatalf("missing heartbeat error = %v", err)
+	}
+}

@@ -123,6 +123,16 @@ levier status
 runtimes. Open `http://127.0.0.1:3000` for the console; the control plane's
 `:8080` Admin API stays on loopback.
 
+To start host processes from the console, copy `runner.example.yaml` to
+`runner.yaml`, list the approved App/Runtime commands, and run:
+
+```sh
+levier runner --config runner.yaml --server http://127.0.0.1:8080 --token-file PATH
+```
+
+The runner only starts specs declared locally; the console cannot submit a
+command line.
+
 Connect a model, save the App sample above as `app.py`, initialize the project, and submit a run:
 
 ```sh

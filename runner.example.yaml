@@ -1,0 +1,39 @@
+# Levier host runner — locally approved process specs.
+#
+# Start with:
+#   levier runner --config runner.example.yaml --token-file PATH
+#
+# The control plane can only start/stop the specs listed here. It never sends
+# a command line or environment variable.
+# Copyright 2026 The Levier Authors.
+
+runner_id: "local-1"
+server: "http://127.0.0.1:8080"
+# Prefer a 0600 token file in shared environments.
+# token: "change-me"
+token_file: "./deploy/secrets/levier_runner_token"
+interval: "2s"
+
+specs:
+  - name: "counter-agent"
+    kind: "app"
+    command: ["python", "app.py"]
+    cwd: "./examples/counter_agent"
+    env:
+      LEVIER_SERVER: "http://127.0.0.1:8080"
+      # Use an absolute path to the App credentials created by levier init.
+      LEVIER_CREDENTIALS: "C:/absolute/path/to/credentials.json"
+    stop_timeout: "10s"
+
+  - name: "echo-runtime"
+    kind: "runtime"
+    # Replace this interpreter with the Python environment that has
+    # execution/runtime_sdk and execution/echo_runtime installed.
+    command: ["python", "-m", "levier_echo_runtime", "--config", "execution/echo_runtime/runtime.yaml"]
+    cwd: "."
+    env:
+      LEVIER_MIDDLEWARE_ADDRESS: "127.0.0.1:9090"
+      LEVIER_RUNTIME_NAME: "echo1"
+      LEVIER_RUNTIME_INSTANCE_ID: "echo-runner-1"
+      LEVIER_RUNTIME_TOKEN: "change-me"
+    stop_timeout: "10s"

@@ -551,6 +551,234 @@ paths:
                 $ref: '#/components/schemas/ProbeResponse'
         default:
           $ref: '#/components/responses/Error'
+  /runner/register:
+    post:
+      summary: Register a host runner and its approved spec catalog
+      operationId: registerRunner
+      security:
+        - runnerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunnerRegisterRequest'
+      responses:
+        "200":
+          description: Runner registration and current desired process state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerRegisterResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /runner/{runner_id}/heartbeat:
+    post:
+      summary: Renew a runner lease and report managed process state
+      operationId: heartbeatRunner
+      security:
+        - runnerToken: []
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunnerHeartbeatRequest'
+      responses:
+        "200":
+          description: Lease renewed and desired state returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerHeartbeatResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /runner/{runner_id}/desired:
+    get:
+      summary: Read desired managed process state for one runner
+      operationId: getRunnerDesired
+      security:
+        - runnerToken: []
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Desired process state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerDesiredResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /runner/{runner_id}/logs:
+    post:
+      summary: Upload bounded stdout/stderr lines from managed processes
+      operationId: uploadRunnerLogs
+      security:
+        - runnerToken: []
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunnerLogsRequest'
+      responses:
+        "200":
+          description: Log batch accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerLogsResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runners:
+    get:
+      summary: List host runners and their lease status
+      operationId: listAdminRunners
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Runner inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRunnerListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/managed-processes:
+    get:
+      summary: List approved managed processes and desired/actual state
+      operationId: listAdminManagedProcesses
+      security:
+        - adminToken: []
+      parameters:
+        - name: runner_id
+          in: query
+          schema:
+            type: string
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [app, runtime]
+      responses:
+        "200":
+          description: Managed process inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminManagedProcessListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/managed-processes/{name}/start:
+    post:
+      summary: Desired state running for one approved local spec
+      operationId: startAdminManagedProcess
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagedProcessActionRequest'
+      responses:
+        "200":
+          description: Desired state updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedProcessActionResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/managed-processes/{name}/stop:
+    post:
+      summary: Desired state stopped for one approved local spec
+      operationId: stopAdminManagedProcess
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagedProcessActionRequest'
+      responses:
+        "200":
+          description: Desired state updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedProcessActionResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/managed-processes/{name}/logs:
+    get:
+      summary: Read recent stdout/stderr for one managed process
+      operationId: listAdminManagedProcessLogs
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: runner_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: after_seq
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+      responses:
+        "200":
+          description: Process log tail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedProcessLogsResponse'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/mcp/{name}:
     delete:
       summary: Delete an MCP server definition
@@ -999,6 +1227,9 @@ components:
       type: http
       scheme: bearer
     adminToken:
+      type: http
+      scheme: bearer
+    runnerToken:
       type: http
       scheme: bearer
   parameters:
@@ -1642,6 +1873,257 @@ components:
         duration_ms:
           type: integer
           format: int64
+    RunnerSpec:
+      type: object
+      required: [name, kind, spec_hash]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [app, runtime]
+        spec_hash:
+          type: string
+    RunnerView:
+      type: object
+      required: [runner_id, status, online, process_count, running_processes]
+      properties:
+        runner_id:
+          type: string
+        status:
+          type: string
+          enum: [online, offline]
+        version:
+          type: string
+        hostname:
+          type: string
+        capabilities:
+          type: object
+          additionalProperties:
+            type: string
+        registered_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        lease_expires_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        online:
+          type: boolean
+        process_count:
+          type: integer
+        running_processes:
+          type: integer
+    ManagedProcessView:
+      type: object
+      required: [process_id, runner_id, kind, name, desired_state, actual_state, pid]
+      properties:
+        process_id:
+          type: string
+        runner_id:
+          type: string
+        kind:
+          type: string
+          enum: [app, runtime]
+        name:
+          type: string
+        spec_hash:
+          type: string
+        desired_state:
+          type: string
+          enum: [running, stopped]
+        actual_state:
+          type: string
+          enum: [unknown, stopped, starting, running, stopping, exited, failed]
+        pid:
+          type: integer
+        exit_code:
+          type: integer
+        last_error:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        stopped_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ManagedProcessLog:
+      type: object
+      required: [seq, runner_id, name, stream, line, ts]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        runner_id:
+          type: string
+        name:
+          type: string
+        stream:
+          type: string
+          enum: [stdout, stderr]
+        line:
+          type: string
+        truncated:
+          type: boolean
+        ts:
+          type: string
+          format: date-time
+    RunnerRegisterRequest:
+      type: object
+      required: [runner_id, specs]
+      properties:
+        runner_id:
+          type: string
+        version:
+          type: string
+        hostname:
+          type: string
+        capabilities:
+          type: object
+          additionalProperties:
+            type: string
+        specs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunnerSpec'
+    RunnerRegisterResponse:
+      type: object
+      required: [runner, heartbeat_interval_ms, processes]
+      properties:
+        runner:
+          $ref: '#/components/schemas/RunnerView'
+        heartbeat_interval_ms:
+          type: integer
+          format: int64
+        processes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedProcessView'
+    RunnerHeartbeatRequest:
+      type: object
+      properties:
+        runner_id:
+          type: string
+        version:
+          type: string
+        processes:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              actual_state:
+                type: string
+                enum: [unknown, stopped, starting, running, stopping, exited, failed]
+              pid:
+                type: integer
+              exit_code:
+                type: integer
+              last_error:
+                type: string
+              started_at:
+                type: string
+                format: date-time
+              stopped_at:
+                type: string
+                format: date-time
+    RunnerHeartbeatResponse:
+      type: object
+      required: [runner, processes]
+      properties:
+        runner:
+          $ref: '#/components/schemas/RunnerView'
+        processes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedProcessView'
+    RunnerDesiredResponse:
+      type: object
+      required: [processes]
+      properties:
+        processes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedProcessView'
+    RunnerLogsRequest:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            required: [name, stream, line]
+            properties:
+              name:
+                type: string
+              stream:
+                type: string
+                enum: [stdout, stderr]
+              line:
+                type: string
+              truncated:
+                type: boolean
+              ts:
+                type: string
+                format: date-time
+    RunnerLogsResponse:
+      type: object
+      required: [accepted]
+      properties:
+        accepted:
+          type: integer
+    AdminRunnerListResponse:
+      type: object
+      required: [runners]
+      properties:
+        runners:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunnerView'
+    AdminManagedProcessListResponse:
+      type: object
+      required: [processes]
+      properties:
+        processes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedProcessView'
+    ManagedProcessActionRequest:
+      type: object
+      required: [runner_id]
+      properties:
+        runner_id:
+          type: string
+    ManagedProcessActionResponse:
+      type: object
+      required: [process]
+      properties:
+        process:
+          $ref: '#/components/schemas/ManagedProcessView'
+        warning:
+          type: string
+    ManagedProcessLogsResponse:
+      type: object
+      required: [runner_id, name, logs]
+      properties:
+        runner_id:
+          type: string
+        name:
+          type: string
+        logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedProcessLog'
     AdminTaskView:
       type: object
       required: [task_id, run_id, task_type, status, attempt, max_attempts, available_at, created_at, updated_at]
