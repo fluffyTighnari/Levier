@@ -708,6 +708,14 @@ cd console && npm run typecheck && npm run test && npm run build
 - 测试覆盖：创建/重复创建、默认模板、文件读写、乐观锁冲突、路径穿越、大小限制、删除、AI diff 与未配置 provider。
 - 手动：Runtimes → 创建 `demo` → 打开 Studio → 修改 `runtime.py` → 保存 → AI 输入目标 → 查看 diff → 应用并保存。
 
+**M6.4 验证记录（2026-12-11）**
+
+- `go build ./...`、`go test ./...`（含 PostgreSQL）通过。
+- `npm run typecheck`、`npm run test`（49 个用例）、`npm run build` 通过。
+- Docker 部署到迁移 36，`levier`/`console` 健康；通过 console 代理完成创建项目、读取/保存文件、409 冲突和路径穿越拒绝。
+- 浏览器实测：Studio 打开 `runtime.py`、编辑保存、AI diff 对话框“应用并保存”均正常；AI 流程使用 OpenAI-compatible 假 provider 验证，真实默认 provider 仍按部署配置。
+- `levier runtime init` 生成的 `runtime.py` 与 Studio 创建文件的 sha256 一致（`7632c84e…`）。
+
 ---
 
 ### M7 AI 辅助
