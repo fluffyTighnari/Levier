@@ -10,6 +10,7 @@ import {
   HistoryOutlined,
   Refresh as RefreshIcon,
   SaveOutlined,
+  ScienceOutlined,
   WarningAmberOutlined
 } from "@mui/icons-material";
 import {
@@ -46,6 +47,7 @@ import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import RevisionDiffDialog from "../components/RevisionDiffDialog";
+import SandboxTestDialog from "../components/SandboxTestDialog";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatRelative } from "../lib/format";
 import { colors } from "../theme";
@@ -118,6 +120,7 @@ export default function RuntimeWorkspacePage() {
   const [diffLoading, setDiffLoading] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [diff, setDiff] = useState<AdminRuntimeRevisionDiffResponse | null>(null);
+  const [testRevision, setTestRevision] = useState<AdminRuntimeRevisionView | null>(null);
 
   const [toast, setToast] = useState<{ severity: "success" | "warning" | "error"; message: string } | null>(null);
 
@@ -585,6 +588,14 @@ export default function RuntimeWorkspacePage() {
                         >
                           对比当前
                         </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<ScienceOutlined />}
+                          onClick={() => setTestRevision(revision)}
+                        >
+                          测试
+                        </Button>
                         {revision.parent_id ? (
                           <Button
                             size="small"
@@ -688,6 +699,13 @@ export default function RuntimeWorkspacePage() {
         error={diffError}
         diff={diff}
         onClose={() => setDiffOpen(false)}
+      />
+
+      <SandboxTestDialog
+        open={Boolean(testRevision)}
+        runtimeName={runtimeName}
+        revision={testRevision}
+        onClose={() => setTestRevision(null)}
       />
 
       <Snackbar

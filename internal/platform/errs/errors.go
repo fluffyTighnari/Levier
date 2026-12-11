@@ -51,6 +51,7 @@ const (
 	CodeRunNotFound                  Code = "RUN_NOT_FOUND"
 	CodeRunnerNotFound               Code = "RUNNER_NOT_FOUND"
 	CodeProcessNotFound              Code = "PROCESS_NOT_FOUND"
+	CodeSandboxTaskNotFound          Code = "SANDBOX_TASK_NOT_FOUND"
 	CodeRuntimeRevisionNotFound      Code = "RUNTIME_REVISION_NOT_FOUND"
 	CodeWorkspaceFileNotFound        Code = "WORKSPACE_FILE_NOT_FOUND"
 	CodeWorkspaceConflict            Code = "WORKSPACE_CONFLICT"
@@ -192,6 +193,7 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeRunNotFound:                  {retryable: false, status: 404},
 	CodeRunnerNotFound:               {retryable: false, status: 404},
 	CodeProcessNotFound:              {retryable: false, status: 404},
+	CodeSandboxTaskNotFound:          {retryable: false, status: 404},
 	CodeRuntimeRevisionNotFound:      {retryable: false, status: 404},
 	CodeWorkspaceFileNotFound:        {retryable: false, status: 404},
 	CodeWorkspaceConflict:            {retryable: false, status: 409},

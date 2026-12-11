@@ -25,6 +25,14 @@ runner_id: "host-1"
 server: "http://127.0.0.1:8080"
 token: "runner-token"
 interval: "1s"
+sandbox:
+  workspace_root: "sandbox-data"
+  python: "python3"
+  network: "none"
+  memory_bytes: 134217728
+  nano_cpus: 250000000
+  pids_limit: 64
+  timeout: "5s"
 specs:
   - name: "counter"
     kind: "app"
@@ -56,6 +64,14 @@ specs:
 	}
 	if spec.RestartDelay(0) != 2*time.Second || spec.RestartDelay(1) != 4*time.Second || spec.RestartDelay(2) != 5*time.Second {
 		t.Fatalf("restart delays = %v/%v/%v", spec.RestartDelay(0), spec.RestartDelay(1), spec.RestartDelay(2))
+	}
+	if cfg.Sandbox.Python != "python3" || cfg.Sandbox.Network != SandboxNetworkNone ||
+		cfg.Sandbox.MemoryBytes != 134217728 || cfg.Sandbox.NanoCPUs != 250000000 ||
+		cfg.Sandbox.PIDsLimit != 64 || cfg.Sandbox.Timeout.Std() != 5*time.Second {
+		t.Fatalf("sandbox = %+v", cfg.Sandbox)
+	}
+	if !strings.HasSuffix(cfg.Sandbox.WorkspaceRoot, "sandbox-data") {
+		t.Fatalf("sandbox workspace root = %q", cfg.Sandbox.WorkspaceRoot)
 	}
 	if !spec.ShouldRestart(true) || spec.ShouldRestart(false) {
 		t.Fatal("on-failure policy is wrong")
@@ -114,5 +130,12 @@ specs:
 `
 	if _, err := LoadConfig(writeRunnerConfig(t, "token: token\n"+invalidBackoff)); err == nil || !strings.Contains(err.Error(), "restart_max_backoff") {
 		t.Fatalf("invalid backoff error = %v", err)
+	}
+	invalidSandbox := base + `
+sandbox:
+  network: "bridge"
+`
+	if _, err := LoadConfig(writeRunnerConfig(t, "token: token\n"+invalidSandbox)); err == nil || !strings.Contains(err.Error(), "sandbox.network") {
+		t.Fatalf("invalid sandbox network error = %v", err)
 	}
 }

@@ -210,6 +210,82 @@ func TestHeartbeatClearsStaleStopFieldsOnRestart(t *testing.T) {
 	}
 }
 
+func TestSandboxTaskLifecycle(t *testing.T) {
+	pool := testPool(t)
+	store := New(pool)
+	ctx := context.Background()
+	hash := strings.Repeat("a", 64)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO runtime_revisions (revision_id, runtime_name, source_hash, source_path)
+		VALUES ('rev_1', 'demo', $1, $2)
+	`, hash, "revisions/"+hash); err != nil {
+		t.Fatalf("insert revision: %v", err)
+	}
+
+	task, err := store.CreateSandboxTask(ctx, SandboxTaskInput{
+		RuntimeName: "demo",
+		RevisionID:  "rev_1",
+		SourceHash:  hash,
+		Request:     SandboxRequest{Mode: "static", TimeoutMS: 30000},
+	})
+	if err != nil {
+		t.Fatalf("CreateSandboxTask() error = %v", err)
+	}
+	if task.Status != SandboxQueued || task.Request.Mode != "static" {
+		t.Fatalf("created task = %+v", task)
+	}
+
+	claimed, err := store.ClaimSandboxTasks(ctx, "runner-1", 1)
+	if err != nil {
+		t.Fatalf("ClaimSandboxTasks() error = %v", err)
+	}
+	if len(claimed) != 1 || claimed[0].TaskID != task.TaskID || claimed[0].RunnerID != "runner-1" {
+		t.Fatalf("claimed = %+v", claimed)
+	}
+
+	exitCode := 0
+	completed, err := store.CompleteSandboxTask(ctx, "runner-1", task.TaskID, SandboxResult{
+		Mode: "static", ExitCode: &exitCode, Logs: "ok", DurationMS: 12,
+	})
+	if err != nil {
+		t.Fatalf("CompleteSandboxTask() error = %v", err)
+	}
+	if completed.Status != SandboxCompleted || completed.ExitCode == nil || *completed.ExitCode != 0 {
+		t.Fatalf("completed = %+v", completed)
+	}
+	if completed.Logs != "ok" || completed.DurationMS != 12 {
+		t.Fatalf("completed result = %+v", completed)
+	}
+
+	if _, err := store.CompleteSandboxTask(ctx, "runner-2", task.TaskID, SandboxResult{Mode: "static"}); !errors.Is(err, ErrSandboxTaskNotFound) {
+		t.Fatalf("second completion error = %v", err)
+	}
+
+	failedTask, err := store.CreateSandboxTask(ctx, SandboxTaskInput{
+		RuntimeName: "demo", RevisionID: "rev_1", SourceHash: hash,
+		Request: SandboxRequest{Mode: "docker"},
+	})
+	if err != nil {
+		t.Fatalf("create second task: %v", err)
+	}
+	if _, err := store.ClaimSandboxTasks(ctx, "runner-1", 1); err != nil {
+		t.Fatalf("claim second task: %v", err)
+	}
+	failed, err := store.CompleteSandboxTask(ctx, "runner-1", failedTask.TaskID, SandboxResult{
+		Mode: "docker", Error: "docker unavailable", DurationMS: 1,
+	})
+	if err != nil {
+		t.Fatalf("complete failed task: %v", err)
+	}
+	if failed.Status != SandboxFailed || failed.LastError != "docker unavailable" {
+		t.Fatalf("failed task = %+v", failed)
+	}
+
+	if _, err := store.GetSandboxTask(ctx, "missing"); !errors.Is(err, ErrSandboxTaskNotFound) {
+		t.Fatalf("missing task error = %v", err)
+	}
+}
+
 func TestRunnerOfflineAndValidation(t *testing.T) {
 	store := New(testPool(t))
 	ctx := context.Background()

@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -612,6 +612,25 @@ LEVIER_DOCKER=1 go test ./internal/runner -run TestSandboxE2E
 
 - 无 Docker 环境自动 skip E2E，但静态检查用例必须通过。
 - 手动：好代码 exit 0；坏代码非 0 并返回日志。
+
+**M6.2 实现记录（2026-12-11）**
+
+- 迁移 `0033_sandbox_tasks.sql`：任务由控制面排队，Runner 通过 heartbeat 领取并把有界结果写回。控制面不主动拨号 Runner。
+- Admin API：
+  - `POST /admin/runtimes/{name}/revisions/{id}/test` → 202 任务视图。
+  - `GET /admin/sandbox-tasks/{task_id}` → 轮询状态与结果。
+- Runner API：`POST /runner/{id}/sandbox/{task_id}/result`。请求体是 `{mode, exit_code, logs, duration_ms, error}`；非零退出码仍算 completed，只有执行基础设施错误才 failed。
+- Runner 只需 `sandbox.workspace_root` + revision 的 `source_hash` 解析快照目录；请求不能指定任意宿主路径。工作区、路径和大小限制仍由 workspace 包负责。
+- Docker 模式固定 `--network none --read-only --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges --ipc none`，挂载 `/workspace:ro`，`/tmp` 为受限 tmpfs，并应用 CPU/内存/PID/超时限制。
+- Docker 不可用时自动降级 `mode: static`，用宿主机 Python 对快照内 `.py` 文件执行 `py_compile`（不执行代码）；没有 Python 文件时返回 `mode: unsupported`。
+- Runner 配置新增 `sandbox.workspace_root/python/network/memory_bytes/nano_cpus/pids_limit/timeout`；`runner.example.yaml` 已更新。
+- Console 版本列表新增“测试”按钮；对话框支持静态检查与 Docker 镜像/命令/资源参数，并轮询展示 mode、exit code、耗时和日志。
+
+**M6.2 验证记录**
+
+- `go test ./internal/runner -run TestSandbox` 通过（静态检查、Docker 参数、E2E skip 路径）。
+- `LEVIER_DOCKER=1 go test ./internal/runner -run TestSandboxE2E` 通过。
+- 真实 Runner e2e：好代码 static/docker 均 `exit 0`；语法错误 static/docker 均非零并返回 `SyntaxError`；heartbeat 队列领取和结果回写正常。
 
 #### M6.3 应用、回滚与本机批准
 

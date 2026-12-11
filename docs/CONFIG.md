@@ -353,6 +353,18 @@ Runner 规格的监督选项：
 | `restart_backoff` | duration | `1s` | 首次自动重启延迟 |
 | `restart_max_backoff` | duration | `30s` | 指数退避上限；进程稳定运行 1 分钟后重置 |
 
+Runner 的一次性沙箱测试配置：
+
+| YAML | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `sandbox.workspace_root` | path | `data` | 与控制面共享的 `data/` 根；用于解析 `revisions/<hash>` |
+| `sandbox.python` | string | `python` | 静态 `py_compile` 检查使用的解释器 |
+| `sandbox.network` | string | `none` | M6.2 只允许 `none` |
+| `sandbox.memory_bytes` | int64 | 256 MiB | Docker 沙箱内存上限 |
+| `sandbox.nano_cpus` | int64 | 0.5 CPU | Docker 沙箱 CPU 上限 |
+| `sandbox.pids_limit` | int | 128 | Docker 沙箱 PID 上限 |
+| `sandbox.timeout` | duration | `30s` | 默认单个测试超时；请求可覆盖到 5 分钟 |
+
 `levier runner service install|status|uninstall` 安装 OS 服务（Windows SCM 或
 Linux systemd）。Windows 默认 LocalSystem，服务账号没有登录用户的 PATH/venv，
 spec 应使用解释器绝对路径；Linux 的 `--user` 安装用户级 unit。服务参数只包含

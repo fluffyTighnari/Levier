@@ -162,12 +162,70 @@ func (s Spec) Hash() string {
 
 // Config is the host runner configuration file.
 type Config struct {
-	RunnerID  string   `yaml:"runner_id"`
-	Server    string   `yaml:"server"`
-	Token     string   `yaml:"token"`
-	TokenFile string   `yaml:"token_file"`
-	Interval  Duration `yaml:"interval"`
-	Specs     []Spec   `yaml:"specs"`
+	RunnerID  string        `yaml:"runner_id"`
+	Server    string        `yaml:"server"`
+	Token     string        `yaml:"token"`
+	TokenFile string        `yaml:"token_file"`
+	Interval  Duration      `yaml:"interval"`
+	Specs     []Spec        `yaml:"specs"`
+	Sandbox   SandboxConfig `yaml:"sandbox,omitempty"`
+}
+
+// SandboxConfig configures one-off revision checks executed by the runner.
+// The runner resolves revision source hashes beneath WorkspaceRoot; a control
+// plane request never names an arbitrary host path.
+type SandboxConfig struct {
+	WorkspaceRoot string   `yaml:"workspace_root"`
+	Python        string   `yaml:"python"`
+	Network       string   `yaml:"network"`
+	MemoryBytes   int64    `yaml:"memory_bytes"`
+	NanoCPUs      int64    `yaml:"nano_cpus"`
+	PIDsLimit     int64    `yaml:"pids_limit"`
+	Timeout       Duration `yaml:"timeout"`
+}
+
+// Sandbox defaults keep a one-off check small and offline.
+const (
+	defaultSandboxMemoryBytes int64 = 256 << 20
+	defaultSandboxNanoCPUs    int64 = 500_000_000
+	defaultSandboxPIDsLimit   int64 = 128
+	defaultSandboxTimeout           = 30 * time.Second
+	SandboxNetworkNone              = "none"
+)
+
+func normalizeSandboxConfig(cfg SandboxConfig, baseDir string) (SandboxConfig, error) {
+	cfg.WorkspaceRoot = strings.TrimSpace(cfg.WorkspaceRoot)
+	if cfg.WorkspaceRoot == "" {
+		cfg.WorkspaceRoot = "data"
+	}
+	if !filepath.IsAbs(cfg.WorkspaceRoot) {
+		cfg.WorkspaceRoot = filepath.Join(baseDir, cfg.WorkspaceRoot)
+	}
+	cfg.WorkspaceRoot = filepath.Clean(cfg.WorkspaceRoot)
+	cfg.Python = strings.TrimSpace(cfg.Python)
+	if cfg.Python == "" {
+		cfg.Python = "python"
+	}
+	cfg.Network = strings.ToLower(strings.TrimSpace(cfg.Network))
+	if cfg.Network == "" {
+		cfg.Network = SandboxNetworkNone
+	}
+	if cfg.Network != SandboxNetworkNone {
+		return SandboxConfig{}, fmt.Errorf("sandbox.network must be %q in this release", SandboxNetworkNone)
+	}
+	if cfg.MemoryBytes <= 0 {
+		cfg.MemoryBytes = defaultSandboxMemoryBytes
+	}
+	if cfg.NanoCPUs <= 0 {
+		cfg.NanoCPUs = defaultSandboxNanoCPUs
+	}
+	if cfg.PIDsLimit <= 0 {
+		cfg.PIDsLimit = defaultSandboxPIDsLimit
+	}
+	if cfg.Timeout.Std() <= 0 {
+		cfg.Timeout = Duration(defaultSandboxTimeout)
+	}
+	return cfg, nil
 }
 
 // LoadConfig reads and validates runner.yaml.
@@ -254,6 +312,11 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, fmt.Errorf("spec %q restart_max_backoff must be at least restart_backoff", spec.Name)
 		}
 	}
+	sandbox, err := normalizeSandboxConfig(cfg.Sandbox, baseDir)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Sandbox = sandbox
 	return cfg, nil
 }
 

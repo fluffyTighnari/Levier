@@ -14,6 +14,19 @@ server: "http://127.0.0.1:8080"
 token_file: "./deploy/secrets/levier_runner_token"
 interval: "2s"
 
+# One-off revision tests. The runner resolves source hashes beneath
+# workspace_root and never accepts an arbitrary host path. Docker mode is
+# offline, non-root, read-only workspace, with /tmp writable. If Docker is
+# unavailable, Python revisions fall back to a static py_compile check.
+sandbox:
+  workspace_root: "./data"
+  python: "python"
+  network: "none"
+  memory_bytes: 268435456
+  nano_cpus: 500000000
+  pids_limit: 128
+  timeout: "30s"
+
 specs:
   - name: "counter-agent"
     kind: "app"

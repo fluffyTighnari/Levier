@@ -647,6 +647,38 @@ paths:
                 $ref: '#/components/schemas/RunnerLogsResponse'
         default:
           $ref: '#/components/responses/Error'
+  /runner/{runner_id}/sandbox/{task_id}/result:
+    post:
+      summary: Report one sandbox test result
+      operationId: completeRunnerSandboxTask
+      security:
+        - runnerToken: []
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxResult'
+      responses:
+        "200":
+          description: Sandbox task completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSandboxTaskView'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runners:
     get:
       summary: List host runners and their lease status
@@ -991,6 +1023,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminRuntimeRevisionActionResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/revisions/{revision_id}/test:
+    post:
+      summary: Queue a sandbox or static test for one revision
+      operationId: testAdminRuntimeRevision
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: revision_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxTaskRequest'
+      responses:
+        "202":
+          description: Task queued for the next runner heartbeat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSandboxTaskView'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/sandbox-tasks/{task_id}:
+    get:
+      summary: Poll one sandbox task
+      operationId: getAdminSandboxTask
+      security:
+        - adminToken: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sandbox task state and bounded result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSandboxTaskView'
         default:
           $ref: '#/components/responses/Error'
   /admin/mcp/{name}:
@@ -2221,6 +2306,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ManagedProcessView'
+        sandbox_tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminSandboxTaskView'
     RunnerHeartbeatRequest:
       type: object
       properties:
@@ -2228,6 +2317,8 @@ components:
           type: string
         version:
           type: string
+        sandbox_busy:
+          type: boolean
         processes:
           type: array
           items:
@@ -2260,6 +2351,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ManagedProcessView'
+        sandbox_tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminSandboxTaskView'
     RunnerDesiredResponse:
       type: object
       required: [processes]
@@ -2296,6 +2391,92 @@ components:
       properties:
         accepted:
           type: integer
+    SandboxTaskRequest:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [auto, static, docker]
+        image:
+          type: string
+        command:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+        timeout_ms:
+          type: integer
+          format: int64
+          minimum: 1000
+          maximum: 300000
+        memory_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 2147483648
+        nano_cpus:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 8000000000
+        pids_limit:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4096
+    SandboxResult:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [static, docker, unsupported]
+        exit_code:
+          type: integer
+        logs:
+          type: string
+        duration_ms:
+          type: integer
+          format: int64
+        error:
+          type: string
+    AdminSandboxTaskView:
+      type: object
+      required: [task_id, runtime_name, revision_id, source_hash, status, duration_ms, created_at]
+      properties:
+        task_id:
+          type: string
+        runtime_name:
+          type: string
+        revision_id:
+          type: string
+        source_hash:
+          type: string
+        runner_id:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        mode:
+          type: string
+          enum: [static, docker, unsupported, ""]
+        exit_code:
+          type: integer
+        logs:
+          type: string
+        duration_ms:
+          type: integer
+          format: int64
+        last_error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        claimed_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
     AdminRunnerListResponse:
       type: object
       required: [runners]

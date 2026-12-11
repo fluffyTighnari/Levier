@@ -128,6 +128,10 @@ levier runner --config runner.yaml \
   command, cwd, and environment locally.
 - `restart: never|on-failure|always` selects supervisor restart behavior per
   spec. `restart_backoff` and `restart_max_backoff` bound the exponential delay.
+- `sandbox.workspace_root` must point at the same `data/` directory the control
+  plane uses (`data/workspaces`, `data/revisions`). Revision tests pass only a
+  source hash; the runner resolves it beneath this root. Docker mode is offline
+  and read-only; `sandbox.python` is used for the static `py_compile` fallback.
 - `--log-file PATH` appends runner diagnostics to a file; useful when the runner
   is started by a service manager.
 - `levier runner service install --config runner.yaml` installs an OS service

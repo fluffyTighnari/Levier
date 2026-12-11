@@ -91,9 +91,10 @@ type ProcessStatus struct {
 
 // Heartbeat is the POST /runner/{id}/heartbeat body.
 type Heartbeat struct {
-	RunnerID  string          `json:"runner_id"`
-	Version   string          `json:"version"`
-	Processes []ProcessStatus `json:"processes"`
+	RunnerID    string          `json:"runner_id"`
+	Version     string          `json:"version"`
+	Processes   []ProcessStatus `json:"processes"`
+	SandboxBusy bool            `json:"sandbox_busy,omitempty"`
 }
 
 // ManagedProcess is one approved host process and its desired/actual state.

@@ -6,21 +6,29 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"runtime"
+	"sync"
 	"time"
 
+	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/platform/version"
 	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 )
 
 // Runner connects one approved host spec catalog to the control plane.
 type Runner struct {
-	cfg     Config
-	client  *Client
-	manager *Manager
-	logger  *slog.Logger
+	cfg       Config
+	client    *Client
+	manager   *Manager
+	workspace *workspace.Manager
+	sandbox   *sandboxExecutor
+	logger    *slog.Logger
+
+	sandboxMu     sync.Mutex
+	sandboxActive int
 }
 
 // NewRunner validates the configuration and builds a runner.
@@ -35,11 +43,17 @@ func NewRunner(cfg Config, logger *slog.Logger) (*Runner, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	workspaceManager, err := workspace.New(cfg.Sandbox.WorkspaceRoot, workspace.Options{})
+	if err != nil {
+		return nil, fmt.Errorf("runner workspace: %w", err)
+	}
 	return &Runner{
-		cfg:     cfg,
-		client:  client,
-		manager: NewManager(cfg.Specs, NewOSLauncher(), logger),
-		logger:  logger,
+		cfg:       cfg,
+		client:    client,
+		manager:   NewManager(cfg.Specs, NewOSLauncher(), logger),
+		workspace: workspaceManager,
+		sandbox:   newSandboxExecutor(workspaceManager, cfg.Sandbox),
+		logger:    logger,
 	}, nil
 }
 
@@ -53,7 +67,8 @@ func (r *Runner) Run(ctx context.Context) error {
 	for {
 		if !registered {
 			var err error
-			interval, err = r.register(ctx)
+			var tasks []runnerstore.SandboxTask
+			interval, tasks, err = r.register(ctx)
 			if err != nil {
 				if ctx.Err() != nil {
 					return nil
@@ -66,6 +81,7 @@ func (r *Runner) Run(ctx context.Context) error {
 				continue
 			}
 			registered = true
+			r.dispatchSandbox(ctx, tasks)
 			r.logger.Info("runner registered",
 				"runner_id", r.cfg.RunnerID,
 				"specs", len(r.cfg.Specs),
@@ -76,7 +92,7 @@ func (r *Runner) Run(ctx context.Context) error {
 			r.shutdown()
 			return nil
 		}
-		desired, err := r.heartbeat(ctx)
+		desired, tasks, err := r.heartbeat(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
 				r.shutdown()
@@ -90,13 +106,14 @@ func (r *Runner) Run(ctx context.Context) error {
 			continue
 		}
 		r.manager.Apply(desired)
+		r.dispatchSandbox(ctx, tasks)
 		r.flushLogs(ctx)
 	}
 }
 
-func (r *Runner) register(ctx context.Context) (time.Duration, error) {
+func (r *Runner) register(ctx context.Context) (time.Duration, []runnerstore.SandboxTask, error) {
 	hostname, _ := os.Hostname()
-	intervalMS, desired, err := r.client.Register(ctx, runnerstore.Registration{
+	intervalMS, desired, tasks, err := r.client.Register(ctx, runnerstore.Registration{
 		RunnerID: r.cfg.RunnerID,
 		Version:  version.Version,
 		Hostname: hostname,
@@ -107,17 +124,18 @@ func (r *Runner) register(ctx context.Context) (time.Duration, error) {
 		Specs: r.manager.SpecInfos(),
 	})
 	if err != nil {
-		return 2 * time.Second, err
+		return 2 * time.Second, nil, err
 	}
 	r.manager.Apply(desired)
-	return time.Duration(intervalMS) * time.Millisecond, nil
+	return time.Duration(intervalMS) * time.Millisecond, tasks, nil
 }
 
-func (r *Runner) heartbeat(ctx context.Context) ([]runnerstore.ManagedProcess, error) {
+func (r *Runner) heartbeat(ctx context.Context) ([]runnerstore.ManagedProcess, []runnerstore.SandboxTask, error) {
 	return r.client.Heartbeat(ctx, r.cfg.RunnerID, runnerstore.Heartbeat{
-		RunnerID:  r.cfg.RunnerID,
-		Version:   version.Version,
-		Processes: r.manager.Statuses(),
+		RunnerID:    r.cfg.RunnerID,
+		Version:     version.Version,
+		Processes:   r.manager.Statuses(),
+		SandboxBusy: r.sandboxIsBusy(),
 	})
 }
 
@@ -135,6 +153,63 @@ func (r *Runner) flushLogs(ctx context.Context) {
 			return
 		}
 	}
+}
+
+func (r *Runner) dispatchSandbox(ctx context.Context, tasks []runnerstore.SandboxTask) {
+	if len(tasks) == 0 {
+		return
+	}
+	r.sandboxMu.Lock()
+	r.sandboxActive += len(tasks)
+	r.sandboxMu.Unlock()
+
+	go func() {
+		var group sync.WaitGroup
+		group.Add(len(tasks))
+		for _, task := range tasks {
+			task := task
+			go func() {
+				defer group.Done()
+				r.logger.Info("sandbox task started", "task_id", task.TaskID, "revision", task.RevisionID)
+				result := r.sandbox.Run(ctx, task)
+				r.uploadSandboxResult(task, result)
+			}()
+		}
+		group.Wait()
+		r.sandboxMu.Lock()
+		r.sandboxActive -= len(tasks)
+		if r.sandboxActive < 0 {
+			r.sandboxActive = 0
+		}
+		r.sandboxMu.Unlock()
+	}()
+}
+
+func (r *Runner) uploadSandboxResult(task runnerstore.SandboxTask, result runnerstore.SandboxResult) {
+	for attempt := 0; attempt < 10; attempt++ {
+		attemptCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := r.client.CompleteSandboxTask(attemptCtx, r.cfg.RunnerID, task.TaskID, result)
+		cancel()
+		if err == nil {
+			r.logger.Info("sandbox task completed",
+				"task_id", task.TaskID,
+				"mode", result.Mode,
+				"exit_code", result.ExitCode,
+				"duration_ms", result.DurationMS)
+			return
+		}
+		if attempt == 9 {
+			r.logger.Error("sandbox result upload failed", "task_id", task.TaskID, "err", err)
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+
+func (r *Runner) sandboxIsBusy() bool {
+	r.sandboxMu.Lock()
+	defer r.sandboxMu.Unlock()
+	return r.sandboxActive > 0
 }
 
 func (r *Runner) shutdown() {

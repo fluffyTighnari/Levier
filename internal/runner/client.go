@@ -62,10 +62,12 @@ func (e *APIError) Error() string {
 type registerResponse struct {
 	HeartbeatIntervalMS int64                        `json:"heartbeat_interval_ms"`
 	Processes           []runnerstore.ManagedProcess `json:"processes"`
+	SandboxTasks        []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
 }
 
 type heartbeatResponse struct {
-	Processes []runnerstore.ManagedProcess `json:"processes"`
+	Processes    []runnerstore.ManagedProcess `json:"processes"`
+	SandboxTasks []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
 }
 
 type desiredResponse struct {
@@ -73,24 +75,25 @@ type desiredResponse struct {
 }
 
 // Register registers this runner and its secret-free spec catalog.
-func (c *Client) Register(ctx context.Context, registration runnerstore.Registration) (int64, []runnerstore.ManagedProcess, error) {
+func (c *Client) Register(ctx context.Context, registration runnerstore.Registration) (int64, []runnerstore.ManagedProcess, []runnerstore.SandboxTask, error) {
 	var response registerResponse
 	if err := c.do(ctx, http.MethodPost, "/runner/register", registration, &response); err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	if response.HeartbeatIntervalMS <= 0 {
 		response.HeartbeatIntervalMS = 2000
 	}
-	return response.HeartbeatIntervalMS, response.Processes, nil
+	return response.HeartbeatIntervalMS, response.Processes, response.SandboxTasks, nil
 }
 
-// Heartbeat renews the runner lease and returns desired process state.
-func (c *Client) Heartbeat(ctx context.Context, runnerID string, heartbeat runnerstore.Heartbeat) ([]runnerstore.ManagedProcess, error) {
+// Heartbeat renews the runner lease and returns desired process state and
+// pending sandbox tasks.
+func (c *Client) Heartbeat(ctx context.Context, runnerID string, heartbeat runnerstore.Heartbeat) ([]runnerstore.ManagedProcess, []runnerstore.SandboxTask, error) {
 	var response heartbeatResponse
 	if err := c.do(ctx, http.MethodPost, "/runner/"+url.PathEscape(runnerID)+"/heartbeat", heartbeat, &response); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return response.Processes, nil
+	return response.Processes, response.SandboxTasks, nil
 }
 
 // Desired fetches desired process state explicitly.
@@ -109,6 +112,13 @@ func (c *Client) Logs(ctx context.Context, runnerID string, entries []runnerstor
 	}
 	return c.do(ctx, http.MethodPost, "/runner/"+url.PathEscape(runnerID)+"/logs",
 		map[string]any{"entries": entries}, nil)
+}
+
+// CompleteSandboxTask reports one sandbox result back to the control plane.
+func (c *Client) CompleteSandboxTask(ctx context.Context, runnerID, taskID string, result runnerstore.SandboxResult) error {
+	return c.do(ctx, http.MethodPost,
+		"/runner/"+url.PathEscape(runnerID)+"/sandbox/"+url.PathEscape(taskID)+"/result",
+		result, nil)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, payload any, target any) error {

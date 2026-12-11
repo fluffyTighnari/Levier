@@ -38,12 +38,14 @@ type RunnerRegisterResponse struct {
 	Runner              runnerstore.Runner           `json:"runner"`
 	HeartbeatIntervalMS int64                        `json:"heartbeat_interval_ms"`
 	Processes           []runnerstore.ManagedProcess `json:"processes"`
+	SandboxTasks        []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
 }
 
 // RunnerHeartbeatResponse returns desired state after a lease renewal.
 type RunnerHeartbeatResponse struct {
-	Runner    runnerstore.Runner           `json:"runner"`
-	Processes []runnerstore.ManagedProcess `json:"processes"`
+	Runner       runnerstore.Runner           `json:"runner"`
+	Processes    []runnerstore.ManagedProcess `json:"processes"`
+	SandboxTasks []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
 }
 
 // RunnerDesiredResponse is the explicit desired-state read.
@@ -143,6 +145,7 @@ func (s *Server) handleRunnerRegister(w http.ResponseWriter, r *http.Request) {
 		Runner:              runner,
 		HeartbeatIntervalMS: 2000,
 		Processes:           processes,
+		SandboxTasks:        s.claimSandboxTasks(r.Context(), runner.RunnerID, false),
 	})
 }
 
@@ -170,7 +173,11 @@ func (s *Server) handleRunnerHeartbeat(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, errs.CodeInternal, "runner heartbeat failed", true)
 		return
 	}
-	writeJSON(w, http.StatusOK, RunnerHeartbeatResponse{Runner: runner, Processes: processes})
+	writeJSON(w, http.StatusOK, RunnerHeartbeatResponse{
+		Runner:       runner,
+		Processes:    processes,
+		SandboxTasks: s.claimSandboxTasks(r.Context(), request.RunnerID, request.SandboxBusy),
+	})
 }
 
 func (s *Server) handleRunnerDesired(w http.ResponseWriter, r *http.Request) {

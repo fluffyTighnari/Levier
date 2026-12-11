@@ -131,6 +131,59 @@ describe("RuntimeWorkspacePage", () => {
     ).toBeInTheDocument();
   });
 
+  it("queues a sandbox test and polls its result", async () => {
+    const fetchMock = installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": () => jsonResponse(fileFixture),
+      "/admin/runtimes/echo1/revisions/rev-2/test": () =>
+        jsonResponse(
+          {
+            task_id: "sbx-1",
+            runtime_name: "echo1",
+            revision_id: "rev-2",
+            source_hash: revisionsFixture.revisions[0].source_hash,
+            status: "queued",
+            duration_ms: 0,
+            created_at: "2026-12-11T08:03:00Z"
+          },
+          202
+        ),
+      "/admin/sandbox-tasks/sbx-1": () =>
+        jsonResponse({
+          task_id: "sbx-1",
+          runtime_name: "echo1",
+          revision_id: "rev-2",
+          source_hash: revisionsFixture.revisions[0].source_hash,
+          runner_id: "runner-1",
+          status: "completed",
+          mode: "static",
+          exit_code: 0,
+          logs: "hello sandbox",
+          duration_ms: 12,
+          created_at: "2026-12-11T08:03:00Z",
+          completed_at: "2026-12-11T08:03:01Z"
+        })
+    });
+    renderWorkspace();
+
+    await screen.findByLabelText("文件内容");
+    const testButtons = screen.getAllByRole("button", { name: "测试" });
+    await userEvent.click(testButtons[0]);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "开始测试" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtimes/echo1/revisions/rev-2/test",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"mode":"static"')
+      })
+    );
+    expect(await screen.findByText("hello sandbox", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText("exit 0")).toBeInTheDocument();
+  });
+
   it("creates a revision with a message", async () => {
     const fetchMock = installFetch({
       "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),

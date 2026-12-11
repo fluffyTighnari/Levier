@@ -595,6 +595,7 @@ func runServer(args []string) {
 		RunnerLeaseTTL: cfg.Runner.LeaseTTL.Std(),
 		Workspace:      workspaceManager,
 		Revisions:      registry,
+		SandboxTasks:   runnerStore,
 		ReadinessCheck: func(ctx context.Context) error {
 			return db.Health(ctx, pool, cfg.Database.HealthTimeout.Std())
 		},

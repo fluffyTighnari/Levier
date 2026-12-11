@@ -422,6 +422,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runner/{runner_id}/sandbox/{task_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report one sandbox test result */
+        post: operations["completeRunnerSandboxTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runners": {
         parameters: {
             query?: never;
@@ -605,6 +622,40 @@ export interface paths {
         put?: never;
         /** Re-activate an earlier immutable revision */
         post: operations["rollbackAdminRuntimeRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/revisions/{revision_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a sandbox or static test for one revision */
+        post: operations["testAdminRuntimeRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sandbox-tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll one sandbox task */
+        get: operations["getAdminSandboxTask"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1342,10 +1393,12 @@ export interface components {
             /** Format: int64 */
             heartbeat_interval_ms: number;
             processes: components["schemas"]["ManagedProcessView"][];
+            sandbox_tasks?: components["schemas"]["AdminSandboxTaskView"][];
         };
         RunnerHeartbeatRequest: {
             runner_id?: string;
             version?: string;
+            sandbox_busy?: boolean;
             processes?: {
                 name?: string;
                 /** @enum {string} */
@@ -1362,6 +1415,7 @@ export interface components {
         RunnerHeartbeatResponse: {
             runner: components["schemas"]["RunnerView"];
             processes: components["schemas"]["ManagedProcessView"][];
+            sandbox_tasks?: components["schemas"]["AdminSandboxTaskView"][];
         };
         RunnerDesiredResponse: {
             processes: components["schemas"]["ManagedProcessView"][];
@@ -1379,6 +1433,51 @@ export interface components {
         };
         RunnerLogsResponse: {
             accepted: number;
+        };
+        SandboxTaskRequest: {
+            /** @enum {string} */
+            mode?: "auto" | "static" | "docker";
+            image?: string;
+            command?: string[];
+            /** Format: int64 */
+            timeout_ms?: number;
+            /** Format: int64 */
+            memory_bytes?: number;
+            /** Format: int64 */
+            nano_cpus?: number;
+            /** Format: int64 */
+            pids_limit?: number;
+        };
+        SandboxResult: {
+            /** @enum {string} */
+            mode?: "static" | "docker" | "unsupported";
+            exit_code?: number;
+            logs?: string;
+            /** Format: int64 */
+            duration_ms?: number;
+            error?: string;
+        };
+        AdminSandboxTaskView: {
+            task_id: string;
+            runtime_name: string;
+            revision_id: string;
+            source_hash: string;
+            runner_id?: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed";
+            /** @enum {string} */
+            mode?: "static" | "docker" | "unsupported" | "";
+            exit_code?: number;
+            logs?: string;
+            /** Format: int64 */
+            duration_ms: number;
+            last_error?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            claimed_at?: string;
+            /** Format: date-time */
+            completed_at?: string;
         };
         AdminRunnerListResponse: {
             runners: components["schemas"]["RunnerView"][];
@@ -2328,6 +2427,34 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    completeRunnerSandboxTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SandboxResult"];
+            };
+        };
+        responses: {
+            /** @description Sandbox task completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSandboxTaskView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listAdminRunners: {
         parameters: {
             query?: never;
@@ -2653,6 +2780,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRuntimeRevisionActionResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    testAdminRuntimeRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SandboxTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Task queued for the next runner heartbeat */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSandboxTaskView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminSandboxTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandbox task state and bounded result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSandboxTaskView"];
                 };
             };
             default: components["responses"]["Error"];
