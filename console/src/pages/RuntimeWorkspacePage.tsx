@@ -1,0 +1,705 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link as RouterLink, useParams } from "react-router-dom";
+import {
+  AddOutlined,
+  ArrowBack,
+  ArticleOutlined,
+  CheckCircleOutlined,
+  DifferenceOutlined,
+  FolderOpenOutlined,
+  HistoryOutlined,
+  Refresh as RefreshIcon,
+  SaveOutlined,
+  WarningAmberOutlined
+} from "@mui/icons-material";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  Snackbar,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography,
+  useTheme
+} from "@mui/material";
+
+import { ApiError, getJSON, postJSON, putJSON } from "../api/client";
+import type {
+  AdminRuntimeRevisionActionResponse,
+  AdminRuntimeRevisionDiffResponse,
+  AdminRuntimeRevisionListResponse,
+  AdminRuntimeRevisionView,
+  AdminRuntimeWorkspaceFile,
+  AdminRuntimeWorkspaceTree
+} from "../api/types";
+import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components/AsyncState";
+import PageHeader from "../components/PageHeader";
+import Panel from "../components/Panel";
+import RevisionDiffDialog from "../components/RevisionDiffDialog";
+import { useApi } from "../hooks/useApi";
+import { formatDate, formatRelative } from "../lib/format";
+import { colors } from "../theme";
+
+function runtimeBase(runtimeName: string) {
+  return `/admin/runtimes/${encodeURIComponent(runtimeName)}`;
+}
+
+function fileURL(runtimeName: string, path: string) {
+  return `${runtimeBase(runtimeName)}/workspace/file?path=${encodeURIComponent(path)}`;
+}
+
+function formatBytes(value: number) {
+  if (value < 1024) {
+    return `${value} B`;
+  }
+  if (value < 1024 * 1024) {
+    return `${(value / 1024).toFixed(1)} KiB`;
+  }
+  return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+function revisionStatus(revision: AdminRuntimeRevisionView) {
+  switch (revision.status) {
+    case "active":
+      return <Chip size="small" color="success" label="当前版本" />;
+    case "superseded":
+      return <Chip size="small" variant="outlined" label="已有新版本" />;
+    default:
+      return <Chip size="small" color="info" variant="outlined" label="草稿" />;
+  }
+}
+
+export default function RuntimeWorkspacePage() {
+  const theme = useTheme();
+  const { runtimeName = "" } = useParams();
+
+  const tree = useApi<AdminRuntimeWorkspaceTree>(
+    (signal) => getJSON(`${runtimeBase(runtimeName)}/workspace`, signal),
+    [runtimeName],
+    { intervalMs: 15000 }
+  );
+  const revisions = useApi<AdminRuntimeRevisionListResponse>(
+    (signal) => getJSON(`${runtimeBase(runtimeName)}/revisions`, signal),
+    [runtimeName],
+    { intervalMs: 15000 }
+  );
+
+  const [selectedPath, setSelectedPath] = useState("");
+  const [content, setContent] = useState("");
+  const [originalContent, setOriginalContent] = useState("");
+  const [baseHash, setBaseHash] = useState("");
+  const [fileLoading, setFileLoading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [busyAction, setBusyAction] = useState("");
+
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [newFilePath, setNewFilePath] = useState("");
+  const [newFileError, setNewFileError] = useState<string | null>(null);
+
+  const [revisionOpen, setRevisionOpen] = useState(false);
+  const [revisionMessage, setRevisionMessage] = useState("");
+  const [revisionError, setRevisionError] = useState<string | null>(null);
+  const [creatingRevision, setCreatingRevision] = useState(false);
+
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [diffTitle, setDiffTitle] = useState("");
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const [diff, setDiff] = useState<AdminRuntimeRevisionDiffResponse | null>(null);
+
+  const [toast, setToast] = useState<{ severity: "success" | "warning" | "error"; message: string } | null>(null);
+
+  const dirty = content !== originalContent;
+  const unavailable = tree.error instanceof ApiError && tree.error.status === 501;
+  const files = tree.data?.files ?? [];
+  const selectedFile = useMemo(
+    () => files.find((file) => file.path === selectedPath),
+    [files, selectedPath]
+  );
+
+  const loadFile = async (path: string) => {
+    if (dirty && !window.confirm("当前文件有未保存修改，继续会丢弃这些修改。")) {
+      return;
+    }
+    setSelectedPath(path);
+    setFileLoading(true);
+    setFileError(null);
+    setSaveError(null);
+    try {
+      const file = await getJSON<AdminRuntimeWorkspaceFile>(fileURL(runtimeName, path));
+      setContent(file.content);
+      setOriginalContent(file.content);
+      setBaseHash(file.hash);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : "读取文件失败");
+      setContent("");
+      setOriginalContent("");
+      setBaseHash("");
+    } finally {
+      setFileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedPath && files.length > 0) {
+      void loadFile(files[0].path);
+    }
+    // loadFile is intentionally not a dependency: it depends on dirty state and
+    // would refetch on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files.length, selectedPath]);
+
+  useEffect(() => {
+    setSelectedPath("");
+    setContent("");
+    setOriginalContent("");
+    setBaseHash("");
+  }, [runtimeName]);
+
+  const save = async () => {
+    if (!selectedPath || !dirty) {
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const file = await putJSON<AdminRuntimeWorkspaceFile>(fileURL(runtimeName, selectedPath), {
+        content,
+        base_hash: baseHash
+      });
+      setBaseHash(file.hash);
+      setOriginalContent(file.content);
+      setContent(file.content);
+      tree.reload();
+      setToast({ severity: "success", message: `已保存 ${file.path}` });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setSaveError("文件已经被其他编辑修改。请先刷新文件，再重新应用你的改动。");
+      } else {
+        setSaveError(error instanceof Error ? error.message : "保存失败");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createFile = async () => {
+    const path = newFilePath.trim();
+    if (!path) {
+      setNewFileError("请输入文件路径。");
+      return;
+    }
+    setSaving(true);
+    setNewFileError(null);
+    try {
+      const file = await putJSON<AdminRuntimeWorkspaceFile>(fileURL(runtimeName, path), {
+        content: "",
+        base_hash: ""
+      });
+      setNewFileOpen(false);
+      setNewFilePath("");
+      setSelectedPath(file.path);
+      setContent(file.content);
+      setOriginalContent(file.content);
+      setBaseHash(file.hash);
+      tree.reload();
+      setToast({ severity: "success", message: `已创建 ${file.path}` });
+    } catch (error) {
+      setNewFileError(error instanceof Error ? error.message : "创建文件失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createRevision = async () => {
+    setCreatingRevision(true);
+    setRevisionError(null);
+    try {
+      const revision = await postJSON<AdminRuntimeRevisionView>(`${runtimeBase(runtimeName)}/revisions`, {
+        message: revisionMessage.trim()
+      });
+      setRevisionOpen(false);
+      setRevisionMessage("");
+      revisions.reload();
+      tree.reload();
+      setToast({ severity: "success", message: `已创建版本 ${revision.revision_id}` });
+    } catch (error) {
+      setRevisionError(error instanceof Error ? error.message : "创建版本失败");
+    } finally {
+      setCreatingRevision(false);
+    }
+  };
+
+  const activate = async (revision: AdminRuntimeRevisionView, action: "apply" | "rollback") => {
+    const question =
+      action === "apply"
+        ? "应用只切换 active revision 标记，不会复制文件或重启 Runtime。继续？"
+        : "回滚只切换 active revision 标记，不会复制文件或重启 Runtime。继续？";
+    if (!window.confirm(question)) {
+      return;
+    }
+    setBusyAction(`${revision.revision_id}:${action}`);
+    try {
+      const result = await postJSON<AdminRuntimeRevisionActionResponse>(
+        `${runtimeBase(runtimeName)}/revisions/${encodeURIComponent(revision.revision_id)}/${action}`
+      );
+      setToast({
+        severity: "success",
+        message:
+          action === "apply"
+            ? `已应用 ${result.revision.revision_id}`
+            : `已回滚到 ${result.revision.revision_id}`
+      });
+      revisions.reload();
+      tree.reload();
+    } catch (error) {
+      setToast({ severity: "error", message: error instanceof Error ? error.message : "操作失败" });
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const openDiff = async (revision: AdminRuntimeRevisionView, against?: string) => {
+    setDiffOpen(true);
+    setDiffLoading(true);
+    setDiffError(null);
+    setDiff(null);
+    setDiffTitle(
+      against
+        ? `版本差异：${revision.revision_id} ← ${against}`
+        : `版本差异：${revision.revision_id} ← 当前工作区`
+    );
+    try {
+      const query = against ? `?against=${encodeURIComponent(against)}` : "";
+      const result = await getJSON<AdminRuntimeRevisionDiffResponse>(
+        `${runtimeBase(runtimeName)}/revisions/${encodeURIComponent(revision.revision_id)}/diff${query}`
+      );
+      setDiff(result);
+    } catch (error) {
+      setDiffError(error instanceof Error ? error.message : "生成差异失败");
+    } finally {
+      setDiffLoading(false);
+    }
+  };
+
+  const refresh = () => {
+    tree.reload();
+    revisions.reload();
+  };
+
+  if (unavailable) {
+    return (
+      <Box>
+        <PageHeader title={`Runtime 工作区 · ${runtimeName}`} />
+        <EmptyState
+          icon={<FolderOpenOutlined />}
+          title="工作区未配置"
+          description="控制面没有启用 workspace.root。配置后重启 levier serve，再打开此页面。"
+          action={
+            <Button component={RouterLink} to="/runtimes" startIcon={<ArrowBack />}>
+              返回 Runtimes
+            </Button>
+          }
+        />
+      </Box>
+    );
+  }
+
+  if (tree.error && !tree.data) {
+    return (
+      <Box>
+        <PageHeader title={`Runtime 工作区 · ${runtimeName}`} />
+        <ErrorState error={tree.error} onRetry={refresh} />
+      </Box>
+    );
+  }
+
+  return (
+    <Box>
+      <PageHeader
+        title={`Runtime 工作区 · ${runtimeName}`}
+        description="编辑草稿、创建不可变版本并查看差异。应用版本只切换 active 标记，不会重启 Runtime。"
+        actions={
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Button component={RouterLink} to="/runtimes" size="small" startIcon={<ArrowBack />}>
+              返回
+            </Button>
+            <Button size="small" variant="outlined" startIcon={<RefreshIcon />} onClick={refresh}>
+              刷新
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<AddOutlined />}
+              onClick={() => {
+                setNewFilePath("");
+                setNewFileError(null);
+                setNewFileOpen(true);
+              }}
+            >
+              新建文件
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<HistoryOutlined />}
+              onClick={() => {
+                setRevisionMessage("");
+                setRevisionError(null);
+                setRevisionOpen(true);
+              }}
+            >
+              创建版本
+            </Button>
+          </Stack>
+        }
+      />
+
+      {tree.data ? <StaleNotice error={tree.error} onRetry={tree.reload} /> : null}
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", lg: "300px minmax(0, 1fr)" },
+          gap: 2,
+          alignItems: "start"
+        }}
+      >
+        <Panel title="文件" subtitle={`${files.length} 个文件 · ${formatBytes(tree.data?.total_bytes ?? 0)}`} disablePadding>
+          {tree.loading && !tree.data ? (
+            <LoadingState />
+          ) : files.length === 0 ? (
+            <EmptyState
+              icon={<ArticleOutlined />}
+              title="工作区是空的"
+              description="新建一个文件开始编辑。第一次写入会创建 data/workspaces 下的 Runtime 目录。"
+            />
+          ) : (
+            <List dense aria-label="工作区文件" sx={{ py: 0.5 }}>
+              {files.map((file) => {
+                const active = file.path === selectedPath;
+                return (
+                  <ListItemButton
+                    key={file.path}
+                    selected={active}
+                    onClick={() => void loadFile(file.path)}
+                    sx={{ alignItems: "flex-start", py: 0.75 }}
+                  >
+                    <ListItemIcon sx={{ minWidth: 32, mt: 0.25 }}>
+                      <ArticleOutlined fontSize="small" color={active ? "primary" : "disabled"} />
+                    </ListItemIcon>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" className="mono" sx={{ wordBreak: "break-all" }}>
+                        {file.path}
+                      </Typography>
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mt: 0.25 }}>
+                        <Typography variant="caption" color="text.secondary">
+                          {formatBytes(file.size)}
+                        </Typography>
+                        {file.too_large ? <Chip size="small" color="warning" label="过大" /> : null}
+                      </Stack>
+                    </Box>
+                  </ListItemButton>
+                );
+              })}
+            </List>
+          )}
+          {tree.data?.truncated ? (
+            <Alert severity="warning" sx={{ m: 1.5 }}>
+              文件数量或总大小超过展示上限，列表已截断。
+            </Alert>
+          ) : null}
+        </Panel>
+
+        <Stack spacing={2}>
+          <Panel
+            title={selectedPath || "编辑器"}
+            subtitle={
+              selectedPath
+                ? `${formatBytes(selectedFile?.size ?? content.length)} · hash ${baseHash.slice(0, 10) || "—"}`
+                : "从左侧选择一个文件"
+            }
+            action={
+              selectedPath ? (
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  {dirty ? <Chip size="small" color="warning" label="未保存" /> : null}
+                  <Button
+                    size="small"
+                    variant="contained"
+                    startIcon={<SaveOutlined />}
+                    disabled={!dirty || saving}
+                    onClick={() => void save()}
+                  >
+                    {saving ? "保存中…" : "保存"}
+                  </Button>
+                </Stack>
+              ) : undefined
+            }
+            disablePadding
+          >
+            {fileLoading ? (
+              <LoadingState label="正在读取文件…" />
+            ) : fileError ? (
+              <Box sx={{ p: 2 }}>
+                <ErrorState title="读取文件失败" error={new Error(fileError)} />
+              </Box>
+            ) : !selectedPath ? (
+              <EmptyState icon={<FolderOpenOutlined />} title="选择文件" description="文件内容会在这里以纯文本方式打开。" />
+            ) : (
+              <Box sx={{ p: 2 }}>
+                {saveError ? (
+                  <Alert
+                    severity="error"
+                    sx={{ mb: 1.5 }}
+                    action={
+                      <Button color="inherit" size="small" onClick={() => void loadFile(selectedPath)}>
+                        刷新文件
+                      </Button>
+                    }
+                  >
+                    {saveError}
+                  </Alert>
+                ) : null}
+                <Box
+                  component="textarea"
+                  aria-label="文件内容"
+                  value={content}
+                  onChange={(event) => setContent(event.target.value)}
+                  onKeyDown={(event) => {
+                    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+                      event.preventDefault();
+                      void save();
+                    }
+                  }}
+                  spellCheck={false}
+                  sx={{
+                    width: "100%",
+                    minHeight: 480,
+                    boxSizing: "border-box",
+                    p: 2,
+                    border: "1px solid",
+                    borderColor: "divider",
+                    borderRadius: 1,
+                    backgroundColor: colors.surfaceSunken,
+                    color: "text.primary",
+                    fontFamily: theme.fonts.mono,
+                    fontSize: 13,
+                    lineHeight: 1.65,
+                    resize: "vertical",
+                    outline: "none",
+                    "&:focus": { borderColor: "primary.main", boxShadow: `0 0 0 2px ${colors.primarySoft}` }
+                  }}
+                />
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                  Ctrl/Cmd + S 保存。保存会用内容哈希做乐观锁；冲突时请先刷新文件。
+                </Typography>
+              </Box>
+            )}
+          </Panel>
+
+          <Panel
+            title="版本"
+            subtitle={`${revisions.data?.revisions.length ?? 0} 个不可变快照${
+              tree.data?.active_revision_id ? ` · active ${tree.data.active_revision_id}` : ""
+            }`}
+            action={
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<HistoryOutlined />}
+                onClick={() => {
+                  setRevisionMessage("");
+                  setRevisionError(null);
+                  setRevisionOpen(true);
+                }}
+              >
+                创建版本
+              </Button>
+            }
+            disablePadding
+          >
+            {revisions.loading && !revisions.data ? (
+              <LoadingState />
+            ) : revisions.error && !revisions.data ? (
+              <Box sx={{ p: 2 }}>
+                <ErrorState error={revisions.error} onRetry={revisions.reload} />
+              </Box>
+            ) : (revisions.data?.revisions.length ?? 0) === 0 ? (
+              <EmptyState
+                icon={<HistoryOutlined />}
+                title="还没有版本"
+                description="保存当前草稿为一个不可变快照，之后可以查看差异、应用或回滚。"
+              />
+            ) : (
+              <Stack divider={<Divider />} spacing={0}>
+                {(revisions.data?.revisions ?? []).map((revision) => (
+                  <Box key={revision.revision_id} sx={{ px: 2, py: 1.5 }}>
+                    <Stack
+                      direction={{ xs: "column", md: "row" }}
+                      spacing={1.5}
+                      sx={{ alignItems: { md: "center" }, justifyContent: "space-between" }}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+                          <Typography variant="body2" className="mono" sx={{ fontWeight: 600 }}>
+                            {revision.revision_id}
+                          </Typography>
+                          {revisionStatus(revision)}
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={`${revision.file_count} 文件 · ${formatBytes(revision.total_bytes)}`}
+                          />
+                        </Stack>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                          {revision.message || "（未填写说明）"}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {revision.created_by ? `${revision.created_by} · ` : ""}
+                          <Tooltip title={formatDate(revision.created_at)}>
+                            <span>{formatRelative(revision.created_at)}</span>
+                          </Tooltip>
+                          {revision.applied_at
+                            ? ` · 应用 ${formatRelative(revision.applied_at)}${revision.applied_by ? ` by ${revision.applied_by}` : ""}`
+                            : ""}
+                        </Typography>
+                      </Box>
+                      <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<DifferenceOutlined />}
+                          onClick={() => void openDiff(revision)}
+                        >
+                          对比当前
+                        </Button>
+                        {revision.parent_id ? (
+                          <Button
+                            size="small"
+                            variant="text"
+                            startIcon={<DifferenceOutlined />}
+                            onClick={() => void openDiff(revision, revision.parent_id)}
+                          >
+                            对比父版本
+                          </Button>
+                        ) : null}
+                        {revision.status === "active" ? (
+                          <Chip size="small" color="success" icon={<CheckCircleOutlined />} label="已应用" />
+                        ) : revision.status === "superseded" ? (
+                          <Button
+                            size="small"
+                            color="warning"
+                            variant="outlined"
+                            disabled={busyAction.startsWith(revision.revision_id)}
+                            onClick={() => void activate(revision, "rollback")}
+                          >
+                            回滚到此版本
+                          </Button>
+                        ) : (
+                          <Button
+                            size="small"
+                            variant="contained"
+                            disabled={busyAction.startsWith(revision.revision_id)}
+                            onClick={() => void activate(revision, "apply")}
+                          >
+                            应用
+                          </Button>
+                        )}
+                      </Stack>
+                    </Stack>
+                  </Box>
+                ))}
+              </Stack>
+            )}
+          </Panel>
+
+          {tree.data?.active_revision_id ? (
+            <Alert severity="info" icon={<WarningAmberOutlined />}>
+              当前 active revision 是 <span className="mono">{tree.data.active_revision_id}</span>。
+              应用/回滚只切换标记；M6.3 才会在宿主机批准后重启 Runtime 使用新代码。
+            </Alert>
+          ) : null}
+        </Stack>
+      </Box>
+
+      <Dialog open={newFileOpen} onClose={() => setNewFileOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>新建文件</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label="文件路径"
+            placeholder="app.py 或 pkg/tool.py"
+            value={newFilePath}
+            onChange={(event) => setNewFilePath(event.target.value)}
+            error={Boolean(newFileError)}
+            helperText={newFileError ?? "路径相对于 Runtime 工作区，不能使用 ..、绝对路径或隐藏目录。"}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNewFileOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={saving} onClick={() => void createFile()}>
+            创建
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={revisionOpen} onClose={() => setRevisionOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>创建不可变版本</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label="版本说明（可选）"
+            placeholder="例如：调整 counter 的输出格式"
+            value={revisionMessage}
+            onChange={(event) => setRevisionMessage(event.target.value)}
+            error={Boolean(revisionError)}
+            helperText={revisionError ?? "版本会快照当前工作区；相同内容复用同一个 snapshot 目录。"}
+            sx={{ mt: 1 }}
+            slotProps={{ htmlInput: { maxLength: 500 } }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRevisionOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={creatingRevision} onClick={() => void createRevision()}>
+            {creatingRevision ? "创建中…" : "创建"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <RevisionDiffDialog
+        open={diffOpen}
+        title={diffTitle}
+        loading={diffLoading}
+        error={diffError}
+        diff={diff}
+        onClose={() => setDiffOpen(false)}
+      />
+
+      <Snackbar
+        open={Boolean(toast)}
+        autoHideDuration={4000}
+        onClose={() => setToast(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert severity={toast?.severity ?? "success"} onClose={() => setToast(null)} variant="filled">
+          {toast?.message}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+}

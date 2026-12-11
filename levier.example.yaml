@@ -117,6 +117,15 @@ runner:
   # token_file: "/run/secrets/levier_runner_token"
   lease_ttl: "30s"
 
+# Runtime editing workspace. Root contains workspaces/ and revisions/ and must
+# be backed by the shared persistent volume the host runner also reads.
+workspace:
+  root: "data"
+  max_file_bytes: 524288
+  max_total_bytes: 16777216
+  max_files: 2000
+  max_depth: 16
+
 # Offline data maintenance is disabled by default.
 # Enable it only when you are ready to run `levier maintenance prune --yes`.
 retention:

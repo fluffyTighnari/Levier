@@ -36,7 +36,21 @@ type Config struct {
 	Sandbox       SandboxConfig   `yaml:"sandbox"`
 	MCP           MCPConfig       `yaml:"mcp"`
 	Runner        RunnerConfig    `yaml:"runner"`
+	Workspace     WorkspaceConfig `yaml:"workspace"`
 	Log           LogConfig       `yaml:"log"`
+}
+
+// WorkspaceConfig configures the on-disk Runtime editing workspace.
+//
+// Root contains the workspaces/ and revisions/ directories. The console only
+// reaches these files through the admin API; the host runner reads the same
+// volume after a locally approved revision is applied.
+type WorkspaceConfig struct {
+	Root          string `yaml:"root"`
+	MaxFileBytes  int64  `yaml:"max_file_bytes"`
+	MaxTotalBytes int64  `yaml:"max_total_bytes"`
+	MaxFiles      int    `yaml:"max_files"`
+	MaxDepth      int    `yaml:"max_depth"`
 }
 
 // RunnerConfig configures host-agent registration and heartbeat leases.
@@ -250,6 +264,13 @@ func Default() Config {
 		Runner: RunnerConfig{
 			LeaseTTL: Duration(30 * time.Second),
 		},
+		Workspace: WorkspaceConfig{
+			Root:          "data",
+			MaxFileBytes:  512 << 10,
+			MaxTotalBytes: 16 << 20,
+			MaxFiles:      2000,
+			MaxDepth:      16,
+		},
 		Log: LogConfig{
 			Level:  "info",
 			Format: "json",
@@ -455,6 +476,19 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	stringOverride(lookup, "LEVIER_RUNNER_TOKEN", &cfg.Runner.Token)
 	stringOverride(lookup, "LEVIER_RUNNER_TOKEN_FILE", &cfg.Runner.TokenFile)
 	if err := durationOverride(lookup, "LEVIER_RUNNER_LEASE_TTL", &cfg.Runner.LeaseTTL); err != nil {
+		return err
+	}
+	stringOverride(lookup, "LEVIER_WORKSPACE_ROOT", &cfg.Workspace.Root)
+	if err := int64Override(lookup, "LEVIER_WORKSPACE_MAX_FILE_BYTES", &cfg.Workspace.MaxFileBytes); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_WORKSPACE_MAX_TOTAL_BYTES", &cfg.Workspace.MaxTotalBytes); err != nil {
+		return err
+	}
+	if err := intOverride(lookup, "LEVIER_WORKSPACE_MAX_FILES", &cfg.Workspace.MaxFiles); err != nil {
+		return err
+	}
+	if err := intOverride(lookup, "LEVIER_WORKSPACE_MAX_DEPTH", &cfg.Workspace.MaxDepth); err != nil {
 		return err
 	}
 	return nil
@@ -745,6 +779,21 @@ func (c Config) Validate() error {
 	}
 	if c.Sandbox.MaxAge.Std() < 0 {
 		problems = append(problems, "sandbox.max_age must not be negative")
+	}
+	if strings.TrimSpace(c.Workspace.Root) == "" {
+		problems = append(problems, "workspace.root is required")
+	}
+	if c.Workspace.MaxFileBytes <= 0 {
+		problems = append(problems, "workspace.max_file_bytes must be positive")
+	}
+	if c.Workspace.MaxTotalBytes < c.Workspace.MaxFileBytes {
+		problems = append(problems, "workspace.max_total_bytes must be at least max_file_bytes")
+	}
+	if c.Workspace.MaxFiles <= 0 {
+		problems = append(problems, "workspace.max_files must be positive")
+	}
+	if c.Workspace.MaxDepth <= 0 || c.Workspace.MaxDepth > 64 {
+		problems = append(problems, "workspace.max_depth must be between 1 and 64")
 	}
 	switch strings.ToLower(c.Log.Level) {
 	case "debug", "info", "warn", "error":

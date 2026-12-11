@@ -507,6 +507,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtimes/{name}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List editable files in a Runtime workspace */
+        get: operations["getAdminRuntimeWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/workspace/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one UTF-8 file from a Runtime workspace */
+        get: operations["getAdminRuntimeWorkspaceFile"];
+        /** Create or replace one UTF-8 workspace file */
+        put: operations["putAdminRuntimeWorkspaceFile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List immutable Runtime workspace revisions */
+        get: operations["listAdminRuntimeRevisions"];
+        put?: never;
+        /** Snapshot the current workspace into a new revision */
+        post: operations["createAdminRuntimeRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/revisions/{revision_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Diff one revision against another revision or the current workspace */
+        get: operations["diffAdminRuntimeRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/revisions/{revision_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a revision active without restarting the Runtime */
+        post: operations["applyAdminRuntimeRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/revisions/{revision_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-activate an earlier immutable revision */
+        post: operations["rollbackAdminRuntimeRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp/{name}": {
         parameters: {
             query?: never;
@@ -1293,6 +1397,94 @@ export interface components {
             runner_id: string;
             name: string;
             logs: components["schemas"]["ManagedProcessLog"][];
+        };
+        RuntimeWorkspaceFileInfo: {
+            path: string;
+            /** Format: int64 */
+            size: number;
+            hash: string;
+            /** Format: date-time */
+            modified_at: string;
+            too_large?: boolean;
+        };
+        AdminRuntimeWorkspaceTree: {
+            runtime_name: string;
+            files: components["schemas"]["RuntimeWorkspaceFileInfo"][];
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: int64 */
+            max_file_bytes: number;
+            /** Format: int64 */
+            max_total_bytes: number;
+            max_files: number;
+            truncated?: boolean;
+            active_revision_id?: string;
+        };
+        AdminRuntimeWorkspaceFile: {
+            path: string;
+            content: string;
+            hash: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            modified_at: string;
+        };
+        AdminRuntimeWorkspaceFileUpdate: {
+            content: string;
+            /** @description sha256 of the previous content, or empty when creating a new file. */
+            base_hash: string;
+        };
+        AdminRuntimeRevisionCreateRequest: {
+            message?: string;
+        };
+        AdminRuntimeRevisionView: {
+            revision_id: string;
+            runtime_name: string;
+            parent_id?: string;
+            source_hash: string;
+            source_path: string;
+            message?: string;
+            file_count: number;
+            /** Format: int64 */
+            total_bytes: number;
+            /** @enum {string} */
+            status: "draft" | "active" | "superseded";
+            /** Format: date-time */
+            created_at: string;
+            created_by?: string;
+            /** Format: date-time */
+            applied_at?: string;
+            applied_by?: string;
+        };
+        AdminRuntimeRevisionListResponse: {
+            revisions: components["schemas"]["AdminRuntimeRevisionView"][];
+            active_revision_id?: string;
+        };
+        AdminRuntimeRevisionActionResponse: {
+            revision: components["schemas"]["AdminRuntimeRevisionView"];
+            previous_revision_id?: string;
+            restarted: boolean;
+        };
+        AdminRuntimeRevisionDiffFile: {
+            path: string;
+            /** @enum {string} */
+            status: "added" | "modified" | "removed";
+            additions: number;
+            deletions: number;
+            binary?: boolean;
+            truncated?: boolean;
+            patch?: string;
+        };
+        AdminRuntimeRevisionDiffResponse: {
+            runtime_name: string;
+            from_revision_id?: string;
+            to_revision_id: string;
+            from_hash?: string;
+            to_hash: string;
+            files: components["schemas"]["AdminRuntimeRevisionDiffFile"][];
+            additions: number;
+            deletions: number;
+            truncated?: boolean;
         };
         AdminTaskView: {
             task_id: string;
@@ -2257,6 +2449,210 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagedProcessLogsResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRuntimeWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace file inventory and limits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeWorkspaceTree"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRuntimeWorkspaceFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content and optimistic-lock hash */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeWorkspaceFile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putAdminRuntimeWorkspaceFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeWorkspaceFileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Written file and new content hash */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeWorkspaceFile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminRuntimeRevisions: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revision inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeRevisionListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createAdminRuntimeRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeRevisionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created draft revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeRevisionView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    diffAdminRuntimeRevision: {
+        parameters: {
+            query?: {
+                /** @description Revision id, or "current" for the editable workspace. */
+                against?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-file unified diff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeRevisionDiffResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    applyAdminRuntimeRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active revision changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeRevisionActionResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    rollbackAdminRuntimeRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active revision changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeRevisionActionResponse"];
                 };
             };
             default: components["responses"]["Error"];

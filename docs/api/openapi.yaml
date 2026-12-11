@@ -779,6 +779,220 @@ paths:
                 $ref: '#/components/schemas/ManagedProcessLogsResponse'
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/workspace:
+    get:
+      summary: List editable files in a Runtime workspace
+      operationId: getAdminRuntimeWorkspace
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Workspace file inventory and limits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeWorkspaceTree'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/workspace/file:
+    get:
+      summary: Read one UTF-8 file from a Runtime workspace
+      operationId: getAdminRuntimeWorkspaceFile
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File content and optimistic-lock hash
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeWorkspaceFile'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      summary: Create or replace one UTF-8 workspace file
+      operationId: putAdminRuntimeWorkspaceFile
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeWorkspaceFileUpdate'
+      responses:
+        "200":
+          description: Written file and new content hash
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeWorkspaceFile'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/revisions:
+    get:
+      summary: List immutable Runtime workspace revisions
+      operationId: listAdminRuntimeRevisions
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Revision inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeRevisionListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      summary: Snapshot the current workspace into a new revision
+      operationId: createAdminRuntimeRevision
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeRevisionCreateRequest'
+      responses:
+        "201":
+          description: Created draft revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeRevisionView'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/revisions/{revision_id}/diff:
+    get:
+      summary: Diff one revision against another revision or the current workspace
+      operationId: diffAdminRuntimeRevision
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: revision_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: against
+          in: query
+          description: Revision id, or "current" for the editable workspace.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Per-file unified diff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeRevisionDiffResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/revisions/{revision_id}/apply:
+    post:
+      summary: Mark a revision active without restarting the Runtime
+      operationId: applyAdminRuntimeRevision
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: revision_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Active revision changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeRevisionActionResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/revisions/{revision_id}/rollback:
+    post:
+      summary: Re-activate an earlier immutable revision
+      operationId: rollbackAdminRuntimeRevision
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: revision_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Active revision changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeRevisionActionResponse'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/mcp/{name}:
     delete:
       summary: Delete an MCP server definition
@@ -2124,6 +2338,175 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ManagedProcessLog'
+    RuntimeWorkspaceFileInfo:
+      type: object
+      required: [path, size, hash, modified_at]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        hash:
+          type: string
+        modified_at:
+          type: string
+          format: date-time
+        too_large:
+          type: boolean
+    AdminRuntimeWorkspaceTree:
+      type: object
+      required: [runtime_name, files, total_bytes, max_file_bytes, max_total_bytes, max_files]
+      properties:
+        runtime_name:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuntimeWorkspaceFileInfo'
+        total_bytes:
+          type: integer
+          format: int64
+        max_file_bytes:
+          type: integer
+          format: int64
+        max_total_bytes:
+          type: integer
+          format: int64
+        max_files:
+          type: integer
+        truncated:
+          type: boolean
+        active_revision_id:
+          type: string
+    AdminRuntimeWorkspaceFile:
+      type: object
+      required: [path, content, hash, size, modified_at]
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        hash:
+          type: string
+        size:
+          type: integer
+          format: int64
+        modified_at:
+          type: string
+          format: date-time
+    AdminRuntimeWorkspaceFileUpdate:
+      type: object
+      required: [content, base_hash]
+      properties:
+        content:
+          type: string
+        base_hash:
+          type: string
+          description: sha256 of the previous content, or empty when creating a new file.
+    AdminRuntimeRevisionCreateRequest:
+      type: object
+      properties:
+        message:
+          type: string
+          maxLength: 500
+    AdminRuntimeRevisionView:
+      type: object
+      required: [revision_id, runtime_name, source_hash, source_path, file_count, total_bytes, status, created_at]
+      properties:
+        revision_id:
+          type: string
+        runtime_name:
+          type: string
+        parent_id:
+          type: string
+        source_hash:
+          type: string
+        source_path:
+          type: string
+        message:
+          type: string
+        file_count:
+          type: integer
+        total_bytes:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [draft, active, superseded]
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        applied_at:
+          type: string
+          format: date-time
+        applied_by:
+          type: string
+    AdminRuntimeRevisionListResponse:
+      type: object
+      required: [revisions]
+      properties:
+        revisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminRuntimeRevisionView'
+        active_revision_id:
+          type: string
+    AdminRuntimeRevisionActionResponse:
+      type: object
+      required: [revision, restarted]
+      properties:
+        revision:
+          $ref: '#/components/schemas/AdminRuntimeRevisionView'
+        previous_revision_id:
+          type: string
+        restarted:
+          type: boolean
+    AdminRuntimeRevisionDiffFile:
+      type: object
+      required: [path, status, additions, deletions]
+      properties:
+        path:
+          type: string
+        status:
+          type: string
+          enum: [added, modified, removed]
+        additions:
+          type: integer
+        deletions:
+          type: integer
+        binary:
+          type: boolean
+        truncated:
+          type: boolean
+        patch:
+          type: string
+    AdminRuntimeRevisionDiffResponse:
+      type: object
+      required: [runtime_name, to_revision_id, to_hash, files, additions, deletions]
+      properties:
+        runtime_name:
+          type: string
+        from_revision_id:
+          type: string
+        to_revision_id:
+          type: string
+        from_hash:
+          type: string
+        to_hash:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminRuntimeRevisionDiffFile'
+        additions:
+          type: integer
+        deletions:
+          type: integer
+        truncated:
+          type: boolean
     AdminTaskView:
       type: object
       required: [task_id, run_id, task_type, status, attempt, max_attempts, available_at, created_at, updated_at]

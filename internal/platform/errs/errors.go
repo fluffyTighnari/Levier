@@ -51,6 +51,12 @@ const (
 	CodeRunNotFound                  Code = "RUN_NOT_FOUND"
 	CodeRunnerNotFound               Code = "RUNNER_NOT_FOUND"
 	CodeProcessNotFound              Code = "PROCESS_NOT_FOUND"
+	CodeRuntimeRevisionNotFound      Code = "RUNTIME_REVISION_NOT_FOUND"
+	CodeWorkspaceFileNotFound        Code = "WORKSPACE_FILE_NOT_FOUND"
+	CodeWorkspaceConflict            Code = "WORKSPACE_CONFLICT"
+	CodeWorkspaceInvalidPath         Code = "WORKSPACE_INVALID_PATH"
+	CodeWorkspaceTooLarge            Code = "WORKSPACE_TOO_LARGE"
+	CodeWorkspaceBinary              Code = "WORKSPACE_BINARY_FILE"
 	CodeSessionNotFound              Code = "SESSION_NOT_FOUND"
 	CodeSessionClosed                Code = "SESSION_CLOSED"
 	CodeSessionActive                Code = "SESSION_ACTIVE"
@@ -186,6 +192,12 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeRunNotFound:                  {retryable: false, status: 404},
 	CodeRunnerNotFound:               {retryable: false, status: 404},
 	CodeProcessNotFound:              {retryable: false, status: 404},
+	CodeRuntimeRevisionNotFound:      {retryable: false, status: 404},
+	CodeWorkspaceFileNotFound:        {retryable: false, status: 404},
+	CodeWorkspaceConflict:            {retryable: false, status: 409},
+	CodeWorkspaceInvalidPath:         {retryable: false, status: 400},
+	CodeWorkspaceTooLarge:            {retryable: false, status: 413},
+	CodeWorkspaceBinary:              {retryable: false, status: 415},
 	CodeSessionNotFound:              {retryable: false, status: 404},
 	CodeSessionClosed:                {retryable: false, status: 409},
 	CodeSessionActive:                {retryable: false, status: 409},

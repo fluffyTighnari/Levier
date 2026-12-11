@@ -63,24 +63,30 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/managed-processes/{name}/start": {"post"},
 		"/admin/managed-processes/{name}/stop":  {"post"},
 		"/admin/managed-processes/{name}/logs":  {"get"},
-		"/model-providers":                      {"get"},
-		"/admin/model-providers":                {"get", "post"},
-		"/admin/model-providers/{name}":         {"delete", "get"},
-		"/admin/model-providers/{name}/check":   {"post"},
-		"/admin/model-providers/{name}/secret":  {"put"},
-		"/apps":                                 {"post"},
-		"/apps/{app_id}":                        {"get"},
-		"/runs":                                 {"post"},
-		"/runs/{run_id}":                        {"get"},
-		"/runs/{run_id}/events":                 {"get"},
-		"/runs/{run_id}/cancel":                 {"post"},
-		"/runs/{run_id}/resume":                 {"post"},
-		"/sessions":                             {"get"},
-		"/sessions/{session_id}":                {"get"},
-		"/sessions/{session_id}/events":         {"get"},
-		"/sessions/{session_id}/close":          {"post"},
-		"/ws-token":                             {"post"},
-		"/ws":                                   {"get"},
+		"/admin/runtimes/{name}/workspace":      {"get"},
+		"/admin/runtimes/{name}/workspace/file": {"get", "put"},
+		"/admin/runtimes/{name}/revisions":      {"get", "post"},
+		"/admin/runtimes/{name}/revisions/{revision_id}/diff":     {"get"},
+		"/admin/runtimes/{name}/revisions/{revision_id}/apply":    {"post"},
+		"/admin/runtimes/{name}/revisions/{revision_id}/rollback": {"post"},
+		"/model-providers":                     {"get"},
+		"/admin/model-providers":               {"get", "post"},
+		"/admin/model-providers/{name}":        {"delete", "get"},
+		"/admin/model-providers/{name}/check":  {"post"},
+		"/admin/model-providers/{name}/secret": {"put"},
+		"/apps":                                {"post"},
+		"/apps/{app_id}":                       {"get"},
+		"/runs":                                {"post"},
+		"/runs/{run_id}":                       {"get"},
+		"/runs/{run_id}/events":                {"get"},
+		"/runs/{run_id}/cancel":                {"post"},
+		"/runs/{run_id}/resume":                {"post"},
+		"/sessions":                            {"get"},
+		"/sessions/{session_id}":               {"get"},
+		"/sessions/{session_id}/events":        {"get"},
+		"/sessions/{session_id}/close":         {"post"},
+		"/ws-token":                            {"post"},
+		"/ws":                                  {"get"},
 	}
 	if len(doc.Paths) != len(expected) {
 		t.Fatalf("OpenAPI paths = %v, want %d paths", pathKeys(doc.Paths), len(expected))
@@ -140,7 +146,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse"} {
 		properties(schema)
 	}
 }

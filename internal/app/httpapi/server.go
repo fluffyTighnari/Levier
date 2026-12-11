@@ -24,6 +24,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/ops/probe"
 	"github.com/fluffyTighnari/levier/internal/ops/selfdesc"
 	statuspkg "github.com/fluffyTighnari/levier/internal/ops/status"
+	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
 	"github.com/fluffyTighnari/levier/internal/runtime/ports"
@@ -174,6 +175,8 @@ type Config struct {
 	Runners              RunnerStore
 	RunnerToken          string
 	RunnerLeaseTTL       time.Duration
+	Workspace            *workspace.Manager
+	Revisions            RuntimeRevisionStore
 }
 
 // Server implements the minimal App HTTP API.
@@ -308,6 +311,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/managed-processes/{name}/start", s.handleAdminManagedProcessStart)
 	s.mux.HandleFunc("POST /admin/managed-processes/{name}/stop", s.handleAdminManagedProcessStop)
 	s.mux.HandleFunc("GET /admin/managed-processes/{name}/logs", s.handleAdminManagedProcessLogs)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}/workspace", s.handleAdminRuntimeWorkspaceTree)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}/workspace/file", s.handleAdminRuntimeWorkspaceFileGet)
+	s.mux.HandleFunc("PUT /admin/runtimes/{name}/workspace/file", s.handleAdminRuntimeWorkspaceFilePut)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/revisions", s.handleAdminRuntimeRevisionCreate)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}/revisions", s.handleAdminRuntimeRevisionList)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}/revisions/{revision_id}/diff", s.handleAdminRuntimeRevisionDiff)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/revisions/{revision_id}/apply", s.handleAdminRuntimeRevisionApply)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/revisions/{revision_id}/rollback", s.handleAdminRuntimeRevisionRollback)
 	s.mux.HandleFunc("GET /admin/apps/{app_id}/binding", s.handleAdminGetAppBinding)
 	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
 	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)

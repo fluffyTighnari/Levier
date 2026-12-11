@@ -36,6 +36,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/ops/quota"
 	"github.com/fluffyTighnari/levier/internal/ops/selfdesc"
 	statuspkg "github.com/fluffyTighnari/levier/internal/ops/status"
+	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/platform/config"
 	"github.com/fluffyTighnari/levier/internal/platform/db"
 	"github.com/fluffyTighnari/levier/internal/platform/observe"
@@ -551,6 +552,16 @@ func runServer(args []string) {
 		Timeout:  cfg.MCP.Timeout.Std(),
 	})
 	runnerStore := runnerstore.New(pool)
+	workspaceManager, err := workspace.New(cfg.Workspace.Root, workspace.Options{
+		MaxFileBytes:  cfg.Workspace.MaxFileBytes,
+		MaxTotalBytes: cfg.Workspace.MaxTotalBytes,
+		MaxFiles:      cfg.Workspace.MaxFiles,
+		MaxDepth:      cfg.Workspace.MaxDepth,
+	})
+	if err != nil {
+		logger.Error("initialize runtime workspace failed", "root", cfg.Workspace.Root, "err", err)
+		os.Exit(1)
+	}
 
 	api := httpapi.NewServer(runs, queue, httpapi.Config{
 		BearerToken:          cfg.HTTP.BearerToken,
@@ -582,6 +593,8 @@ func runServer(args []string) {
 		Runners:        runnerStore,
 		RunnerToken:    cfg.Runner.Token,
 		RunnerLeaseTTL: cfg.Runner.LeaseTTL.Std(),
+		Workspace:      workspaceManager,
+		Revisions:      registry,
 		ReadinessCheck: func(ctx context.Context) error {
 			return db.Health(ctx, pool, cfg.Database.HealthTimeout.Std())
 		},

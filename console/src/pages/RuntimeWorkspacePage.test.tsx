@@ -1,0 +1,168 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { errorResponse, installFetch, jsonResponse, renderWithRouter } from "../test/helpers";
+import RuntimeWorkspacePage from "./RuntimeWorkspacePage";
+
+const treeFixture = {
+  runtime_name: "echo1",
+  files: [
+    {
+      path: "app.py",
+      size: 13,
+      hash: "hash-one",
+      modified_at: "2026-12-11T08:00:00Z"
+    },
+    {
+      path: "util.py",
+      size: 19,
+      hash: "hash-util",
+      modified_at: "2026-12-11T08:00:00Z"
+    }
+  ],
+  total_bytes: 32,
+  max_file_bytes: 524288,
+  max_total_bytes: 16777216,
+  max_files: 2000,
+  active_revision_id: "rev-2"
+};
+
+const revisionsFixture = {
+  revisions: [
+    {
+      revision_id: "rev-2",
+      runtime_name: "echo1",
+      parent_id: "rev-1",
+      source_hash: "b".repeat(64),
+      source_path: "revisions/" + "b".repeat(64),
+      message: "second",
+      file_count: 2,
+      total_bytes: 32,
+      status: "active",
+      created_at: "2026-12-11T08:01:00Z",
+      created_by: "alice",
+      applied_at: "2026-12-11T08:02:00Z",
+      applied_by: "alice"
+    },
+    {
+      revision_id: "rev-1",
+      runtime_name: "echo1",
+      source_hash: "a".repeat(64),
+      source_path: "revisions/" + "a".repeat(64),
+      message: "first",
+      file_count: 2,
+      total_bytes: 28,
+      status: "superseded",
+      created_at: "2026-12-11T08:00:00Z",
+      created_by: "bob"
+    }
+  ],
+  active_revision_id: "rev-2"
+};
+
+const fileFixture = {
+  path: "app.py",
+  content: "print('one')\n",
+  hash: "hash-one",
+  size: 13,
+  modified_at: "2026-12-11T08:00:00Z"
+};
+
+function renderWorkspace() {
+  return renderWithRouter(<RuntimeWorkspacePage />, {
+    route: "/runtimes/echo1/workspace",
+    path: "/runtimes/:runtimeName/workspace"
+  });
+}
+
+describe("RuntimeWorkspacePage", () => {
+  it("loads a file and saves it with the optimistic-lock hash", async () => {
+    const fetchMock = installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": (_url, init) => {
+        if (init?.method === "PUT") {
+          return jsonResponse({ ...fileFixture, content: "print('two')\n", hash: "hash-two" });
+        }
+        return jsonResponse(fileFixture);
+      }
+    });
+    renderWorkspace();
+
+    const editor = (await screen.findByLabelText("文件内容")) as HTMLTextAreaElement;
+    expect(editor.value).toBe("print('one')\n");
+    expect(screen.getAllByText("app.py").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("rev-2").length).toBeGreaterThan(0);
+
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "print('two')\n");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/runtimes/echo1/workspace/file?path=app.py"),
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ content: "print('two')\n", base_hash: "hash-one" })
+      })
+    );
+    expect(await screen.findByText("已保存 app.py")).toBeInTheDocument();
+  });
+
+  it("explains a concurrent edit conflict", async () => {
+    installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": (_url, init) => {
+        if (init?.method === "PUT") {
+          return errorResponse("content hash does not match", 409, "WORKSPACE_CONFLICT");
+        }
+        return jsonResponse(fileFixture);
+      }
+    });
+    renderWorkspace();
+
+    const editor = await screen.findByLabelText("文件内容");
+    await userEvent.type(editor, "# edited\n");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(
+      await screen.findByText("文件已经被其他编辑修改。请先刷新文件，再重新应用你的改动。")
+    ).toBeInTheDocument();
+  });
+
+  it("creates a revision with a message", async () => {
+    const fetchMock = installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": (_url, init) => {
+        if (init?.method === "POST") {
+          return jsonResponse({
+            ...revisionsFixture.revisions[0],
+            revision_id: "rev-3",
+            status: "draft",
+            message: "third"
+          });
+        }
+        return jsonResponse(revisionsFixture);
+      },
+      "/admin/runtimes/echo1/workspace/file": () => jsonResponse(fileFixture)
+    });
+    renderWorkspace();
+
+    await screen.findByLabelText("文件内容");
+    const buttons = screen.getAllByRole("button", { name: "创建版本" });
+    await userEvent.click(buttons[0]);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("版本说明（可选）"), "third");
+    await userEvent.click(within(dialog).getByRole("button", { name: "创建" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtimes/echo1/revisions",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ message: "third" })
+      })
+    );
+    expect(await screen.findByText("已创建版本 rev-3")).toBeInTheDocument();
+  });
+});

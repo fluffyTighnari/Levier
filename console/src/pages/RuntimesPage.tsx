@@ -1,11 +1,26 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   DnsOutlined,
+  EditOutlined,
+  FolderOpenOutlined,
   MemoryOutlined,
   NetworkCheckOutlined,
   Refresh as RefreshIcon
 } from "@mui/icons-material";
-import { Box, Button, Chip, Stack, Tooltip, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography
+} from "@mui/material";
 
 import { ApiError, getJSON, postJSON } from "../api/client";
 import type {
@@ -26,6 +41,7 @@ import { useApi } from "../hooks/useApi";
 import { formatDate, formatRelative } from "../lib/format";
 
 export default function RuntimesPage() {
+  const navigate = useNavigate();
   const daemons = useApi<AdminDaemonListResponse>((signal) => getJSON("/admin/daemons", signal), [], {
     intervalMs: 10000
   });
@@ -34,6 +50,8 @@ export default function RuntimesPage() {
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeResult, setProbeResult] = useState<ProbeResponse | null>(null);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState("");
   const bindings = useApi<AdminAppBindingListResponse>(
     (signal) => getJSON("/admin/app-bindings", signal),
     [],
@@ -180,6 +198,23 @@ export default function RuntimesPage() {
           检查
         </Button>
       )
+    },
+    {
+      id: "workspace",
+      label: "工作区",
+      width: 110,
+      render: (daemon) => (
+        <Button
+          component={Link}
+          to={`/runtimes/${encodeURIComponent(daemon.runtime_name)}/workspace`}
+          size="small"
+          variant="text"
+          startIcon={<EditOutlined />}
+          sx={{ whiteSpace: "nowrap" }}
+        >
+          编辑
+        </Button>
+      )
     }
   ];
 
@@ -189,18 +224,31 @@ export default function RuntimesPage() {
         title="Runtimes"
         description="当前连接控制面的 Runtime 实例、容量与健康状态。每 10 秒自动刷新。"
         actions={
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<RefreshIcon />}
-            onClick={() => {
-              daemons.reload();
-              bindings.reload();
-            }}
-            disabled={daemons.loading}
-          >
-            刷新
-          </Button>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<FolderOpenOutlined />}
+              onClick={() => {
+                setWorkspaceName(rows[0]?.runtime_name ?? offlineBindings[0]?.[0] ?? "");
+                setWorkspaceOpen(true);
+              }}
+            >
+              打开工作区
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<RefreshIcon />}
+              onClick={() => {
+                daemons.reload();
+                bindings.reload();
+              }}
+              disabled={daemons.loading}
+            >
+              刷新
+            </Button>
+          </Stack>
         }
       />
 
@@ -313,16 +361,28 @@ export default function RuntimesPage() {
                         绑定的 App：{apps.join("、")}
                       </Typography>
                     </Box>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<NetworkCheckOutlined />}
-                      sx={{ whiteSpace: "nowrap" }}
-                      disabled={probeLoading && probingRuntime === runtimeName}
-                      onClick={() => void checkRuntime(runtimeName)}
-                    >
-                      检查
-                    </Button>
+                    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+                      <Button
+                        component={Link}
+                        to={`/runtimes/${encodeURIComponent(runtimeName)}/workspace`}
+                        size="small"
+                        variant="text"
+                        startIcon={<EditOutlined />}
+                        sx={{ whiteSpace: "nowrap" }}
+                      >
+                        编辑
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<NetworkCheckOutlined />}
+                        sx={{ whiteSpace: "nowrap" }}
+                        disabled={probeLoading && probingRuntime === runtimeName}
+                        onClick={() => void checkRuntime(runtimeName)}
+                      >
+                        检查
+                      </Button>
+                    </Stack>
                   </Stack>
                 ))}
               </Stack>
@@ -335,6 +395,41 @@ export default function RuntimesPage() {
           </Stack>
         </>
       )}
+
+      <Dialog open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>打开 Runtime 工作区</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label="Runtime 名称"
+            placeholder="echo1"
+            value={workspaceName}
+            onChange={(event) => setWorkspaceName(event.target.value)}
+            helperText="可以是没有在线 daemon 的 Runtime；工作区目录名必须是安全名称。"
+            sx={{ mt: 1 }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && workspaceName.trim()) {
+                setWorkspaceOpen(false);
+                navigate(`/runtimes/${encodeURIComponent(workspaceName.trim())}/workspace`);
+              }
+            }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setWorkspaceOpen(false)}>取消</Button>
+          <Button
+            variant="contained"
+            disabled={!workspaceName.trim()}
+            onClick={() => {
+              setWorkspaceOpen(false);
+              navigate(`/runtimes/${encodeURIComponent(workspaceName.trim())}/workspace`);
+            }}
+          >
+            打开
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <ProbeDialog
         open={probeOpen}

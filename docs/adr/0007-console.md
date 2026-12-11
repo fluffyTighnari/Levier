@@ -57,6 +57,7 @@ data/
 - 这三个目录由宿主机持久卷提供，control plane、runner 和 console 通过挂载共享。
 - 容器内不保存唯一副本；容器删除后工作区、快照和日志仍可恢复。
 - console 只读写 API，不直接挂载宿主机 Docker socket；进程启动和代码应用仍由 runner 的本机批准闸门控制。
+- M6.1 的 `apply`/`rollback` 只切换 active revision 元数据，不复制文件、不重启进程；把 active revision 交给宿主机执行属于 M6.3。
 
 ### 2.4 启动脚本
 

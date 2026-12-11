@@ -521,6 +521,23 @@ go test ./internal/app/httpapi -run TestRuntimeWorkspace
 - 测试覆盖：创建、编辑、快照、diff、apply、rollback、路径穿越、并发冲突。
 - 手动：改一行，看到 diff；保存 revision；apply 后 active 变更。
 
+**M6.1 实现记录（2026-12-11）**
+
+- 迁移实际编号为 `0031_runtime_revisions.sql`（M5 已占用 `0028`–`0030`），字段为 `revision_id, runtime_name, parent_id, source_hash, source_path, manifest_json, message, file_count, total_bytes, status, created_at, created_by, applied_at, applied_by`。
+- 工作区根目录由 `workspace.root` 配置，默认 `data`；`data/workspaces/<runtime>/current` 可编辑，`data/revisions/<source_hash>` 为内容寻址的不可变快照。Docker Compose 把 `./data/workspaces`、`./data/revisions` 挂载到控制面 `/data`，与宿主机 runner 共享。
+- 默认限制：单文件 512 KiB、工作区总计 16 MiB、最多 2000 个文件、最多 16 层。路径必须是斜杠分隔的相对路径；拒绝 `..`、绝对路径、Windows 盘符/保留名、隐藏文件/目录和 `.git`、`node_modules`、`__pycache__`、`.venv` 等生成目录。
+- 所有文件访问都经 `os.Root`，符号链接不能逃出当前工作区；写入使用 sha256 内容哈希做乐观锁，`base_hash` 为空表示“必须新建”。
+- `apply`/`rollback` 只切换 `runtime_revisions.status` 的 active/superseded 标记，不复制文件、不重启进程。宿主机批准与重启留在 M6.3。
+- Console 的 Runtimes 页新增“编辑 / 打开工作区”入口；工作区页支持文件树、纯文本编辑、新建文件、创建版本、diff、应用和回滚。diff 以当前工作区或父版本为基准，由 `pmezard/go-difflib` 生成 unified diff。
+- 验证命令：
+
+```sh
+LEVIER_TEST_POSTGRES=1 LEVIER_TEST_DATABASE_URL=... go test ./internal/platform/db ./internal/state/register -run 'TestMigrate|TestRuntimeRevision'
+go test ./internal/ops/workspace ./internal/app/httpapi
+cd console && npm run test && npm run build
+```
+
+
 #### M6.2 沙箱测试与静态检查降级
 
 **改动**

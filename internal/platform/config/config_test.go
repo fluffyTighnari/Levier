@@ -75,6 +75,21 @@ func TestParseDefaultsAndOverrides(t *testing.T) {
 	if cfg.Runner.Token != "" || cfg.Runner.LeaseTTL.Std() != 30*time.Second {
 		t.Fatalf("Runner defaults = %+v", cfg.Runner)
 	}
+	if cfg.Workspace.Root != "data" || cfg.Workspace.MaxFileBytes != 512<<10 ||
+		cfg.Workspace.MaxTotalBytes != 16<<20 || cfg.Workspace.MaxFiles != 2000 || cfg.Workspace.MaxDepth != 16 {
+		t.Fatalf("Workspace defaults = %+v", cfg.Workspace)
+	}
+}
+
+func TestParseRejectsInvalidWorkspaceLimits(t *testing.T) {
+	_, err := Parse([]byte(validYAML + `
+workspace:
+  max_file_bytes: 100
+  max_total_bytes: 50
+`))
+	if err == nil || !strings.Contains(err.Error(), "workspace.max_total_bytes") {
+		t.Fatalf("Parse() error = %v", err)
+	}
 }
 
 func TestParseRejectsUnknownGatewayRole(t *testing.T) {
@@ -136,24 +151,29 @@ func TestApplyEnv(t *testing.T) {
 	cfg := Default()
 	cfg.Database.URL = "postgres://localhost/middleware"
 	env := map[string]string{
-		"LEVIER_HTTP_ADDR":                ":28080",
-		"LEVIER_WORKFLOW_WORKERS":         "9",
-		"LEVIER_WORKFLOW_LEASE_TTL":       "45s",
-		"LEVIER_WORKFLOW_MAX_ATTEMPTS":    "7",
-		"LEVIER_WORKFLOW_REAP_INTERVAL":   "15s",
-		"LEVIER_WORKFLOW_REAP_LIMIT":      "25",
-		"LEVIER_WORKFLOW_RECOVERY_DELAY":  "12s",
-		"LEVIER_WORKFLOW_EVENT_BUFFER":    "128",
-		"LEVIER_RETENTION_ENABLED":        "true",
-		"LEVIER_RETENTION_RUN_DAYS":       "14",
-		"LEVIER_RETENTION_SESSION_DAYS":   "3",
-		"LEVIER_RETENTION_BATCH_SIZE":     "250",
-		"LEVIER_LOG_LEVEL":                "warn",
-		"LEVIER_HTTP_ALLOW_LEGACY_BEARER": "true",
-		"LEVIER_MCP_RUNTIME_ADDR":         "tcp://127.0.0.1:19091",
-		"LEVIER_MCP_TIMEOUT":              "7s",
-		"LEVIER_RUNNER_TOKEN":             "runner-secret",
-		"LEVIER_RUNNER_LEASE_TTL":         "45s",
+		"LEVIER_HTTP_ADDR":                 ":28080",
+		"LEVIER_WORKFLOW_WORKERS":          "9",
+		"LEVIER_WORKFLOW_LEASE_TTL":        "45s",
+		"LEVIER_WORKFLOW_MAX_ATTEMPTS":     "7",
+		"LEVIER_WORKFLOW_REAP_INTERVAL":    "15s",
+		"LEVIER_WORKFLOW_REAP_LIMIT":       "25",
+		"LEVIER_WORKFLOW_RECOVERY_DELAY":   "12s",
+		"LEVIER_WORKFLOW_EVENT_BUFFER":     "128",
+		"LEVIER_RETENTION_ENABLED":         "true",
+		"LEVIER_RETENTION_RUN_DAYS":        "14",
+		"LEVIER_RETENTION_SESSION_DAYS":    "3",
+		"LEVIER_RETENTION_BATCH_SIZE":      "250",
+		"LEVIER_LOG_LEVEL":                 "warn",
+		"LEVIER_HTTP_ALLOW_LEGACY_BEARER":  "true",
+		"LEVIER_MCP_RUNTIME_ADDR":          "tcp://127.0.0.1:19091",
+		"LEVIER_MCP_TIMEOUT":               "7s",
+		"LEVIER_RUNNER_TOKEN":              "runner-secret",
+		"LEVIER_RUNNER_LEASE_TTL":          "45s",
+		"LEVIER_WORKSPACE_ROOT":            "/srv/levier",
+		"LEVIER_WORKSPACE_MAX_FILE_BYTES":  "1024",
+		"LEVIER_WORKSPACE_MAX_TOTAL_BYTES": "4096",
+		"LEVIER_WORKSPACE_MAX_FILES":       "12",
+		"LEVIER_WORKSPACE_MAX_DEPTH":       "5",
 	}
 
 	if err := ApplyEnv(&cfg, func(key string) (string, bool) {
@@ -193,6 +213,10 @@ func TestApplyEnv(t *testing.T) {
 	}
 	if cfg.Runner.Token != "runner-secret" || cfg.Runner.LeaseTTL.Std() != 45*time.Second {
 		t.Fatalf("Runner = %+v", cfg.Runner)
+	}
+	if cfg.Workspace.Root != "/srv/levier" || cfg.Workspace.MaxFileBytes != 1024 ||
+		cfg.Workspace.MaxTotalBytes != 4096 || cfg.Workspace.MaxFiles != 12 || cfg.Workspace.MaxDepth != 5 {
+		t.Fatalf("Workspace = %+v", cfg.Workspace)
 	}
 	if !cfg.HTTP.AllowLegacyBearer {
 		t.Fatal("AllowLegacyBearer was not applied")

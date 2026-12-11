@@ -345,6 +345,25 @@ Runner 端点使用独立 token，不复用 Admin token。
 宿主机端 `runner.yaml` 使用同一 token，并声明本机已批准的 specs。控制面只保存
 `spec_hash`、期望状态和实际状态，不保存 command/cwd/env。
 
+### 5.3 Runtime 工作区
+
+`workspace.root` 下的 `workspaces/` 和 `revisions/` 是 Runtime 编辑的持久化目录。
+Compose 把 `./data/workspaces`、`./data/revisions` 挂载到控制面 `/data`；宿主机
+runner 读取同一份卷。
+
+| YAML | 环境变量 | 类型 | 默认 | 说明 |
+|---|---|---|---|---|
+| `workspace.root` | `LEVIER_WORKSPACE_ROOT` | path | `data` | 包含 `workspaces/` 与 `revisions/` 的根目录 |
+| `workspace.max_file_bytes` | `LEVIER_WORKSPACE_MAX_FILE_BYTES` | int64 | `524288` | 单文件上限 |
+| `workspace.max_total_bytes` | `LEVIER_WORKSPACE_MAX_TOTAL_BYTES` | int64 | `16777216` | 单 Runtime 工作区总大小上限 |
+| `workspace.max_files` | `LEVIER_WORKSPACE_MAX_FILES` | int | `2000` | 单工作区文件数上限 |
+| `workspace.max_depth` | `LEVIER_WORKSPACE_MAX_DEPTH` | int | `16` | 目录深度上限 |
+
+工作区 API 只接受斜杠分隔的相对路径，拒绝 `..`、绝对路径、盘符、Windows 保留名、
+隐藏文件/目录和常见生成目录。文件读写通过 `os.Root`，符号链接不能逃出工作区。
+写入使用内容 sha256 做乐观锁。`apply`/`rollback` 只切换 active revision 标记，
+不会复制文件或重启进程。
+
 
 
 ---

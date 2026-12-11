@@ -52,6 +52,7 @@ services:
       LEVIER_RUNNER_TOKEN: ${LEVIER_RUNNER_TOKEN:-runner-change-me}
       LEVIER_LOG_LEVEL: ${LEVIER_LOG_LEVEL:-${MW_LOG_LEVEL:-info}}
       LEVIER_LOG_FORMAT: json
+      LEVIER_WORKSPACE_ROOT: /data
       LEVIER_SECRET_DEEPSEEK_API_KEY: ${LEVIER_SECRET_DEEPSEEK_API_KEY:-${DEEPSEEK_API_KEY:-}}
       LEVIER_SECRET_OPENAI_API_KEY: ${LEVIER_SECRET_OPENAI_API_KEY:-}
       LEVIER_SECRET_ANTHROPIC_API_KEY: ${LEVIER_SECRET_ANTHROPIC_API_KEY:-}
@@ -62,6 +63,10 @@ services:
       LEVIER_MCP_RUNTIME_ADDR: tcp://mcp-runtime:9091
     volumes:
       - ./data/control:/data
+      # Runtime editing workspaces and immutable snapshots. The host runner
+      # reads the same directories after a locally approved revision is applied.
+      - ./data/workspaces:/data/workspaces
+      - ./data/revisions:/data/revisions
     # The Admin API stays on loopback. LAN clients use the console service
     # below, which injects the credential server-side.
     ports:
