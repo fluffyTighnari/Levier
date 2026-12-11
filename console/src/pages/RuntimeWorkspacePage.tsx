@@ -1021,7 +1021,7 @@ export default function RuntimeWorkspacePage() {
               当前 active revision 是 <span className="mono">{tree.data.active_revision_id}</span>。
               {isContainer ? (
                 <>
-                  “应用并重启”会重启托管 Runtime 容器；容器只读挂载 workspace 的当前内容。
+                  “应用并重启”会重启托管 Runtime 容器；容器只读挂载该 active revision 的快照，workspace 当前修改不会自动进入运行容器。
                 </>
               ) : (
                 <>

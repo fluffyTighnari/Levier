@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -819,7 +819,7 @@ cd console && npm run typecheck && npm run test && npm run build
     `no-new-privileges`、只读 rootfs、`/tmp` tmpfs。
   - 通过终端按需启动；删除 Runtime 时一并停止。
 - Runtime 容器入口改为：
-  - 如果 `/workspace/.venv/bin/python` 存在且能 `import levier_runtime`，使用 venv；
+  - 如果 `/venv/bin/python` 存在且能 `import levier_runtime`，使用 venv；
   - 否则回退到基础镜像的 `python`。
   - 避免空 venv 导致 Runtime 启动失败。
 - Docker API 新增 interactive exec：
@@ -853,6 +853,48 @@ cd console && npm run typecheck && npm run test && npm run build
 - 终端目前为 root shell；后续可以改为 workspace 用户 + 文件属主同步。
 - 依赖安装没有 lockfile/构建流水线；`pip install` 是开发态行为。
 - 外部 Runtime adoption、内置 Runtime clone 尚未实现。
+
+#### M6.8 Runtime 容器只读挂载 active revision（2026-12-11）
+
+**结果**：workspace 容器继续编辑 `current`；Runtime 容器不再挂载可写 `current`，而是只读挂载
+active revision 的内容寻址快照。代码修改只有 apply/restart 后才进入运行容器。
+
+**改动**
+
+- `runtimecontainer` 新增 revision resolver：
+  - 通过 `runtimes.active_revision_id` 读取 `runtime_revisions.source_hash`。
+  - Runtime 容器挂载 `<host_revision_root>/<source_hash>` 到 `/workspace`，`ReadOnly=true`。
+- 新增配置：
+  - `runtime.host_revision_root` / `LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT`。
+  - Compose 映射 `data/revisions`。
+- workspace 与 runtime 分工：
+  - workspace 容器：`data/workspaces/<runtime>/current`，可写，终端/pip。
+  - runtime 容器：`data/revisions/<source_hash>`，只读，运行代码。
+- venv 例外：
+  - 如果 workspace `current/.venv` 存在，会额外只读挂载到 `/venv`。
+  - Runtime 入口优先使用可 import `levier_runtime` 的 venv，否则回退系统 Python。
+- 启动/重启流程：
+  - apply/rollback 更新 active revision；
+  - `Restart` 停止旧 Runtime 容器；
+  - 新容器挂载新 revision 的快照启动。
+- Runtime 页提示改为“应用并重启会重启托管 Runtime 容器；容器只读挂载 active revision”。
+
+**验证**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- 前端 typecheck/test/build 通过。
+- Docker 实测：
+  - `revision-demo` 的 Runtime 容器只读挂载 `data/revisions/<source_hash>`。
+  - workspace 容器仍挂载 `data/workspaces/revision-demo/current`。
+  - 修改 current 文件后，未 apply 的 Runtime 容器内容仍是旧 revision。
+  - 创建 revision → `apply?restart=true` 后，新容器挂载新的 source hash。
+  - daemon 恢复 online/healthy。
+
+**限制**
+
+- venv 仍是开发态挂载，不是生产依赖构建。
+- runtime 容器和 workspace 容器的资源配额相同；后续可以分别配置。
+- 外部 Runtime adoption、内置 clone、孤儿容器 reconcile 尚未实现。
 
 ---
 

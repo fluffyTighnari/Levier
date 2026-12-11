@@ -13,13 +13,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/fluffyTighnari/levier/internal/runtime/sandbox"
+	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
 )
+
+// RevisionResolver resolves the source hash for one active revision.
+type RevisionResolver interface {
+	GetRuntimeRevision(ctx context.Context, runtimeName, revisionID string) (register.RuntimeRevision, error)
+}
 
 const (
 	// LabelManaged identifies containers managed by the control plane.
@@ -47,19 +54,22 @@ var (
 
 // Options configures the Runtime container manager.
 type Options struct {
-	Enabled           bool
-	Image             string
-	GatewayAddr       string
-	Token             string
-	Network           string
-	HostWorkspaceRoot string
-	ContainerPrefix   string
-	InstancePrefix    string
-	User              string
-	WorkspaceUser     string
-	MemoryBytes       int64
-	NanoCPUs          int64
-	PIDsLimit         int64
+	Enabled              bool
+	Image                string
+	GatewayAddr          string
+	Token                string
+	Network              string
+	HostWorkspaceRoot    string
+	HostRevisionRoot     string
+	ControlWorkspaceRoot string
+	ContainerPrefix      string
+	InstancePrefix       string
+	User                 string
+	WorkspaceUser        string
+	MemoryBytes          int64
+	NanoCPUs             int64
+	PIDsLimit            int64
+	Revisions            RevisionResolver
 }
 
 // TerminalSession is one interactive shell attached to a workspace container.
@@ -92,6 +102,8 @@ func New(dockerHost, dockerAPIVersion string, opts Options) (*Manager, error) {
 	opts.Image = strings.TrimSpace(opts.Image)
 	opts.GatewayAddr = strings.TrimSpace(opts.GatewayAddr)
 	opts.HostWorkspaceRoot = strings.TrimSpace(opts.HostWorkspaceRoot)
+	opts.HostRevisionRoot = strings.TrimSpace(opts.HostRevisionRoot)
+	opts.ControlWorkspaceRoot = strings.TrimSpace(opts.ControlWorkspaceRoot)
 	if opts.Image == "" {
 		return nil, fmt.Errorf("runtimecontainer: image is required")
 	}
@@ -103,6 +115,12 @@ func New(dockerHost, dockerAPIVersion string, opts Options) (*Manager, error) {
 	}
 	if opts.HostWorkspaceRoot == "" {
 		return nil, fmt.Errorf("runtimecontainer: host workspace root is required")
+	}
+	if opts.HostRevisionRoot == "" {
+		return nil, fmt.Errorf("runtimecontainer: host revision root is required")
+	}
+	if opts.Revisions == nil {
+		return nil, fmt.Errorf("runtimecontainer: revision resolver is required")
 	}
 	opts.ContainerPrefix = defaultString(opts.ContainerPrefix, "levier-runtime-")
 	opts.InstancePrefix = defaultString(opts.InstancePrefix, "runtime-")
@@ -132,12 +150,22 @@ func (m *Manager) Enabled() bool {
 	return m != nil && m.provider != nil && m.opts.Enabled
 }
 
-// Ensure starts the Runtime container if it is not already running. A stopped
-// container is removed and recreated so the workspace bind and revision label
-// are always current.
+// Ensure starts the Runtime container if it is not already running. The
+// container mounts the active revision read-only; the writable workspace is
+// owned by the separate workspace container.
 func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Status, error) {
 	if !m.Enabled() {
 		return Status{}, ErrDisabled
+	}
+	if strings.TrimSpace(runtime.ActiveRevisionID) == "" {
+		return Status{}, fmt.Errorf("runtimecontainer: runtime %s has no active revision", runtime.RuntimeName)
+	}
+	revision, err := m.opts.Revisions.GetRuntimeRevision(ctx, runtime.RuntimeName, runtime.ActiveRevisionID)
+	if err != nil {
+		return Status{}, fmt.Errorf("runtimecontainer: resolve active revision: %w", err)
+	}
+	if strings.TrimSpace(revision.SourceHash) == "" {
+		return Status{}, fmt.Errorf("runtimecontainer: revision %s has no source hash", runtime.ActiveRevisionID)
 	}
 	name := m.containerName(runtime.RuntimeName)
 	if status, err := m.statusByName(ctx, runtime.RuntimeName, name); err == nil {
@@ -151,7 +179,18 @@ func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Sta
 		return Status{}, err
 	}
 
-	hostWorkspace := filepath.Join(m.opts.HostWorkspaceRoot, runtime.RuntimeName, "current")
+	hostRevision := filepath.Join(m.opts.HostRevisionRoot, revision.SourceHash)
+	mounts := []sandbox.ContainerMount{{
+		Type: "bind", Source: hostRevision, Target: WorkspacePath, ReadOnly: true,
+	}}
+	if m.workspaceVenvExists(runtime.RuntimeName) {
+		mounts = append(mounts, sandbox.ContainerMount{
+			Type:     "bind",
+			Source:   filepath.Join(m.opts.HostWorkspaceRoot, runtime.RuntimeName, "current", ".venv"),
+			Target:   "/venv",
+			ReadOnly: true,
+		})
+	}
 	env := m.runtimeEnv(runtime)
 	labels := map[string]string{
 		LabelManaged:  ManagedRuntime,
@@ -160,18 +199,14 @@ func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Sta
 		LabelRole:     "runtime",
 	}
 	containerID, err := m.provider.LaunchContainer(ctx, sandbox.ContainerSpec{
-		Image:      m.opts.Image,
-		Name:       name,
-		User:       m.opts.User,
-		WorkingDir: WorkspacePath,
-		Entrypoint: []string{"/bin/sh", "-c", runtimeEntrypoint(runtime.Entrypoint)},
-		Env:        env,
-		Labels:     labels,
-		Mounts: []sandbox.ContainerMount{{
-			Type:   "bind",
-			Source: hostWorkspace,
-			Target: WorkspacePath,
-		}},
+		Image:          m.opts.Image,
+		Name:           name,
+		User:           m.opts.User,
+		WorkingDir:     WorkspacePath,
+		Entrypoint:     []string{"/bin/sh", "-c", runtimeEntrypoint(runtime.Entrypoint)},
+		Env:            env,
+		Labels:         labels,
+		Mounts:         mounts,
 		MemoryBytes:    m.opts.MemoryBytes,
 		NanoCPUs:       m.opts.NanoCPUs,
 		PIDsLimit:      m.opts.PIDsLimit,
@@ -192,6 +227,14 @@ func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Sta
 		Running:     true,
 		Revision:    runtime.ActiveRevisionID,
 	}, nil
+}
+
+func (m *Manager) workspaceVenvExists(runtimeName string) bool {
+	if strings.TrimSpace(m.opts.ControlWorkspaceRoot) == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(m.opts.ControlWorkspaceRoot, runtimeName, "current", ".venv"))
+	return err == nil && info.IsDir()
 }
 
 // Stop force-removes the Runtime container.
@@ -296,7 +339,7 @@ func (m *Manager) workspaceContainerName(runtimeName string) string {
 }
 
 func runtimeEntrypoint(entrypoint string) string {
-	script := WorkspacePath + "/.venv/bin/python"
+	script := "/venv/bin/python"
 	fallback := "python"
 	target := WorkspacePath + "/" + filepath.ToSlash(entrypoint)
 	return fmt.Sprintf(

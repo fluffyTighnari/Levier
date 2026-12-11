@@ -143,6 +143,9 @@ runtime:
   # Absolute path on the Docker host that contains <runtime>/current.
   # Compose sets this from the repository's data/workspaces directory.
   host_workspace_root: ""
+  # Absolute path on the Docker host that contains immutable <source_hash>
+  # revision snapshots. Compose sets this from data/revisions.
+  host_revision_root: ""
   container_prefix: "levier-runtime-"
   instance_prefix: "runtime-"
   user: "65534:65534"

@@ -568,18 +568,21 @@ func runServer(args []string) {
 	}
 	runtimeStore := runtimestore.New(pool)
 	runtimeContainers, err := runtimecontainer.New(cfg.Runtime.DockerHost, cfg.Runtime.DockerAPIVersion, runtimecontainer.Options{
-		Enabled:           cfg.Runtime.Enabled,
-		Image:             cfg.Runtime.Image,
-		GatewayAddr:       cfg.Runtime.GatewayAddr,
-		Token:             cfg.Runtime.Token,
-		Network:           cfg.Runtime.Network,
-		HostWorkspaceRoot: cfg.Runtime.HostWorkspaceRoot,
-		ContainerPrefix:   cfg.Runtime.ContainerPrefix,
-		InstancePrefix:    cfg.Runtime.InstancePrefix,
-		User:              cfg.Runtime.User,
-		MemoryBytes:       cfg.Runtime.MemoryBytes,
-		NanoCPUs:          cfg.Runtime.NanoCPUs,
-		PIDsLimit:         cfg.Runtime.PIDsLimit,
+		Enabled:              cfg.Runtime.Enabled,
+		Image:                cfg.Runtime.Image,
+		GatewayAddr:          cfg.Runtime.GatewayAddr,
+		Token:                cfg.Runtime.Token,
+		Network:              cfg.Runtime.Network,
+		HostWorkspaceRoot:    cfg.Runtime.HostWorkspaceRoot,
+		HostRevisionRoot:     cfg.Runtime.HostRevisionRoot,
+		ControlWorkspaceRoot: filepath.Join(workspaceManager.Root(), "workspaces"),
+		ContainerPrefix:      cfg.Runtime.ContainerPrefix,
+		InstancePrefix:       cfg.Runtime.InstancePrefix,
+		User:                 cfg.Runtime.User,
+		MemoryBytes:          cfg.Runtime.MemoryBytes,
+		NanoCPUs:             cfg.Runtime.NanoCPUs,
+		PIDsLimit:            cfg.Runtime.PIDsLimit,
+		Revisions:            registry,
 	})
 	if err != nil {
 		logger.Error("initialize runtime container manager failed", "err", err)

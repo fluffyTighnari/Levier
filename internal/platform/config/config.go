@@ -53,6 +53,7 @@ type RuntimeConfig struct {
 	DockerAPIVersion  string `yaml:"docker_api_version"`
 	Network           string `yaml:"network"`
 	HostWorkspaceRoot string `yaml:"host_workspace_root"`
+	HostRevisionRoot  string `yaml:"host_revision_root"`
 	ContainerPrefix   string `yaml:"container_prefix"`
 	InstancePrefix    string `yaml:"instance_prefix"`
 	User              string `yaml:"user"`
@@ -531,6 +532,7 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_DOCKER_API_VERSION", &cfg.Runtime.DockerAPIVersion)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_NETWORK", &cfg.Runtime.Network)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT", &cfg.Runtime.HostWorkspaceRoot)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT", &cfg.Runtime.HostRevisionRoot)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_PREFIX", &cfg.Runtime.ContainerPrefix)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_INSTANCE_PREFIX", &cfg.Runtime.InstancePrefix)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_USER", &cfg.Runtime.User)
@@ -865,6 +867,9 @@ func (c Config) Validate() error {
 		}
 		if strings.TrimSpace(c.Runtime.HostWorkspaceRoot) == "" {
 			problems = append(problems, "runtime.host_workspace_root is required when runtime containers are enabled")
+		}
+		if strings.TrimSpace(c.Runtime.HostRevisionRoot) == "" {
+			problems = append(problems, "runtime.host_revision_root is required when runtime containers are enabled")
 		}
 	}
 	switch strings.ToLower(c.Log.Level) {

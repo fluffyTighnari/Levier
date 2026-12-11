@@ -10,14 +10,26 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
 )
 
+type fakeRevisionResolver struct{}
+
+func (fakeRevisionResolver) GetRuntimeRevision(context.Context, string, string) (register.RuntimeRevision, error) {
+	return register.RuntimeRevision{SourceHash: "abc123"}, nil
+}
+
 func TestEnsureLaunchesWorkspaceContainer(t *testing.T) {
+	controlRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(controlRoot, "demo", "current", ".venv"), 0o755); err != nil {
+		t.Fatalf("create test venv: %v", err)
+	}
 	var created map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -40,12 +52,15 @@ func TestEnsureLaunchesWorkspaceContainer(t *testing.T) {
 	defer server.Close()
 
 	manager, err := New(server.URL, "v1.44", Options{
-		Enabled:           true,
-		Image:             "levier-runtime:test",
-		GatewayAddr:       "levier:9090",
-		Token:             "runtime-token",
-		Network:           "levier-mvp_default",
-		HostWorkspaceRoot: filepath.Join("host", "workspaces"),
+		Enabled:              true,
+		Image:                "levier-runtime:test",
+		GatewayAddr:          "levier:9090",
+		Token:                "runtime-token",
+		Network:              "levier-mvp_default",
+		HostWorkspaceRoot:    filepath.Join("host", "workspaces"),
+		HostRevisionRoot:     filepath.Join("host", "revisions"),
+		ControlWorkspaceRoot: controlRoot,
+		Revisions:            fakeRevisionResolver{},
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -94,12 +109,32 @@ func TestEnsureLaunchesWorkspaceContainer(t *testing.T) {
 		t.Fatalf("host config = %+v", hostConfig)
 	}
 	mounts, _ := hostConfig["Mounts"].([]any)
-	if len(mounts) != 1 {
+	if len(mounts) != 2 {
 		t.Fatalf("mounts = %+v", mounts)
 	}
 	mount := mounts[0].(map[string]any)
-	if mount["Target"] != "/workspace" || !strings.Contains(mount["Source"].(string), filepath.Join("demo", "current")) {
-		t.Fatalf("mount = %+v", mount)
+	if mount["Target"] != "/workspace" || !strings.Contains(mount["Source"].(string), filepath.Join("revisions", "abc123")) ||
+		mount["ReadOnly"] != true {
+		t.Fatalf("revision mount = %+v", mount)
+	}
+	venv := mounts[1].(map[string]any)
+	if venv["Target"] != "/venv" || venv["ReadOnly"] != true {
+		t.Fatalf("venv mount = %+v", venv)
+	}
+}
+
+func TestEnsureRequiresActiveRevision(t *testing.T) {
+	manager, err := New("tcp://127.0.0.1:1", "v1.44", Options{
+		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:9090",
+		Token: "runtime-token", Network: "levier_default",
+		HostWorkspaceRoot: "host/workspaces", HostRevisionRoot: "host/revisions",
+		Revisions: fakeRevisionResolver{},
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if _, err := manager.Ensure(context.Background(), runtimestore.Runtime{RuntimeName: "demo"}); err == nil {
+		t.Fatal("Ensure() without active revision succeeded")
 	}
 }
 

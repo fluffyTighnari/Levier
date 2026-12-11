@@ -180,6 +180,7 @@ func TestApplyEnv(t *testing.T) {
 		"LEVIER_RUNTIME_CONTAINER_TOKEN":               "runtime-token",
 		"LEVIER_RUNTIME_CONTAINER_NETWORK":             "levier_default",
 		"LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT": "D:/workspaces",
+		"LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT":  "D:/revisions",
 		"LEVIER_RUNTIME_CONTAINER_MEMORY_BYTES":        "268435456",
 		"LEVIER_RUNTIME_CONTAINER_NANO_CPUS":           "500000000",
 		"LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT":          "128",
@@ -230,6 +231,7 @@ func TestApplyEnv(t *testing.T) {
 	if !cfg.Runtime.Enabled || cfg.Runtime.Image != "levier-runtime:test" ||
 		cfg.Runtime.GatewayAddr != "levier:9090" || cfg.Runtime.Token != "runtime-token" ||
 		cfg.Runtime.Network != "levier_default" || cfg.Runtime.HostWorkspaceRoot != "D:/workspaces" ||
+		cfg.Runtime.HostRevisionRoot != "D:/revisions" ||
 		cfg.Runtime.MemoryBytes != 268435456 || cfg.Runtime.NanoCPUs != 500000000 ||
 		cfg.Runtime.PIDsLimit != 128 {
 		t.Fatalf("Runtime = %+v", cfg.Runtime)

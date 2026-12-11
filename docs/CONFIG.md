@@ -431,7 +431,8 @@ data/revisions/<source_hash>/
 ### 5.5 Runtime 容器
 
 `runtime.enabled=true` 时，控制面会为 `execution_kind=container` 的 Runtime 创建一个长期
-运行的容器。容器只挂载该 Runtime 的 `current` 目录，并注册为普通 Runtime daemon。
+运行的容器。Runtime 容器只读挂载 active revision；workspace 容器单独挂载可写 `current`，
+用于终端和依赖安装。两者都注册/服务于普通 Runtime daemon。
 
 | YAML | 环境变量 | 类型 | 默认 | 说明 |
 |---|---|---|---|---|
@@ -442,6 +443,7 @@ data/revisions/<source_hash>/
 | `runtime.docker_host` | `LEVIER_RUNTIME_CONTAINER_DOCKER_HOST` | string | 空 | Docker Engine / socket proxy |
 | `runtime.network` | `LEVIER_RUNTIME_CONTAINER_NETWORK` | string | 空 | 容器加入的网络 |
 | `runtime.host_workspace_root` | `LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT` | path | 空 | Docker 宿主上的 `data/workspaces` 绝对路径 |
+| `runtime.host_revision_root` | `LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT` | path | 空 | Docker 宿主上的 `data/revisions` 绝对路径 |
 | `runtime.container_prefix` | `LEVIER_RUNTIME_CONTAINER_PREFIX` | string | `levier-runtime-` | 容器名前缀 |
 | `runtime.instance_prefix` | `LEVIER_RUNTIME_CONTAINER_INSTANCE_PREFIX` | string | `runtime-` | daemon instance id 前缀 |
 | `runtime.user` | `LEVIER_RUNTIME_CONTAINER_USER` | string | `65534:65534` | 容器运行用户 |
@@ -450,18 +452,20 @@ data/revisions/<source_hash>/
 | `runtime.pids_limit` | `LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT` | int64 | 256 | PID 上限 |
 
 Compose 使用 `docker-socket-proxy`，只开放容器、镜像、卷、网络和 POST/DELETE，
-不开放 exec/build。托管容器挂载：
+以及 workspace 终端需要的 exec。托管容器挂载：
 
 ```text
-<runtime.host_workspace_root>/<runtime_name>/current -> /workspace
+Runtime:  <runtime.host_revision_root>/<source_hash> -> /workspace   (ro)
+Workspace: <runtime.host_workspace_root>/<runtime_name>/current -> /workspace (rw)
+venv:     <runtime.host_workspace_root>/<runtime_name>/current/.venv -> /venv (ro, if present)
 ```
 
 容器以 `python /workspace/<entrypoint>` 启动，通过环境变量获得 Gateway 地址、token、
 runtime name 和并发数；不提供 inbound 端口。`apply?restart=true` 对容器 Runtime
 直接启动/重启容器，不再要求宿主机批准。
 
-限制：当前 workspace 和 Runtime 进程在同一个容器内，依赖必须已在基础镜像中；终端、
-`pip install`、workspace/runtime 双容器拆分属于 P2。
+限制：Runtime 容器只读挂载 revision，修改 workspace 后必须 apply/restart；终端和依赖安装属于
+开发态，生产依赖仍建议 lockfile/派生镜像。workspace 容器以 root 运行以便写文件。
 
 **Workspace 容器与终端（P2 初版）**
 
