@@ -151,6 +151,65 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 	}
 }
 
+func TestHeartbeatAcceptsWindowsExitCode(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	if _, _, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Specs:    []Spec{{Name: "counter", Kind: "app"}},
+	}, time.Minute); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	exitCode := int(^uint32(0))
+	if _, processes, err := store.Heartbeat(ctx, Heartbeat{
+		RunnerID:  "host-1",
+		Processes: []ProcessStatus{{Name: "counter", ActualState: StateFailed, ExitCode: &exitCode}},
+	}, time.Minute); err != nil {
+		t.Fatalf("Heartbeat() error = %v", err)
+	} else if len(processes) != 1 || processes[0].ExitCode == nil || *processes[0].ExitCode != exitCode {
+		t.Fatalf("processes = %+v", processes)
+	}
+}
+
+func TestHeartbeatClearsStaleStopFieldsOnRestart(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	if _, _, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Specs:    []Spec{{Name: "counter", Kind: "app"}},
+	}, time.Minute); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	stoppedAt := time.Now().UTC().Add(-time.Minute)
+	exitCode := 7
+	if _, _, err := store.Heartbeat(ctx, Heartbeat{
+		RunnerID: "host-1",
+		Processes: []ProcessStatus{{
+			Name: "counter", ActualState: StateFailed, ExitCode: &exitCode,
+			LastError: "boom", StoppedAt: &stoppedAt,
+		}},
+	}, time.Minute); err != nil {
+		t.Fatalf("failed heartbeat error = %v", err)
+	}
+	startedAt := time.Now().UTC()
+	_, processes, err := store.Heartbeat(ctx, Heartbeat{
+		RunnerID: "host-1",
+		Processes: []ProcessStatus{{
+			Name: "counter", ActualState: StateRunning, PID: 123, StartedAt: &startedAt,
+		}},
+	}, time.Minute)
+	if err != nil {
+		t.Fatalf("running heartbeat error = %v", err)
+	}
+	process := processes[0]
+	if process.ExitCode != nil || process.LastError != "" || process.StoppedAt != nil {
+		t.Fatalf("stale fields survived restart: %+v", process)
+	}
+	if process.StartedAt == nil || process.StartedAt.Sub(startedAt).Abs() > time.Millisecond {
+		t.Fatalf("started_at = %v, want ~%v", process.StartedAt, startedAt)
+	}
+}
+
 func TestRunnerOfflineAndValidation(t *testing.T) {
 	store := New(testPool(t))
 	ctx := context.Background()

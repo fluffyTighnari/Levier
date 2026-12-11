@@ -126,6 +126,15 @@ levier runner --config runner.yaml \
 - The control plane must configure the same `runner.token` / `LEVIER_RUNNER_TOKEN`.
 - Start/stop is available from the Runners page; the runner keeps the approved
   command, cwd, and environment locally.
+- `restart: never|on-failure|always` selects supervisor restart behavior per
+  spec. `restart_backoff` and `restart_max_backoff` bound the exponential delay.
+- `--log-file PATH` appends runner diagnostics to a file; useful when the runner
+  is started by a service manager.
+- `levier runner service install --config runner.yaml` installs an OS service
+  (Windows SCM or Linux systemd). `status` and `uninstall` manage it. Installing
+  a system service requires root/administrator; Linux supports `--user` for a
+  per-user unit. `--service-name` is an internal startup flag used by the
+  installed service.
 
 ## Common flags
 

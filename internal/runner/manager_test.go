@@ -77,14 +77,31 @@ func (l *fakeLauncher) startedCount() int {
 
 func testManager(t *testing.T) (*Manager, *fakeLauncher) {
 	t.Helper()
-	launcher := &fakeLauncher{}
-	manager := NewManager([]Spec{{
+	return testManagerWithSpec(t, Spec{
 		Name:    "counter",
 		Kind:    "app",
 		Command: []string{"python", "app.py"},
 		Cwd:     ".",
-	}}, launcher, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	})
+}
+
+func testManagerWithSpec(t *testing.T, spec Spec) (*Manager, *fakeLauncher) {
+	t.Helper()
+	launcher := &fakeLauncher{}
+	manager := NewManager([]Spec{spec}, launcher, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return manager, launcher
+}
+
+func waitForStarts(t *testing.T, launcher *fakeLauncher, want int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if launcher.startedCount() >= want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("started %d times, want %d", launcher.startedCount(), want)
 }
 
 func waitForState(t *testing.T, manager *Manager, want string) {
@@ -144,6 +161,141 @@ func TestManagerDoesNotRestartFailedProcessUntilDesiredChanges(t *testing.T) {
 	waitForState(t, manager, runnerstore.StateRunning)
 	if launcher.startedCount() != 2 {
 		t.Fatalf("start after explicit retry = %d, want 2", launcher.startedCount())
+	}
+}
+
+func TestManagerRestartsFailedProcessOnFailurePolicy(t *testing.T) {
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:              "counter",
+		Kind:              "app",
+		Command:           []string{"python", "app.py"},
+		Cwd:               ".",
+		Restart:           RestartOnFailure,
+		RestartBackoff:    Duration(10 * time.Millisecond),
+		RestartMaxBackoff: Duration(20 * time.Millisecond),
+	})
+	now := time.Now().UTC()
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+	launcher.process.exit <- errors.New("boom")
+	waitForStarts(t, launcher, 2)
+	waitForState(t, manager, runnerstore.StateRunning)
+
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredStopped, UpdatedAt: now.Add(time.Second),
+	}})
+	waitForState(t, manager, runnerstore.StateStopped)
+	time.Sleep(80 * time.Millisecond)
+	if launcher.startedCount() != 2 {
+		t.Fatalf("stopped process restarted: %d starts", launcher.startedCount())
+	}
+}
+
+func TestManagerCleanExitRestartPolicies(t *testing.T) {
+	now := time.Now().UTC()
+	for _, test := range []struct {
+		name    string
+		policy  string
+		restart bool
+	}{
+		{name: "on-failure", policy: RestartOnFailure, restart: false},
+		{name: "always", policy: RestartAlways, restart: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			manager, launcher := testManagerWithSpec(t, Spec{
+				Name:              "counter",
+				Kind:              "app",
+				Command:           []string{"python", "app.py"},
+				Cwd:               ".",
+				Restart:           test.policy,
+				RestartBackoff:    Duration(10 * time.Millisecond),
+				RestartMaxBackoff: Duration(20 * time.Millisecond),
+			})
+			manager.Apply([]runnerstore.ManagedProcess{{
+				Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+			}})
+			waitForState(t, manager, runnerstore.StateRunning)
+			launcher.process.exit <- nil
+			if test.restart {
+				waitForStarts(t, launcher, 2)
+				waitForState(t, manager, runnerstore.StateRunning)
+			} else {
+				waitForState(t, manager, runnerstore.StateExited)
+				time.Sleep(80 * time.Millisecond)
+				if launcher.startedCount() != 1 {
+					t.Fatalf("clean exit restarted: %d starts", launcher.startedCount())
+				}
+			}
+		})
+	}
+}
+
+func TestManagerStopCancelsPendingRestart(t *testing.T) {
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:              "counter",
+		Kind:              "app",
+		Command:           []string{"python", "app.py"},
+		Cwd:               ".",
+		Restart:           RestartOnFailure,
+		RestartBackoff:    Duration(200 * time.Millisecond),
+		RestartMaxBackoff: Duration(200 * time.Millisecond),
+	})
+	now := time.Now().UTC()
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+	launcher.process.exit <- errors.New("boom")
+	waitForState(t, manager, runnerstore.StateFailed)
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredStopped, UpdatedAt: now.Add(time.Second),
+	}})
+	waitForState(t, manager, runnerstore.StateStopped)
+	time.Sleep(300 * time.Millisecond)
+	if launcher.startedCount() != 1 {
+		t.Fatalf("pending restart started after stop: %d starts", launcher.startedCount())
+	}
+}
+
+func TestManagerIgnoresStaleDesiredState(t *testing.T) {
+	manager, launcher := testManager(t)
+	now := time.Now().UTC()
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredStopped, UpdatedAt: now.Add(time.Second),
+	}})
+	waitForState(t, manager, runnerstore.StateStopped)
+
+	// A heartbeat generated before the Stop must not resurrect the process.
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+	}})
+	time.Sleep(50 * time.Millisecond)
+	if launcher.startedCount() != 1 {
+		t.Fatalf("stale running response restarted process: %d starts", launcher.startedCount())
+	}
+
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now.Add(2 * time.Second),
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+	if launcher.startedCount() != 2 {
+		t.Fatalf("new running response did not start: %d starts", launcher.startedCount())
+	}
+
+	// A heartbeat generated before the new Start must not stop it again.
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredStopped, UpdatedAt: now.Add(time.Second),
+	}})
+	time.Sleep(50 * time.Millisecond)
+	if launcher.process == nil || len(launcher.process.terminated) != 0 {
+		t.Fatal("stale stopped response terminated the process")
 	}
 }
 

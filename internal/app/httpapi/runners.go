@@ -166,6 +166,7 @@ func (s *Server) handleRunnerHeartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		s.log.Warn("runner heartbeat failed", "runner_id", request.RunnerID, "err", err)
 		writeErrorCode(w, errs.CodeInternal, "runner heartbeat failed", true)
 		return
 	}
@@ -205,6 +206,7 @@ func (s *Server) handleRunnerLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := store.AppendLogs(r.Context(), strings.TrimSpace(r.PathValue("runner_id")), request.Entries); err != nil {
+		s.log.Warn("append runner logs failed", "runner_id", r.PathValue("runner_id"), "err", err)
 		writeErrorCode(w, errs.CodeInternal, "append runner logs failed", true)
 		return
 	}

@@ -24,6 +24,10 @@ specs:
       # Use an absolute path to the App credentials created by levier init.
       LEVIER_CREDENTIALS: "C:/absolute/path/to/credentials.json"
     stop_timeout: "10s"
+    # Supervisor policy: never (default), on-failure, or always.
+    restart: "on-failure"
+    restart_backoff: "1s"
+    restart_max_backoff: "30s"
 
   - name: "echo-runtime"
     kind: "runtime"
@@ -37,3 +41,6 @@ specs:
       LEVIER_RUNTIME_INSTANCE_ID: "echo-runner-1"
       LEVIER_RUNTIME_TOKEN: "change-me"
     stop_timeout: "10s"
+    restart: "on-failure"
+    restart_backoff: "1s"
+    restart_max_backoff: "30s"

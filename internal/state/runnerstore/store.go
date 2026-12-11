@@ -285,10 +285,17 @@ func (s *Store) Heartbeat(ctx context.Context, heartbeat Heartbeat, ttl time.Dur
 			UPDATE managed_processes SET
 				actual_state = $3,
 				pid = $4,
-				exit_code = $5,
-				last_error = $6,
-				started_at = COALESCE($7, started_at),
-				stopped_at = COALESCE($8, stopped_at),
+				exit_code = CASE WHEN $3 IN ('starting', 'running') THEN NULL::bigint ELSE $5::bigint END,
+				last_error = CASE WHEN $3 IN ('starting', 'running') THEN ''::text ELSE $6::text END,
+				started_at = CASE
+					WHEN $3 = 'running' AND $7::timestamptz IS NOT NULL THEN $7::timestamptz
+					WHEN $3 = 'starting' THEN NULL::timestamptz
+					ELSE COALESCE($7::timestamptz, started_at)
+				END,
+				stopped_at = CASE
+					WHEN $3 IN ('starting', 'running', 'stopping') THEN NULL::timestamptz
+					ELSE COALESCE($8::timestamptz, stopped_at)
+				END,
 				updated_at = now()
 			WHERE runner_id = $1 AND name = $2
 		`, heartbeat.RunnerID, status.Name, status.ActualState, status.PID,

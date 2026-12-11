@@ -18,6 +18,9 @@ import (
 )
 
 func runRunner(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && strings.EqualFold(strings.TrimSpace(args[0]), "service") {
+		return runRunnerService(args[1:], stdout, stderr)
+	}
 	flags := flag.NewFlagSet("runner", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", defaultRunnerConfigValue(), "runner YAML path")
@@ -26,6 +29,8 @@ func runRunner(args []string, stdout, stderr io.Writer) int {
 	tokenFile := flags.String("token-file", "", "file containing the runner token")
 	runnerID := flags.String("id", "", "runner id (overrides runner.yaml)")
 	interval := flags.Duration("interval", 0, "heartbeat interval (overrides runner.yaml)")
+	serviceName := flags.String("service-name", "", "internal: OS service name")
+	logFile := flags.String("log-file", "", "write runner diagnostics to this file")
 	if ok, code := parseFlagSet(flags, args, stdout, stderr); !ok {
 		return code
 	}
@@ -65,12 +70,34 @@ func runRunner(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	loggerWriter := stderr
+	var logHandle *os.File
+	if value := strings.TrimSpace(*logFile); value != "" {
+		file, err := os.OpenFile(value, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			fmt.Fprintf(stderr, "runner: open log file: %v\n", err)
+			return 2
+		}
+		logHandle = file
+		defer logHandle.Close()
+		loggerWriter = file
+	}
+	logger := slog.New(slog.NewTextHandler(loggerWriter, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	hostRunner, err := runner.NewRunner(cfg, logger)
 	if err != nil {
 		fmt.Fprintf(stderr, "runner: %v\n", err)
 		return 2
 	}
+	if handled, err := runner.RunAsService(*serviceName, func(ctx context.Context) error {
+		return hostRunner.Run(ctx)
+	}); handled {
+		if err != nil {
+			fmt.Fprintf(stderr, "runner: service: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -78,7 +105,7 @@ func runRunner(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "server: %s\n", cfg.Server)
 	fmt.Fprintln(stdout, "specs:")
 	for _, spec := range cfg.Specs {
-		fmt.Fprintf(stdout, "  %s (%s)  %s\n", spec.Name, spec.Kind, spec.Cwd)
+		fmt.Fprintf(stdout, "  %s (%s) restart=%s  %s\n", spec.Name, spec.Kind, spec.RestartPolicy(), spec.Cwd)
 	}
 	fmt.Fprintln(stdout, "approval is local: only these specs can be started or stopped")
 	if err := hostRunner.Run(ctx); err != nil {

@@ -345,6 +345,19 @@ Runner 端点使用独立 token，不复用 Admin token。
 宿主机端 `runner.yaml` 使用同一 token，并声明本机已批准的 specs。控制面只保存
 `spec_hash`、期望状态和实际状态，不保存 command/cwd/env。
 
+Runner 规格的监督选项：
+
+| YAML | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `restart` | string | `never` | `never`、`on-failure`、`always` |
+| `restart_backoff` | duration | `1s` | 首次自动重启延迟 |
+| `restart_max_backoff` | duration | `30s` | 指数退避上限；进程稳定运行 1 分钟后重置 |
+
+`levier runner service install|status|uninstall` 安装 OS 服务（Windows SCM 或
+Linux systemd）。Windows 默认 LocalSystem，服务账号没有登录用户的 PATH/venv，
+spec 应使用解释器绝对路径；Linux 的 `--user` 安装用户级 unit。服务参数只包含
+绝对配置路径、服务名和可选日志文件，不包含 runner token。
+
 ### 5.3 Runtime 工作区
 
 `workspace.root` 下的 `workspaces/` 和 `revisions/` 是 Runtime 编辑的持久化目录。

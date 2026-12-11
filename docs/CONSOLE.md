@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M6.1 工作区与不可变版本已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -476,6 +476,61 @@ go test ./internal/state/runnerstore -run TestRunner
 
 - `examples/counter_agent/app.py` 可作为 App 规格；需要提供 `LEVIER_CREDENTIALS` 和 `LEVIER_SERVER`。
 - 启动后 Apps 页在线；停止后 probe 显示本地工具 App 未连接。
+
+**配置示例**
+
+见仓库根目录 `runner.example.yaml`。控制面需要共享 runner token：
+
+```yaml
+runner:
+  token: "change-me"
+  lease_ttl: "30s"
+```
+
+#### M5.5 Runner 加固
+
+**已实现（2026-12-11）**
+
+- **自动重启策略**：每个 spec 新增 `restart`、`restart_backoff`、`restart_max_backoff`。
+  - `restart: never`（默认）保持 M5 行为：失败后等待新的 Start。
+  - `restart: on-failure` 在非零退出或启动失败后自动重启。
+  - `restart: always` 连正常退出也重启。
+  - 指数退避从 `restart_backoff`（默认 1s）增长到 `restart_max_backoff`（默认 30s）；进程连续运行满 1 分钟后重置退避。
+  - 显式 Stop、desired stopped、Runner 关闭都会取消待执行的重启；新的 Start 会立即重试并重置退避。
+- **退出码修复**：迁移 `0032_managed_process_exit_code_bigint.sql` 把 `managed_processes.exit_code` 改为 `BIGINT`，避免 Windows `0xffffffff` 退出码让心跳返回 500。
+- **OS 服务**：新增 `levier runner service install|uninstall|status`。
+  - Windows 使用服务控制管理器，服务进程通过 `svc.Run` 响应 Stop/Shutdown；安装需管理员权限，默认 LocalSystem。可用 `sc.exe config` 改为用户账号。
+  - 服务账号没有登录用户的 PATH/venv 环境；spec 建议使用解释器绝对路径，或把服务改为用户账号。
+  - Linux 生成 systemd unit；默认系统服务（root），`--user` 安装用户级 unit。
+  - 安装时把绝对 `--config`、`--service-name` 和可选 `--log-file` 写入服务参数；Windows 默认把 Runner 自身诊断写到 `runner.log`。
+  - `runner --service-name` 是服务启动时使用的内部参数；普通前台运行忽略它。
+- **App 规格 e2e**：`examples/counter_agent/app.py` 通过 Runner 启动后连接控制面；`POST /admin/probes` 的 `app.connected` 为真。强杀进程后 Runner 按 `on-failure` 策略重启并产生新 PID。
+
+**验收**
+
+```sh
+go test ./internal/runner -run 'TestManagerRestart|TestManagerCleanExit|TestManagerStopCancels'
+go test ./cmd/levier -run TestRunnerService
+go build ./cmd/levier
+GOOS=linux GOARCH=amd64 go build -o /tmp/levier-linux ./cmd/levier
+
+# 前台（当前用户环境，适合开发）
+levier runner --config runner.yaml
+
+# 安装为 OS 服务（root / 管理员）
+levier runner service install --config runner.yaml
+levier runner service status
+levier runner service uninstall
+```
+
+```yaml
+specs:
+  - name: "counter-agent"
+    kind: "app"
+    restart: "on-failure"
+    restart_backoff: "1s"
+    restart_max_backoff: "30s"
+```
 
 **配置示例**
 

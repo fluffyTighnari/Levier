@@ -42,13 +42,25 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 
 // Spec is one locally approved process launch specification.
 type Spec struct {
-	Name        string            `yaml:"name" json:"name"`
-	Kind        string            `yaml:"kind" json:"kind"`
-	Command     []string          `yaml:"command" json:"command"`
-	Cwd         string            `yaml:"cwd" json:"cwd"`
-	Env         map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
-	StopTimeout Duration          `yaml:"stop_timeout,omitempty" json:"-"`
+	Name              string            `yaml:"name" json:"name"`
+	Kind              string            `yaml:"kind" json:"kind"`
+	Command           []string          `yaml:"command" json:"command"`
+	Cwd               string            `yaml:"cwd" json:"cwd"`
+	Env               map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
+	StopTimeout       Duration          `yaml:"stop_timeout,omitempty" json:"-"`
+	Restart           string            `yaml:"restart,omitempty" json:"restart,omitempty"`
+	RestartBackoff    Duration          `yaml:"restart_backoff,omitempty" json:"-"`
+	RestartMaxBackoff Duration          `yaml:"restart_max_backoff,omitempty" json:"-"`
 }
+
+const (
+	// RestartNever leaves a crashed process stopped until an operator starts it.
+	RestartNever = "never"
+	// RestartOnFailure restarts only non-zero exits.
+	RestartOnFailure = "on-failure"
+	// RestartAlways restarts every exit, including a clean one.
+	RestartAlways = "always"
+)
 
 // StopTimeoutValue returns the configured stop timeout or ten seconds.
 func (s Spec) StopTimeoutValue() time.Duration {
@@ -58,22 +70,90 @@ func (s Spec) StopTimeoutValue() time.Duration {
 	return 10 * time.Second
 }
 
+// RestartPolicy returns the normalized restart policy.
+func (s Spec) RestartPolicy() string {
+	switch strings.ToLower(strings.TrimSpace(s.Restart)) {
+	case RestartOnFailure, "on_failure", "onfailure":
+		return RestartOnFailure
+	case RestartAlways:
+		return RestartAlways
+	default:
+		return RestartNever
+	}
+}
+
+// RestartBackoffValue returns the initial restart delay.
+func (s Spec) RestartBackoffValue() time.Duration {
+	if s.RestartBackoff.Std() > 0 {
+		return s.RestartBackoff.Std()
+	}
+	return time.Second
+}
+
+// RestartMaxBackoffValue returns the maximum restart delay.
+func (s Spec) RestartMaxBackoffValue() time.Duration {
+	maximum := s.RestartMaxBackoff.Std()
+	if maximum <= 0 {
+		maximum = 30 * time.Second
+	}
+	if maximum < s.RestartBackoffValue() {
+		return s.RestartBackoffValue()
+	}
+	return maximum
+}
+
+// RestartDelay returns the exponential backoff for a zero-based attempt.
+func (s Spec) RestartDelay(attempt int) time.Duration {
+	if attempt < 0 {
+		attempt = 0
+	}
+	delay := s.RestartBackoffValue()
+	for step := 0; step < attempt; step++ {
+		if delay >= s.RestartMaxBackoffValue() {
+			return s.RestartMaxBackoffValue()
+		}
+		delay *= 2
+	}
+	if delay > s.RestartMaxBackoffValue() {
+		return s.RestartMaxBackoffValue()
+	}
+	return delay
+}
+
+// ShouldRestart reports whether this exit matches the policy.
+func (s Spec) ShouldRestart(failed bool) bool {
+	switch s.RestartPolicy() {
+	case RestartAlways:
+		return true
+	case RestartOnFailure:
+		return failed
+	default:
+		return false
+	}
+}
+
 // Hash returns the stable hash reported to the control plane.
 func (s Spec) Hash() string {
 	canonical := struct {
-		Name        string            `json:"name"`
-		Kind        string            `json:"kind"`
-		Command     []string          `json:"command"`
-		Cwd         string            `json:"cwd"`
-		Env         map[string]string `json:"env,omitempty"`
-		StopTimeout string            `json:"stop_timeout"`
+		Name              string            `json:"name"`
+		Kind              string            `json:"kind"`
+		Command           []string          `json:"command"`
+		Cwd               string            `json:"cwd"`
+		Env               map[string]string `json:"env,omitempty"`
+		StopTimeout       string            `json:"stop_timeout"`
+		Restart           string            `json:"restart"`
+		RestartBackoff    string            `json:"restart_backoff"`
+		RestartMaxBackoff string            `json:"restart_max_backoff"`
 	}{
-		Name:        s.Name,
-		Kind:        s.Kind,
-		Command:     s.Command,
-		Cwd:         s.Cwd,
-		Env:         s.Env,
-		StopTimeout: s.StopTimeoutValue().String(),
+		Name:              s.Name,
+		Kind:              s.Kind,
+		Command:           s.Command,
+		Cwd:               s.Cwd,
+		Env:               s.Env,
+		StopTimeout:       s.StopTimeoutValue().String(),
+		Restart:           s.RestartPolicy(),
+		RestartBackoff:    s.RestartBackoffValue().String(),
+		RestartMaxBackoff: s.RestartMaxBackoffValue().String(),
 	}
 	encoded, _ := json.Marshal(canonical)
 	sum := sha256.Sum256(encoded)
@@ -153,6 +233,25 @@ func LoadConfig(path string) (Config, error) {
 		}
 		if spec.StopTimeout.Std() <= 0 {
 			spec.StopTimeout = Duration(10 * time.Second)
+		}
+		switch strings.ToLower(strings.TrimSpace(spec.Restart)) {
+		case "", RestartNever:
+			spec.Restart = RestartNever
+		case RestartOnFailure:
+			spec.Restart = RestartOnFailure
+		case RestartAlways:
+			spec.Restart = RestartAlways
+		default:
+			return Config{}, fmt.Errorf("spec %q restart must be never, on-failure, or always", spec.Name)
+		}
+		if spec.RestartBackoff.Std() <= 0 {
+			spec.RestartBackoff = Duration(time.Second)
+		}
+		if spec.RestartMaxBackoff.Std() <= 0 {
+			spec.RestartMaxBackoff = Duration(30 * time.Second)
+		}
+		if spec.RestartMaxBackoff.Std() < spec.RestartBackoff.Std() {
+			return Config{}, fmt.Errorf("spec %q restart_max_backoff must be at least restart_backoff", spec.Name)
 		}
 	}
 	return cfg, nil

@@ -33,6 +33,9 @@ specs:
     env:
       LEVIER_SERVER: "http://127.0.0.1:8080"
     stop_timeout: "3s"
+    restart: "on-failure"
+    restart_backoff: "2s"
+    restart_max_backoff: "5s"
 `)
 	cfg, err := LoadConfig(path)
 	if err != nil {
@@ -45,6 +48,18 @@ specs:
 	if spec.StopTimeoutValue() != 3*time.Second {
 		t.Fatalf("stop timeout = %v", spec.StopTimeoutValue())
 	}
+	if spec.RestartPolicy() != RestartOnFailure {
+		t.Fatalf("restart policy = %q", spec.RestartPolicy())
+	}
+	if spec.RestartBackoffValue() != 2*time.Second || spec.RestartMaxBackoffValue() != 5*time.Second {
+		t.Fatalf("restart backoff = %v/%v", spec.RestartBackoffValue(), spec.RestartMaxBackoffValue())
+	}
+	if spec.RestartDelay(0) != 2*time.Second || spec.RestartDelay(1) != 4*time.Second || spec.RestartDelay(2) != 5*time.Second {
+		t.Fatalf("restart delays = %v/%v/%v", spec.RestartDelay(0), spec.RestartDelay(1), spec.RestartDelay(2))
+	}
+	if !spec.ShouldRestart(true) || spec.ShouldRestart(false) {
+		t.Fatal("on-failure policy is wrong")
+	}
 	hash := spec.Hash()
 	if len(hash) != 64 {
 		t.Fatalf("hash = %q", hash)
@@ -52,6 +67,11 @@ specs:
 	spec.Command = append(spec.Command, "--changed")
 	if spec.Hash() == hash {
 		t.Fatal("hash did not change with command")
+	}
+	spec.Command = spec.Command[:len(spec.Command)-1]
+	spec.Restart = RestartAlways
+	if spec.Hash() == hash {
+		t.Fatal("hash did not change with restart policy")
 	}
 }
 
@@ -81,5 +101,18 @@ specs:
 `
 	if _, err := LoadConfig(writeRunnerConfig(t, "token: token\n"+duplicate)); err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Fatalf("duplicate error = %v", err)
+	}
+	invalidRestart := base + `
+    restart: "sometimes"
+`
+	if _, err := LoadConfig(writeRunnerConfig(t, "token: token\n"+invalidRestart)); err == nil || !strings.Contains(err.Error(), "restart") {
+		t.Fatalf("invalid restart error = %v", err)
+	}
+	invalidBackoff := base + `
+    restart_backoff: "5s"
+    restart_max_backoff: "1s"
+`
+	if _, err := LoadConfig(writeRunnerConfig(t, "token: token\n"+invalidBackoff)); err == nil || !strings.Contains(err.Error(), "restart_max_backoff") {
+		t.Fatalf("invalid backoff error = %v", err)
 	}
 }
