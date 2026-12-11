@@ -31,8 +31,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&applied); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if applied != 33 {
-		t.Fatalf("applied migrations = %d, want 33", applied)
+	if applied != 35 {
+		t.Fatalf("applied migrations = %d, want 35", applied)
 	}
 
 	for _, table := range []string{"apps", "app_bindings", "tool_defs", "mcp_server_defs", "daemons", "runs", "run_events", "run_tasks", "sessions", "tool_invocations", "app_mcp_refs", "model_providers", "runners", "managed_processes", "managed_process_logs", "runtime_revisions", "sandbox_tasks"} {

@@ -67,6 +67,7 @@ services:
       # reads the same directories after a locally approved revision is applied.
       - ./data/workspaces:/data/workspaces
       - ./data/revisions:/data/revisions
+      - ./data/approvals:/data/approvals
     # The Admin API stays on loopback. LAN clients use the console service
     # below, which injects the credential server-side.
     ports:

@@ -21,6 +21,12 @@ func runRunner(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && strings.EqualFold(strings.TrimSpace(args[0]), "service") {
 		return runRunnerService(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && strings.EqualFold(strings.TrimSpace(args[0]), "approve") {
+		return runRunnerApprove(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && strings.EqualFold(strings.TrimSpace(args[0]), "revoke") {
+		return runRunnerRevoke(args[1:], stdout, stderr)
+	}
 	flags := flag.NewFlagSet("runner", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", defaultRunnerConfigValue(), "runner YAML path")

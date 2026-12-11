@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/state/register"
+	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 )
 
 // RuntimeRevisionStore is the metadata subset used by the workspace API.
@@ -68,6 +70,9 @@ type AdminRuntimeRevisionView struct {
 	CreatedBy   string     `json:"created_by,omitempty"`
 	AppliedAt   *time.Time `json:"applied_at,omitempty"`
 	AppliedBy   string     `json:"applied_by,omitempty"`
+	Approved    bool       `json:"approved"`
+	ApprovedAt  *time.Time `json:"approved_at,omitempty"`
+	ApprovedBy  string     `json:"approved_by,omitempty"`
 }
 
 // AdminRuntimeRevisionListResponse is GET /admin/runtimes/{name}/revisions.
@@ -78,9 +83,11 @@ type AdminRuntimeRevisionListResponse struct {
 
 // AdminRuntimeRevisionActionResponse is apply/rollback output.
 type AdminRuntimeRevisionActionResponse struct {
-	Revision           AdminRuntimeRevisionView `json:"revision"`
-	PreviousRevisionID string                   `json:"previous_revision_id,omitempty"`
-	Restarted          bool                     `json:"restarted"`
+	Revision           AdminRuntimeRevisionView    `json:"revision"`
+	PreviousRevisionID string                      `json:"previous_revision_id,omitempty"`
+	Restarted          bool                        `json:"restarted"`
+	Process            *runnerstore.ManagedProcess `json:"process,omitempty"`
+	Warning            string                      `json:"warning,omitempty"`
 }
 
 // AdminRuntimeRevisionDiffResponse is one revision diff against another
@@ -233,7 +240,9 @@ func (s *Server) handleAdminRuntimeRevisionCreate(w http.ResponseWriter, r *http
 		writeErrorCode(w, errs.CodeInternal, "create runtime revision failed", true)
 		return
 	}
-	writeJSON(w, http.StatusCreated, runtimeRevisionView(created))
+	view := runtimeRevisionView(created)
+	s.fillRevisionApproval(&view, created.RevisionID)
+	writeJSON(w, http.StatusCreated, view)
 }
 
 func (s *Server) handleAdminRuntimeRevisionList(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +278,9 @@ func (s *Server) handleAdminRuntimeRevisionList(w http.ResponseWriter, r *http.R
 		Revisions: make([]AdminRuntimeRevisionView, 0, len(revisions)),
 	}
 	for _, revision := range revisions {
-		response.Revisions = append(response.Revisions, runtimeRevisionView(revision))
+		view := runtimeRevisionView(revision)
+		s.fillRevisionApproval(&view, revision.RevisionID)
+		response.Revisions = append(response.Revisions, view)
 		if revision.Status == register.RuntimeRevisionActive {
 			response.ActiveRevisionID = revision.RevisionID
 		}
@@ -365,8 +376,55 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 		writeErrorCode(w, errs.CodeBadRequest, "invalid runtime name", false)
 		return
 	}
+	revision, err := store.GetRuntimeRevision(r.Context(), runtimeName, revisionID)
+	if errors.Is(err, register.ErrRuntimeRevisionNotFound) {
+		writeErrorCode(w, errs.CodeRuntimeRevisionNotFound, "runtime revision not found", false)
+		return
+	}
+	if err != nil {
+		writeErrorCode(w, errs.CodeInternal, "get runtime revision failed", true)
+		return
+	}
+
+	restart := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("restart")), "true")
+	manager, workspaceReady := s.workspaceManager()
+	var process *runnerstore.ManagedProcess
+	warning := ""
+	if restart {
+		if !workspaceReady {
+			writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
+			return
+		}
+		if s.cfg.Runners == nil {
+			writeErrorCode(w, errs.CodeNotImplemented, "runner storage is not configured", false)
+			return
+		}
+		_, approved, err := manager.RevisionApproval(revisionID)
+		if err != nil {
+			writeErrorCode(w, errs.CodeInternal, "read revision approval failed", true)
+			return
+		}
+		if !approved {
+			writeErrorCode(w, errs.CodeRevisionNotApproved,
+				fmt.Sprintf("revision %s needs local approval: levier runner approve %s --config runner.yaml", revisionID, revisionID), false)
+			return
+		}
+		selected, selectedWarning, err := s.findRuntimeProcess(r.Context(), runtimeName, strings.TrimSpace(r.URL.Query().Get("runner_id")))
+		if errors.Is(err, runnerstore.ErrProcessNotFound) {
+			writeErrorCode(w, errs.CodeProcessNotFound,
+				fmt.Sprintf("no managed runtime process maps to runtime %q; set runtime_name in runner.yaml", runtimeName), false)
+			return
+		}
+		if err != nil {
+			writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
+			return
+		}
+		process = &selected
+		warning = selectedWarning
+	}
+
 	actorIP, actorNickname := s.bindingActor(r)
-	revision, previous, err := store.ActivateRuntimeRevision(r.Context(), runtimeName, revisionID, revisionActor(actorIP, actorNickname))
+	active, previous, err := store.ActivateRuntimeRevision(r.Context(), runtimeName, revisionID, revisionActor(actorIP, actorNickname))
 	if errors.Is(err, register.ErrRuntimeRevisionNotFound) {
 		writeErrorCode(w, errs.CodeRuntimeRevisionNotFound, "runtime revision not found", false)
 		return
@@ -375,20 +433,86 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 		writeErrorCode(w, errs.CodeInternal, "activate runtime revision failed", true)
 		return
 	}
+	if restart && process != nil {
+		updated, err := s.cfg.Runners.SetRestartRequest(r.Context(), process.RunnerID, process.Name, revisionID, revision.SourceHash)
+		if err != nil {
+			writeErrorCode(w, errs.CodeInternal, "request runner restart failed", true)
+			return
+		}
+		process = &updated
+	}
+	logAction := "runtime_revision." + action
+	if restart {
+		logAction += "_restart"
+	}
 	s.log.Info("admin action",
-		"action", "runtime_revision."+action,
+		"action", logAction,
 		"runtime", runtimeName,
 		"revision_id", revisionID,
 		"previous_revision_id", previous,
+		"restart", restart,
+		"runner_id", processRunnerID(process),
+		"process", processName(process),
 		"actor_ip", actorIP,
 		"actor_nickname", actorNickname,
 		"request_id", r.Header.Get("X-Request-ID"),
 	)
+	view := runtimeRevisionView(active)
+	s.fillRevisionApproval(&view, active.RevisionID)
 	writeJSON(w, http.StatusOK, AdminRuntimeRevisionActionResponse{
-		Revision:           runtimeRevisionView(revision),
+		Revision:           view,
 		PreviousRevisionID: previous,
-		Restarted:          false,
+		Restarted:          restart,
+		Process:            process,
+		Warning:            warning,
 	})
+}
+
+func (s *Server) findRuntimeProcess(ctx context.Context, runtimeName, runnerID string) (runnerstore.ManagedProcess, string, error) {
+	processes, err := s.cfg.Runners.ListProcesses(ctx, runnerstore.ProcessFilter{
+		RunnerID:    runnerID,
+		Kind:        "runtime",
+		RuntimeName: runtimeName,
+	})
+	if err != nil {
+		return runnerstore.ManagedProcess{}, "", fmt.Errorf("list runtime processes: %w", err)
+	}
+	if len(processes) == 0 {
+		return runnerstore.ManagedProcess{}, "", runnerstore.ErrProcessNotFound
+	}
+	if len(processes) > 1 {
+		return runnerstore.ManagedProcess{}, "", fmt.Errorf("multiple runners manage runtime %q; pass runner_id", runtimeName)
+	}
+	process := processes[0]
+	warning := ""
+	runners, err := s.cfg.Runners.ListRunners(ctx)
+	if err == nil {
+		online := false
+		for _, runner := range runners {
+			if runner.RunnerID == process.RunnerID && runner.Online {
+				online = true
+				break
+			}
+		}
+		if !online {
+			warning = "runner is offline; the restart applies when it heartbeats again"
+		}
+	}
+	return process, warning, nil
+}
+
+func processRunnerID(process *runnerstore.ManagedProcess) string {
+	if process == nil {
+		return ""
+	}
+	return process.RunnerID
+}
+
+func processName(process *runnerstore.ManagedProcess) string {
+	if process == nil {
+		return ""
+	}
+	return process.Name
 }
 
 func (s *Server) workspaceManager() (*workspace.Manager, bool) {
@@ -440,6 +564,24 @@ func runtimeRevisionView(revision register.RuntimeRevision) AdminRuntimeRevision
 		AppliedAt:   revision.AppliedAt,
 		AppliedBy:   revision.AppliedBy,
 	}
+}
+
+func (s *Server) fillRevisionApproval(view *AdminRuntimeRevisionView, revisionID string) {
+	if s.cfg.Workspace == nil || view == nil {
+		return
+	}
+	approval, approved, err := s.cfg.Workspace.RevisionApproval(revisionID)
+	if err != nil {
+		s.log.Warn("read revision approval failed", "revision_id", revisionID, "err", err)
+		return
+	}
+	if !approved {
+		return
+	}
+	view.Approved = true
+	view.ApprovedBy = approval.ApprovedBy
+	approvedAt := approval.ApprovedAt
+	view.ApprovedAt = &approvedAt
 }
 
 func revisionActor(actorIP, actorNickname string) string {

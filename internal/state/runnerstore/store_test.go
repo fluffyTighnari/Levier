@@ -60,7 +60,7 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 		Hostname: "localhost",
 		Specs: []Spec{
 			{Name: "counter", Kind: "app", SpecHash: "aaa"},
-			{Name: "echo", Kind: "runtime", SpecHash: "bbb"},
+			{Name: "echo", Kind: "runtime", RuntimeName: "echo1", SpecHash: "bbb"},
 		},
 	}, time.Minute)
 	if err != nil {
@@ -71,6 +71,9 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 	}
 	if len(processes) != 2 {
 		t.Fatalf("processes = %+v", processes)
+	}
+	if processes[1].RuntimeName != "echo1" {
+		t.Fatalf("runtime_name = %q, want echo1", processes[1].RuntimeName)
 	}
 	for _, process := range processes {
 		if process.DesiredState != DesiredStopped || process.ActualState != StateUnknown {
@@ -283,6 +286,29 @@ func TestSandboxTaskLifecycle(t *testing.T) {
 
 	if _, err := store.GetSandboxTask(ctx, "missing"); !errors.Is(err, ErrSandboxTaskNotFound) {
 		t.Fatalf("missing task error = %v", err)
+	}
+}
+
+func TestSetRestartRequest(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	hash := strings.Repeat("a", 64)
+	if _, _, err := store.Register(ctx, Registration{
+		RunnerID: "host-1",
+		Specs:    []Spec{{Name: "echo", Kind: "runtime", RuntimeName: "echo1"}},
+	}, time.Minute); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	process, err := store.SetRestartRequest(ctx, "host-1", "echo", "rev-1", hash)
+	if err != nil {
+		t.Fatalf("SetRestartRequest() error = %v", err)
+	}
+	if process.DesiredState != DesiredRunning || process.RestartRevisionID != "rev-1" ||
+		process.RestartSourceHash != hash || process.RestartRequestedAt == nil {
+		t.Fatalf("process = %+v", process)
+	}
+	if _, err := store.SetRestartRequest(ctx, "host-1", "missing", "rev-1", hash); !errors.Is(err, ErrProcessNotFound) {
+		t.Fatalf("missing process error = %v", err)
 	}
 }
 

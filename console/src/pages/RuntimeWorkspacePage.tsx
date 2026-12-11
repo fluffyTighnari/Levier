@@ -8,6 +8,7 @@ import {
   DifferenceOutlined,
   FolderOpenOutlined,
   HistoryOutlined,
+  LockOutlined,
   Refresh as RefreshIcon,
   SaveOutlined,
   ScienceOutlined,
@@ -245,25 +246,32 @@ export default function RuntimeWorkspacePage() {
     }
   };
 
-  const activate = async (revision: AdminRuntimeRevisionView, action: "apply" | "rollback") => {
-    const question =
+  const activate = async (
+    revision: AdminRuntimeRevisionView,
+    action: "apply" | "rollback",
+    restart: boolean
+  ) => {
+    const base =
       action === "apply"
-        ? "应用只切换 active revision 标记，不会复制文件或重启 Runtime。继续？"
-        : "回滚只切换 active revision 标记，不会复制文件或重启 Runtime。继续？";
+        ? "应用只切换 active revision 标记，不会复制文件或重启 Runtime。"
+        : "回滚只切换 active revision 标记，不会复制文件或重启 Runtime。";
+    const question = restart
+      ? `${base}\n\n应用并重启会把该快照写入 current 工作区，然后让 Runner 重启映射到该 Runtime 的进程。此操作需要本机批准。继续？`
+      : `${base}继续？`;
     if (!window.confirm(question)) {
       return;
     }
-    setBusyAction(`${revision.revision_id}:${action}`);
+    setBusyAction(`${revision.revision_id}:${action}:${restart ? "restart" : "mark"}`);
     try {
+      const query = restart ? "?restart=true" : "";
       const result = await postJSON<AdminRuntimeRevisionActionResponse>(
-        `${runtimeBase(runtimeName)}/revisions/${encodeURIComponent(revision.revision_id)}/${action}`
+        `${runtimeBase(runtimeName)}/revisions/${encodeURIComponent(revision.revision_id)}/${action}${query}`
       );
+      const verb = action === "apply" ? "应用" : "回滚";
+      const suffix = restart ? "并重启" : "";
       setToast({
-        severity: "success",
-        message:
-          action === "apply"
-            ? `已应用 ${result.revision.revision_id}`
-            : `已回滚到 ${result.revision.revision_id}`
+        severity: result.warning ? "warning" : "success",
+        message: `已${verb}${suffix} ${result.revision.revision_id}${result.warning ? `：${result.warning}` : ""}`
       });
       revisions.reload();
       tree.reload();
@@ -560,6 +568,23 @@ export default function RuntimeWorkspacePage() {
                             {revision.revision_id}
                           </Typography>
                           {revisionStatus(revision)}
+                          <Tooltip
+                            title={
+                              revision.approved
+                                ? `本机已于 ${formatDate(revision.approved_at ?? revision.created_at)} 批准${
+                                    revision.approved_by ? `（${revision.approved_by}）` : ""
+                                  }`
+                                : `在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                            }
+                          >
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              color={revision.approved ? "success" : "default"}
+                              icon={revision.approved ? <CheckCircleOutlined /> : <LockOutlined />}
+                              label={revision.approved ? "本机已批准" : "待本机批准"}
+                            />
+                          </Tooltip>
                           <Chip
                             size="small"
                             variant="outlined"
@@ -609,24 +634,65 @@ export default function RuntimeWorkspacePage() {
                         {revision.status === "active" ? (
                           <Chip size="small" color="success" icon={<CheckCircleOutlined />} label="已应用" />
                         ) : revision.status === "superseded" ? (
-                          <Button
-                            size="small"
-                            color="warning"
-                            variant="outlined"
-                            disabled={busyAction.startsWith(revision.revision_id)}
-                            onClick={() => void activate(revision, "rollback")}
-                          >
-                            回滚到此版本
-                          </Button>
+                          <>
+                            <Button
+                              size="small"
+                              color="warning"
+                              variant="outlined"
+                              disabled={busyAction.startsWith(revision.revision_id)}
+                              onClick={() => void activate(revision, "rollback", false)}
+                            >
+                              回滚
+                            </Button>
+                            <Tooltip
+                              title={
+                                revision.approved
+                                  ? "写入 current 工作区并让 Runner 重启对应进程"
+                                  : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                              }
+                            >
+                              <span>
+                                <Button
+                                  size="small"
+                                  color="warning"
+                                  variant="contained"
+                                  disabled={!revision.approved || busyAction.startsWith(revision.revision_id)}
+                                  onClick={() => void activate(revision, "rollback", true)}
+                                >
+                                  回滚并重启
+                                </Button>
+                              </span>
+                            </Tooltip>
+                          </>
                         ) : (
-                          <Button
-                            size="small"
-                            variant="contained"
-                            disabled={busyAction.startsWith(revision.revision_id)}
-                            onClick={() => void activate(revision, "apply")}
-                          >
-                            应用
-                          </Button>
+                          <>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              disabled={busyAction.startsWith(revision.revision_id)}
+                              onClick={() => void activate(revision, "apply", false)}
+                            >
+                              应用
+                            </Button>
+                            <Tooltip
+                              title={
+                                revision.approved
+                                  ? "写入 current 工作区并让 Runner 重启对应进程"
+                                  : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                              }
+                            >
+                              <span>
+                                <Button
+                                  size="small"
+                                  variant="contained"
+                                  disabled={!revision.approved || busyAction.startsWith(revision.revision_id)}
+                                  onClick={() => void activate(revision, "apply", true)}
+                                >
+                                  应用并重启
+                                </Button>
+                              </span>
+                            </Tooltip>
+                          </>
                         )}
                       </Stack>
                     </Stack>
@@ -639,7 +705,8 @@ export default function RuntimeWorkspacePage() {
           {tree.data?.active_revision_id ? (
             <Alert severity="info" icon={<WarningAmberOutlined />}>
               当前 active revision 是 <span className="mono">{tree.data.active_revision_id}</span>。
-              应用/回滚只切换标记；M6.3 才会在宿主机批准后重启 Runtime 使用新代码。
+              “应用并重启”需要宿主机先执行 <span className="mono">levier runner approve &lt;revision&gt; --config runner.yaml</span>；
+              该操作会把快照写入 current 工作区，并按 runner.yaml 的 <span className="mono">runtime_name</span> 重启对应进程。
             </Alert>
           ) : null}
         </Stack>

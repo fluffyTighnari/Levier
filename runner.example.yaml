@@ -44,6 +44,7 @@ specs:
 
   - name: "echo-runtime"
     kind: "runtime"
+    runtime_name: "echo1"
     # Replace this interpreter with the Python environment that has
     # execution/runtime_sdk and execution/echo_runtime installed.
     command: ["python", "-m", "levier_echo_runtime", "--config", "execution/echo_runtime/runtime.yaml"]

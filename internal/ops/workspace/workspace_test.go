@@ -27,6 +27,63 @@ func testManager(t *testing.T) *Manager {
 	return manager
 }
 
+func TestApprovalAndCheckout(t *testing.T) {
+	manager := testManager(t)
+	first, err := manager.WriteFile("demo", "version.txt", "one\n", "")
+	if err != nil {
+		t.Fatalf("WriteFile(one) error = %v", err)
+	}
+	one, err := manager.Snapshot("demo")
+	if err != nil {
+		t.Fatalf("Snapshot(one) error = %v", err)
+	}
+	if _, err := manager.WriteFile("demo", "version.txt", "two\n", first.Hash); err != nil {
+		t.Fatalf("WriteFile(two) error = %v", err)
+	}
+	two, err := manager.Snapshot("demo")
+	if err != nil {
+		t.Fatalf("Snapshot(two) error = %v", err)
+	}
+	if err := manager.CheckoutRevision("demo", one.Hash); err != nil {
+		t.Fatalf("CheckoutRevision(one) error = %v", err)
+	}
+	read, err := manager.ReadFile("demo", "version.txt")
+	if err != nil || read.Content != "one\n" {
+		t.Fatalf("checkout one read = %+v, %v", read, err)
+	}
+	if err := manager.CheckoutRevision("demo", two.Hash); err != nil {
+		t.Fatalf("CheckoutRevision(two) error = %v", err)
+	}
+	read, err = manager.ReadFile("demo", "version.txt")
+	if err != nil || read.Content != "two\n" {
+		t.Fatalf("checkout two read = %+v, %v", read, err)
+	}
+	if err := manager.CheckoutRevision("demo", strings.Repeat("f", 64)); !errors.Is(err, ErrRevisionNotFound) {
+		t.Fatalf("missing checkout error = %v", err)
+	}
+
+	approval, err := manager.ApproveRevision("rev_01TEST", "demo", one.Hash, "alice")
+	if err != nil {
+		t.Fatalf("ApproveRevision() error = %v", err)
+	}
+	if approval.RevisionID != "rev_01TEST" || approval.ApprovedBy != "alice" {
+		t.Fatalf("approval = %+v", approval)
+	}
+	loaded, ok, err := manager.RevisionApproval("rev_01TEST")
+	if err != nil || !ok || loaded.SourceHash != one.Hash {
+		t.Fatalf("RevisionApproval() = %+v, %v, %v", loaded, ok, err)
+	}
+	if err := manager.RevokeRevision("rev_01TEST"); err != nil {
+		t.Fatalf("RevokeRevision() error = %v", err)
+	}
+	if _, ok, err := manager.RevisionApproval("rev_01TEST"); err != nil || ok {
+		t.Fatalf("approval after revoke = %v, %v", ok, err)
+	}
+	if _, err := manager.ApproveRevision("../escape", "demo", one.Hash, "x"); !errors.Is(err, ErrRevisionNotFound) {
+		t.Fatalf("invalid approval id error = %v", err)
+	}
+}
+
 func TestNormalizePath(t *testing.T) {
 	valid := []string{"app.py", "pkg/app.py", "a_b/c-d.txt"}
 	for _, value := range valid {

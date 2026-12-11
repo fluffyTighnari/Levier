@@ -975,7 +975,7 @@ paths:
           $ref: '#/components/responses/Error'
   /admin/runtimes/{name}/revisions/{revision_id}/apply:
     post:
-      summary: Mark a revision active without restarting the Runtime
+      summary: Apply a revision, optionally restarting its mapped Runtime process
       operationId: applyAdminRuntimeRevision
       security:
         - adminToken: []
@@ -990,6 +990,16 @@ paths:
           required: true
           schema:
             type: string
+        - name: restart
+          in: query
+          description: Requires a host-local approval marker; copies the snapshot to current and asks the runner to restart.
+          schema:
+            type: boolean
+        - name: runner_id
+          in: query
+          description: Selects a runner when multiple runners manage the same runtime_name.
+          schema:
+            type: string
       responses:
         "200":
           description: Active revision changed
@@ -1001,7 +1011,7 @@ paths:
           $ref: '#/components/responses/Error'
   /admin/runtimes/{name}/revisions/{revision_id}/rollback:
     post:
-      summary: Re-activate an earlier immutable revision
+      summary: Re-activate an earlier immutable revision, optionally restarting its process
       operationId: rollbackAdminRuntimeRevision
       security:
         - adminToken: []
@@ -1014,6 +1024,16 @@ paths:
         - name: revision_id
           in: path
           required: true
+          schema:
+            type: string
+        - name: restart
+          in: query
+          description: Requires a host-local approval marker; copies the snapshot to current and asks the runner to restart.
+          schema:
+            type: boolean
+        - name: runner_id
+          in: query
+          description: Selects a runner when multiple runners manage the same runtime_name.
           schema:
             type: string
       responses:
@@ -2181,6 +2201,8 @@ components:
         kind:
           type: string
           enum: [app, runtime]
+        runtime_name:
+          type: string
         spec_hash:
           type: string
     RunnerView:
@@ -2231,6 +2253,8 @@ components:
           enum: [app, runtime]
         name:
           type: string
+        runtime_name:
+          type: string
         spec_hash:
           type: string
         desired_state:
@@ -2251,6 +2275,13 @@ components:
         stopped_at:
           type: string
           format: date-time
+        restart_requested_at:
+          type: string
+          format: date-time
+        restart_revision_id:
+          type: string
+        restart_source_hash:
+          type: string
         updated_at:
           type: string
           format: date-time
@@ -2625,6 +2656,13 @@ components:
           format: date-time
         applied_by:
           type: string
+        approved:
+          type: boolean
+        approved_at:
+          type: string
+          format: date-time
+        approved_by:
+          type: string
     AdminRuntimeRevisionListResponse:
       type: object
       required: [revisions]
@@ -2645,6 +2683,10 @@ components:
           type: string
         restarted:
           type: boolean
+        process:
+          $ref: '#/components/schemas/ManagedProcessView'
+        warning:
+          type: string
     AdminRuntimeRevisionDiffFile:
       type: object
       required: [path, status, additions, deletions]

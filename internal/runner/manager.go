@@ -29,6 +29,7 @@ type managedProcess struct {
 	startedAt      *time.Time
 	stoppedAt      *time.Time
 	stopping       bool
+	restarting     bool
 	done           chan struct{}
 	generation     uint64
 	restartAttempt int
@@ -45,6 +46,9 @@ type Manager struct {
 
 	logs         []runnerstore.LogInput
 	lastUpdated  map[string]time.Time
+	lastRestart  map[string]time.Time
+	restartGuard func(revisionID string) error
+	checkout     func(runtimeName, sourceHash string) error
 	shuttingDown bool
 }
 
@@ -63,6 +67,7 @@ func NewManager(specs []Spec, launcher Launcher, logger *slog.Logger) *Manager {
 		launcher:    launcher,
 		logger:      logger,
 		lastUpdated: make(map[string]time.Time),
+		lastRestart: make(map[string]time.Time),
 	}
 	for _, spec := range specs {
 		manager.specs[spec.Name] = spec
@@ -81,9 +86,10 @@ func (m *Manager) SpecInfos() []runnerstore.Spec {
 	for _, name := range m.order {
 		spec := m.specs[name]
 		infos = append(infos, runnerstore.Spec{
-			Name:     spec.Name,
-			Kind:     spec.Kind,
-			SpecHash: spec.Hash(),
+			Name:        spec.Name,
+			Kind:        spec.Kind,
+			RuntimeName: spec.RuntimeName,
+			SpecHash:    spec.Hash(),
 		})
 	}
 	return infos
@@ -115,6 +121,12 @@ func (m *Manager) Statuses() []runnerstore.ProcessStatus {
 func (m *Manager) Apply(desired []runnerstore.ManagedProcess) {
 	start := make([]string, 0)
 	stop := make([]string, 0)
+	type restartRequest struct {
+		name       string
+		revisionID string
+		sourceHash string
+	}
+	restarts := make([]restartRequest, 0)
 	m.mu.Lock()
 	for _, process := range desired {
 		spec, ok := m.specs[process.Name]
@@ -124,6 +136,20 @@ func (m *Manager) Apply(desired []runnerstore.ManagedProcess) {
 		record := m.processes[spec.Name]
 		previousUpdated := m.lastUpdated[spec.Name]
 		updated := process.UpdatedAt
+		if process.RestartRequestedAt != nil &&
+			process.RestartRequestedAt.After(m.lastRestart[spec.Name]) &&
+			process.DesiredState == runnerstore.DesiredRunning {
+			m.lastRestart[spec.Name] = *process.RestartRequestedAt
+			if updated.After(previousUpdated) {
+				m.lastUpdated[spec.Name] = updated
+			}
+			record.desired = runnerstore.DesiredRunning
+			restarts = append(restarts, restartRequest{
+				name: spec.Name, revisionID: process.RestartRevisionID,
+				sourceHash: process.RestartSourceHash,
+			})
+			continue
+		}
 		// Desired state is authoritative only when its updated_at advances.
 		// This ignores a heartbeat response that was generated before a Start or
 		// Stop and arrives after it, which would otherwise restart or stop twice.
@@ -160,6 +186,75 @@ func (m *Manager) Apply(desired []runnerstore.ManagedProcess) {
 	for _, name := range stop {
 		go m.Stop(name)
 	}
+	for _, request := range restarts {
+		go m.Restart(request.name, request.revisionID, request.sourceHash)
+	}
+}
+
+// SetRestartGuard installs a host-local approval check for restart requests.
+func (m *Manager) SetRestartGuard(guard func(revisionID string) error) {
+	m.mu.Lock()
+	m.restartGuard = guard
+	m.mu.Unlock()
+}
+
+// SetCheckout installs the snapshot checkout used after a process stops and
+// before it starts for an approved restart.
+func (m *Manager) SetCheckout(checkout func(runtimeName, sourceHash string) error) {
+	m.mu.Lock()
+	m.checkout = checkout
+	m.mu.Unlock()
+}
+
+// Restart stops one process, checks out the approved snapshot, and starts it.
+func (m *Manager) Restart(name, revisionID, sourceHash string) {
+	m.mu.Lock()
+	record, ok := m.processes[name]
+	if !ok || m.shuttingDown || record.restarting {
+		m.mu.Unlock()
+		return
+	}
+	guard := m.restartGuard
+	checkout := m.checkout
+	runtimeName := record.spec.RuntimeName
+	record.restarting = true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		record.restarting = false
+		m.mu.Unlock()
+	}()
+
+	if guard != nil {
+		if err := guard(revisionID); err != nil {
+			m.logger.Warn("managed process restart rejected", "spec", name, "revision", revisionID, "err", err)
+			m.mu.Lock()
+			record.lastError = err.Error()
+			m.mu.Unlock()
+			return
+		}
+	}
+	m.Stop(name)
+	if checkout != nil {
+		if sourceHash == "" || runtimeName == "" {
+			m.mu.Lock()
+			record.lastError = "approved restart has no runtime name or source hash"
+			m.mu.Unlock()
+			return
+		}
+		if err := checkout(runtimeName, sourceHash); err != nil {
+			m.logger.Error("managed process checkout failed", "spec", name, "revision", revisionID, "err", err)
+			m.mu.Lock()
+			record.lastError = err.Error()
+			m.mu.Unlock()
+			return
+		}
+	}
+	m.mu.Lock()
+	record.desired = runnerstore.DesiredRunning
+	record.restartAttempt = 0
+	m.mu.Unlock()
+	m.Start(name)
 }
 
 // Start launches one approved spec and resets its restart backoff.

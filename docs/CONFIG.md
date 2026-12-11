@@ -365,6 +365,17 @@ Runner 的一次性沙箱测试配置：
 | `sandbox.pids_limit` | int | 128 | Docker 沙箱 PID 上限 |
 | `sandbox.timeout` | duration | `30s` | 默认单个测试超时；请求可覆盖到 5 分钟 |
 
+Runtime 规格可声明 `runtime_name`，把控制面的 Runtime 名映射到本机进程；`kind: runtime`
+未填写时默认取规格 `name`。本机批准文件位于共享卷：
+
+```text
+data/approvals/<revision_id>.json   # 0600, written by levier runner approve
+```
+
+`apply?restart=true` 需要该文件、会切换 active revision，并把 revision/source hash 写入重启请求；
+Runner 收到后再次校验批准，先停止进程，再把快照 checkout 到 `workspaces/<runtime>/current`，
+最后启动映射进程。批准可通过 `levier runner revoke` 删除。
+
 `levier runner service install|status|uninstall` 安装 OS 服务（Windows SCM 或
 Linux systemd）。Windows 默认 LocalSystem，服务账号没有登录用户的 PATH/venv，
 spec 应使用解释器绝对路径；Linux 的 `--user` 安装用户级 unit。服务参数只包含

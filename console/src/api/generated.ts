@@ -603,7 +603,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a revision active without restarting the Runtime */
+        /** Apply a revision, optionally restarting its mapped Runtime process */
         post: operations["applyAdminRuntimeRevision"];
         delete?: never;
         options?: never;
@@ -620,7 +620,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Re-activate an earlier immutable revision */
+        /** Re-activate an earlier immutable revision, optionally restarting its process */
         post: operations["rollbackAdminRuntimeRevision"];
         delete?: never;
         options?: never;
@@ -1323,6 +1323,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             kind: "app" | "runtime";
+            runtime_name?: string;
             spec_hash: string;
         };
         RunnerView: {
@@ -1352,6 +1353,7 @@ export interface components {
             /** @enum {string} */
             kind: "app" | "runtime";
             name: string;
+            runtime_name?: string;
             spec_hash?: string;
             /** @enum {string} */
             desired_state: "running" | "stopped";
@@ -1364,6 +1366,10 @@ export interface components {
             started_at?: string;
             /** Format: date-time */
             stopped_at?: string;
+            /** Format: date-time */
+            restart_requested_at?: string;
+            restart_revision_id?: string;
+            restart_source_hash?: string;
             /** Format: date-time */
             updated_at?: string;
         };
@@ -1554,6 +1560,10 @@ export interface components {
             /** Format: date-time */
             applied_at?: string;
             applied_by?: string;
+            approved?: boolean;
+            /** Format: date-time */
+            approved_at?: string;
+            approved_by?: string;
         };
         AdminRuntimeRevisionListResponse: {
             revisions: components["schemas"]["AdminRuntimeRevisionView"][];
@@ -1563,6 +1573,8 @@ export interface components {
             revision: components["schemas"]["AdminRuntimeRevisionView"];
             previous_revision_id?: string;
             restarted: boolean;
+            process?: components["schemas"]["ManagedProcessView"];
+            warning?: string;
         };
         AdminRuntimeRevisionDiffFile: {
             path: string;
@@ -2739,7 +2751,12 @@ export interface operations {
     };
     applyAdminRuntimeRevision: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Requires a host-local approval marker; copies the snapshot to current and asks the runner to restart. */
+                restart?: boolean;
+                /** @description Selects a runner when multiple runners manage the same runtime_name. */
+                runner_id?: string;
+            };
             header?: never;
             path: {
                 name: string;
@@ -2763,7 +2780,12 @@ export interface operations {
     };
     rollbackAdminRuntimeRevision: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Requires a host-local approval marker; copies the snapshot to current and asks the runner to restart. */
+                restart?: boolean;
+                /** @description Selects a runner when multiple runners manage the same runtime_name. */
+                runner_id?: string;
+            };
             header?: never;
             path: {
                 name: string;

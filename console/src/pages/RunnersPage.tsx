@@ -162,6 +162,11 @@ export default function RunnersPage() {
             label={process.kind === "app" ? "App" : "Runtime"}
             sx={{ alignSelf: "flex-start", height: 20 }}
           />
+          {process.runtime_name ? (
+            <Typography variant="caption" color="text.secondary" className="mono">
+              runtime {process.runtime_name}
+            </Typography>
+          ) : null}
         </Stack>
       )
     },

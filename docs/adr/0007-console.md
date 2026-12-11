@@ -58,6 +58,7 @@ data/
 - 容器内不保存唯一副本；容器删除后工作区、快照和日志仍可恢复。
 - console 只读写 API，不直接挂载宿主机 Docker socket；进程启动和代码应用仍由 runner 的本机批准闸门控制。
 - M6.1 的 `apply`/`rollback` 只切换 active revision 元数据，不复制文件、不重启进程；把 active revision 交给宿主机执行属于 M6.3。
+- M6.3 的 `apply?restart=true` 先要求宿主机写入 `data/approvals/<revision_id>.json`，再把重启请求写入控制面；Runner 停止进程后 checkout 快照到 `workspaces/<runtime>/current`，并按 `runtime_name` 映射重启已批准进程。
 
 ### 2.4 启动脚本
 

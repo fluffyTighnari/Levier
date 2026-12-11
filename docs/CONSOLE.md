@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -650,6 +650,30 @@ go test ./internal/app/httpapi -run TestApplyRevision
 
 - 测试覆盖：未批准不能重启、批准后可重启、回滚、审计。
 - E2E：改 runtime 输出 → 测试 → 应用并重启 → 新 Run 体现变化 → 回滚恢复。
+
+**M6.3 实现记录（2026-12-11）**
+
+- 迁移 `0034_runtime_process_mapping.sql`：`managed_processes.runtime_name` 把控制面的 Runtime 名映射到本机 Runner 规格；新增 `restart_requested_at`、`restart_revision_id` 作为显式重启请求。
+- Runner 规格新增 `runtime_name`；`kind: runtime` 未填写时默认取 spec `name`。`runner.example.yaml` 的 `echo-runtime` 映射到 `echo1`。
+- 本机批准：
+  - 宿主机执行 `levier runner approve <revision-id> --config runner.yaml`，写入共享卷 `data/approvals/<revision_id>.json`（0600）。
+  - `levier runner revoke` 删除批准；批准文件不在 workspace 可编辑目录内，Console/Admin API 不能创建。
+- `POST /admin/runtimes/{name}/revisions/{id}/apply?restart=true`（rollback 同理）：
+  1. 校验批准文件和映射到的 Runner 进程；多个 Runner 时可用 `runner_id=` 选择。
+  2. 切换 active revision 元数据，并把 revision id、source hash 写入重启请求。
+  3. Runner heartbeat 收到后再次检查本机批准，先 Stop，再把快照 checkout 到 `data/workspaces/<runtime>/current`，最后 Start。
+  - 不带 `restart=true` 时仍只切换 active 标记，不复制文件、不重启。
+  - checkout 在进程停止后执行，避免 Windows 上运行中的进程锁住 current 目录。
+- 审计动作区分 `runtime_revision.apply` / `apply_restart` / `rollback` / `rollback_restart`。
+- Console：版本列表显示“本机已批准/待本机批准”，提供“应用并重启”“回滚并重启”；未批准时按钮禁用并提示宿主机命令。
+
+**M6.3 验证记录**
+
+- `go test ./internal/ops/workspace -run TestApprovalAndCheckout`：批准、撤销、checkout、回滚内容。
+- `go test ./internal/runner -run TestManagerRestartRequiresApproval`：未批准拒绝、批准后 Stop→Start。
+- `go test ./internal/state/runnerstore -run TestSetRestartRequest`：重启请求持久化。
+- `go test ./internal/app/httpapi -run TestApplyRevisionRestartRequiresApproval`：403、apply+restart、rollback+restart、workspace checkout。
+- 真实 Runner e2e：批准 revision → apply+restart → 进程读取新快照并重启 → rollback+restart 恢复旧内容。
 
 ---
 

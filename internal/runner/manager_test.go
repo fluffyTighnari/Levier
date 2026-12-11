@@ -259,6 +259,63 @@ func TestManagerStopCancelsPendingRestart(t *testing.T) {
 	}
 }
 
+func TestManagerRestartRequiresApproval(t *testing.T) {
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:        "counter",
+		Kind:        "runtime",
+		RuntimeName: "counter",
+		Command:     []string{"python", "app.py"},
+		Cwd:         ".",
+	})
+	now := time.Now().UTC()
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: now,
+	}})
+	waitForState(t, manager, runnerstore.StateRunning)
+
+	manager.SetRestartGuard(func(revisionID string) error {
+		if revisionID != "rev_approved" {
+			return errors.New("revision is not approved")
+		}
+		return nil
+	})
+	checkoutCalled := false
+	manager.SetCheckout(func(runtimeName, sourceHash string) error {
+		if runtimeName != "counter" || sourceHash != strings.Repeat("a", 64) {
+			t.Errorf("checkout = %q/%q", runtimeName, sourceHash)
+		}
+		for _, status := range manager.Statuses() {
+			if status.Name == "counter" && status.ActualState != runnerstore.StateStopped {
+				t.Errorf("checkout ran before process stopped: %s", status.ActualState)
+			}
+		}
+		checkoutCalled = true
+		return nil
+	})
+	requested := now.Add(time.Second)
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: requested,
+		RestartRequestedAt: &requested, RestartRevisionID: "rev_rejected",
+		RestartSourceHash: strings.Repeat("a", 64),
+	}})
+	time.Sleep(80 * time.Millisecond)
+	if launcher.startedCount() != 1 {
+		t.Fatalf("unapproved restart started a process: %d starts", launcher.startedCount())
+	}
+
+	approvedAt := now.Add(2 * time.Second)
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: approvedAt,
+		RestartRequestedAt: &approvedAt, RestartRevisionID: "rev_approved",
+		RestartSourceHash: strings.Repeat("a", 64),
+	}})
+	waitForStarts(t, launcher, 2)
+	waitForState(t, manager, runnerstore.StateRunning)
+	if !checkoutCalled {
+		t.Fatal("approved restart did not check out the snapshot")
+	}
+}
+
 func TestManagerIgnoresStaleDesiredState(t *testing.T) {
 	manager, launcher := testManager(t)
 	now := time.Now().UTC()

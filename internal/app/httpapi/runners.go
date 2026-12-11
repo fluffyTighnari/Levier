@@ -28,6 +28,7 @@ type RunnerStore interface {
 	ListProcesses(ctx context.Context, filter runnerstore.ProcessFilter) ([]runnerstore.ManagedProcess, error)
 	GetProcess(ctx context.Context, runnerID, name string) (runnerstore.ManagedProcess, error)
 	SetDesiredState(ctx context.Context, runnerID, name, desired string) (runnerstore.ManagedProcess, error)
+	SetRestartRequest(ctx context.Context, runnerID, name, revisionID, sourceHash string) (runnerstore.ManagedProcess, error)
 	AppendLogs(ctx context.Context, runnerID string, entries []runnerstore.LogInput) error
 	ListLogs(ctx context.Context, filter runnerstore.LogFilter) ([]runnerstore.LogEntry, error)
 }

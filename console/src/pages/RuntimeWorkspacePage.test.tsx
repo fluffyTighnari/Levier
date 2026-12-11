@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { errorResponse, installFetch, jsonResponse, renderWithRouter } from "../test/helpers";
 import RuntimeWorkspacePage from "./RuntimeWorkspacePage";
@@ -182,6 +182,53 @@ describe("RuntimeWorkspacePage", () => {
     );
     expect(await screen.findByText("hello sandbox", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText("exit 0")).toBeInTheDocument();
+  });
+
+  it("applies and restarts an approved revision", async () => {
+    const approvedRevision = {
+      ...revisionsFixture.revisions[0],
+      revision_id: "rev-3",
+      status: "draft",
+      approved: true,
+      approved_at: "2026-12-11T08:05:00Z",
+      approved_by: "alice"
+    };
+    const fetchMock = installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () =>
+        jsonResponse({ revisions: [approvedRevision], active_revision_id: "rev-2" }),
+      "/admin/runtimes/echo1/workspace/file": () => jsonResponse(fileFixture),
+      "/admin/runtimes/echo1/revisions/rev-3/apply": () =>
+        jsonResponse({
+          revision: { ...approvedRevision, status: "active", applied_at: "2026-12-11T08:06:00Z" },
+          previous_revision_id: "rev-2",
+          restarted: true,
+          process: {
+            process_id: "proc-echo",
+            runner_id: "runner-1",
+            kind: "runtime",
+            name: "echo-runtime",
+            runtime_name: "echo1",
+            desired_state: "running",
+            actual_state: "running",
+            pid: 1234,
+            updated_at: "2026-12-11T08:06:00Z"
+          }
+        })
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderWorkspace();
+
+    await screen.findByLabelText("文件内容");
+    expect(screen.getAllByText("本机已批准").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "应用并重启" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtimes/echo1/revisions/rev-3/apply?restart=true",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(await screen.findByText("已应用并重启 rev-3")).toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it("creates a revision with a message", async () => {

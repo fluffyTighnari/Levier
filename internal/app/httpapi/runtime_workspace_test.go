@@ -17,6 +17,7 @@ import (
 
 	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/state/register"
+	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 )
 
 type fakeRevisionStore struct {
@@ -293,6 +294,108 @@ func TestRuntimeWorkspaceAndRevisions(t *testing.T) {
 	if applied.Revision.RevisionID != firstRevision.RevisionID ||
 		applied.PreviousRevisionID != secondRevision.RevisionID {
 		t.Fatalf("rollback = %+v", applied)
+	}
+}
+
+func TestApplyRevisionRestartRequiresApproval(t *testing.T) {
+	manager, err := workspace.New(t.TempDir(), workspace.Options{})
+	if err != nil {
+		t.Fatalf("workspace.New() error = %v", err)
+	}
+	first, err := manager.WriteFile("echo1", "version.txt", "one\n", "")
+	if err != nil {
+		t.Fatalf("WriteFile(one) error = %v", err)
+	}
+	one, err := manager.Snapshot("echo1")
+	if err != nil {
+		t.Fatalf("Snapshot(one) error = %v", err)
+	}
+	if _, err := manager.WriteFile("echo1", "version.txt", "two\n", first.Hash); err != nil {
+		t.Fatalf("WriteFile(two) error = %v", err)
+	}
+	two, err := manager.Snapshot("echo1")
+	if err != nil {
+		t.Fatalf("Snapshot(two) error = %v", err)
+	}
+
+	revisions := &fakeRevisionStore{}
+	revOne, err := revisions.CreateRuntimeRevision(context.Background(), register.RuntimeRevisionInput{
+		RuntimeName: "echo1", SourceHash: one.Hash, SourcePath: one.Path,
+	})
+	if err != nil {
+		t.Fatalf("create rev one: %v", err)
+	}
+	revTwo, err := revisions.CreateRuntimeRevision(context.Background(), register.RuntimeRevisionInput{
+		RuntimeName: "echo1", SourceHash: two.Hash, SourcePath: two.Path, ParentID: revOne.RevisionID,
+	})
+	if err != nil {
+		t.Fatalf("create rev two: %v", err)
+	}
+	runners := &fakeRunnerStore{
+		runner: runnerstore.Runner{RunnerID: "runner-1", Status: runnerstore.StatusOnline, Online: true},
+		processes: []runnerstore.ManagedProcess{{
+			ProcessID: "proc-1", RunnerID: "runner-1", Kind: "runtime",
+			Name: "echo-runtime", RuntimeName: "echo1",
+			DesiredState: runnerstore.DesiredStopped, ActualState: runnerstore.StateStopped,
+		}},
+	}
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
+		AdminToken: "admin-token",
+		Workspace:  manager,
+		Revisions:  revisions,
+		Runners:    runners,
+	})
+	httpServer := httptest.NewServer(server.Handler())
+	t.Cleanup(httpServer.Close)
+
+	resp := request(t, http.MethodPost,
+		httpServer.URL+"/admin/runtimes/echo1/revisions/"+revOne.RevisionID+"/apply?restart=true",
+		"admin-token", nil)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("unapproved restart status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	if _, err := manager.ApproveRevision(revOne.RevisionID, "echo1", one.Hash, "alice"); err != nil {
+		t.Fatalf("ApproveRevision() error = %v", err)
+	}
+	resp = request(t, http.MethodPost,
+		httpServer.URL+"/admin/runtimes/echo1/revisions/"+revOne.RevisionID+"/apply?restart=true",
+		"admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("approved restart status = %d", resp.StatusCode)
+	}
+	var action AdminRuntimeRevisionActionResponse
+	if err := json.NewDecoder(resp.Body).Decode(&action); err != nil {
+		t.Fatalf("decode restart: %v", err)
+	}
+	resp.Body.Close()
+	if !action.Restarted || action.Process == nil || action.Process.RestartRevisionID != revOne.RevisionID ||
+		action.Process.RestartSourceHash != one.Hash {
+		t.Fatalf("action = %+v", action)
+	}
+	if !action.Revision.Approved {
+		t.Fatalf("revision approval = %+v", action.Revision)
+	}
+
+	// Rolling back to the second revision with restart issues a new restart
+	// request carrying that snapshot hash. Checkout happens on the runner after
+	// it stops the process.
+	if _, err := manager.ApproveRevision(revTwo.RevisionID, "echo1", two.Hash, "alice"); err != nil {
+		t.Fatalf("approve rev two: %v", err)
+	}
+	resp = request(t, http.MethodPost,
+		httpServer.URL+"/admin/runtimes/echo1/revisions/"+revTwo.RevisionID+"/rollback?restart=true",
+		"admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("rollback restart status = %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&action); err != nil {
+		t.Fatalf("decode rollback restart: %v", err)
+	}
+	resp.Body.Close()
+	if !action.Restarted || action.Process == nil || action.Process.RestartSourceHash != two.Hash {
+		t.Fatalf("rollback action = %+v", action)
 	}
 }
 

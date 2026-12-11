@@ -47,10 +47,24 @@ func NewRunner(cfg Config, logger *slog.Logger) (*Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("runner workspace: %w", err)
 	}
+	manager := NewManager(cfg.Specs, NewOSLauncher(), logger)
+	manager.SetRestartGuard(func(revisionID string) error {
+		_, approved, err := workspaceManager.RevisionApproval(revisionID)
+		if err != nil {
+			return err
+		}
+		if !approved {
+			return fmt.Errorf("revision %s is not approved on this host", revisionID)
+		}
+		return nil
+	})
+	manager.SetCheckout(func(runtimeName, sourceHash string) error {
+		return workspaceManager.CheckoutRevision(runtimeName, sourceHash)
+	})
 	return &Runner{
 		cfg:       cfg,
 		client:    client,
-		manager:   NewManager(cfg.Specs, NewOSLauncher(), logger),
+		manager:   manager,
 		workspace: workspaceManager,
 		sandbox:   newSandboxExecutor(workspaceManager, cfg.Sandbox),
 		logger:    logger,

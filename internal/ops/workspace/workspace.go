@@ -171,6 +171,7 @@ type Manager struct {
 	root          string
 	workspacesDir string
 	revisionsDir  string
+	approvalsDir  string
 	opts          Options
 
 	mu    sync.Mutex
@@ -191,10 +192,11 @@ func New(root string, opts Options) (*Manager, error) {
 		root:          filepath.Clean(absolute),
 		workspacesDir: filepath.Join(absolute, "workspaces"),
 		revisionsDir:  filepath.Join(absolute, "revisions"),
+		approvalsDir:  filepath.Join(absolute, "approvals"),
 		opts:          normalizeOptions(opts),
 		locks:         make(map[string]*sync.Mutex),
 	}
-	for _, dir := range []string{manager.workspacesDir, manager.revisionsDir} {
+	for _, dir := range []string{manager.workspacesDir, manager.revisionsDir, manager.approvalsDir} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("workspace: create %s: %w", dir, err)
 		}
@@ -238,6 +240,179 @@ func (m *Manager) RevisionDir(sourceHash string) (string, error) {
 		return "", ErrRevisionNotFound
 	}
 	return filepath.Join(m.revisionsDir, sourceHash), nil
+}
+
+// Approval records one host-local revision approval.
+type Approval struct {
+	RevisionID  string    `json:"revision_id"`
+	RuntimeName string    `json:"runtime_name,omitempty"`
+	SourceHash  string    `json:"source_hash,omitempty"`
+	ApprovedAt  time.Time `json:"approved_at"`
+	ApprovedBy  string    `json:"approved_by,omitempty"`
+}
+
+// ApproveRevision writes a host-local approval marker. This file lives outside
+// the editable workspace and can only be created by a process on the host.
+func (m *Manager) ApproveRevision(revisionID, runtimeName, sourceHash, approvedBy string) (Approval, error) {
+	revisionID = strings.TrimSpace(revisionID)
+	if !validRevisionID(revisionID) {
+		return Approval{}, fmt.Errorf("%w: invalid revision id", ErrRevisionNotFound)
+	}
+	if sourceHash != "" && !validHash(sourceHash) {
+		return Approval{}, ErrRevisionNotFound
+	}
+	approval := Approval{
+		RevisionID:  revisionID,
+		RuntimeName: strings.TrimSpace(runtimeName),
+		SourceHash:  strings.TrimSpace(sourceHash),
+		ApprovedAt:  time.Now().UTC(),
+		ApprovedBy:  strings.TrimSpace(approvedBy),
+	}
+	encoded, err := json.Marshal(approval)
+	if err != nil {
+		return Approval{}, fmt.Errorf("workspace: encode approval: %w", err)
+	}
+	if err := os.MkdirAll(m.approvalsDir, 0o750); err != nil {
+		return Approval{}, fmt.Errorf("workspace: create approvals: %w", err)
+	}
+	target := filepath.Join(m.approvalsDir, revisionID+".json")
+	temp, err := os.CreateTemp(m.approvalsDir, ".approval-")
+	if err != nil {
+		return Approval{}, fmt.Errorf("workspace: create approval: %w", err)
+	}
+	tempName := temp.Name()
+	defer func() { _ = os.Remove(tempName) }()
+	if err := temp.Chmod(0o600); err != nil {
+		_ = temp.Close()
+		return Approval{}, fmt.Errorf("workspace: chmod approval: %w", err)
+	}
+	if _, err := temp.Write(encoded); err != nil {
+		_ = temp.Close()
+		return Approval{}, fmt.Errorf("workspace: write approval: %w", err)
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return Approval{}, fmt.Errorf("workspace: sync approval: %w", err)
+	}
+	if err := temp.Close(); err != nil {
+		return Approval{}, fmt.Errorf("workspace: close approval: %w", err)
+	}
+	if err := os.Rename(tempName, target); err != nil {
+		return Approval{}, fmt.Errorf("workspace: publish approval: %w", err)
+	}
+	return approval, nil
+}
+
+// RevokeRevision removes one local approval marker.
+func (m *Manager) RevokeRevision(revisionID string) error {
+	revisionID = strings.TrimSpace(revisionID)
+	if !validRevisionID(revisionID) {
+		return fmt.Errorf("%w: invalid revision id", ErrRevisionNotFound)
+	}
+	err := os.Remove(filepath.Join(m.approvalsDir, revisionID+".json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("workspace: remove approval: %w", err)
+	}
+	return nil
+}
+
+// RevisionApproval reports whether the host approved one revision.
+func (m *Manager) RevisionApproval(revisionID string) (Approval, bool, error) {
+	revisionID = strings.TrimSpace(revisionID)
+	if !validRevisionID(revisionID) {
+		return Approval{}, false, nil
+	}
+	data, err := os.ReadFile(filepath.Join(m.approvalsDir, revisionID+".json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return Approval{}, false, nil
+	}
+	if err != nil {
+		return Approval{}, false, fmt.Errorf("workspace: read approval: %w", err)
+	}
+	var approval Approval
+	if err := json.Unmarshal(data, &approval); err != nil {
+		return Approval{}, false, fmt.Errorf("workspace: decode approval: %w", err)
+	}
+	if approval.RevisionID != revisionID {
+		return Approval{}, false, fmt.Errorf("workspace: approval revision mismatch")
+	}
+	return approval, true, nil
+}
+
+// CheckoutRevision replaces the editable current directory with one immutable
+// snapshot. The swap uses a sibling backup so a failed rename can be undone.
+func (m *Manager) CheckoutRevision(runtimeName, sourceHash string) error {
+	if err := ValidateRuntimeName(runtimeName); err != nil {
+		return err
+	}
+	snapshotDir, err := m.RevisionDir(sourceHash)
+	if err != nil {
+		return err
+	}
+	m.lock(runtimeName)
+	defer m.unlock(runtimeName)
+
+	files, _, _, err := walkFiles(snapshotDir, m.opts, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrRevisionNotFound
+	}
+	if err != nil {
+		return err
+	}
+	sourceRoot, err := os.OpenRoot(snapshotDir)
+	if err != nil {
+		return fmt.Errorf("workspace: open revision: %w", err)
+	}
+	defer sourceRoot.Close()
+
+	parent := filepath.Join(m.workspacesDir, runtimeName)
+	if err := os.MkdirAll(parent, 0o750); err != nil {
+		return fmt.Errorf("workspace: create runtime directory: %w", err)
+	}
+	temp, err := os.MkdirTemp(parent, ".current-")
+	if err != nil {
+		return fmt.Errorf("workspace: create checkout directory: %w", err)
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.RemoveAll(temp)
+		}
+	}()
+	if err := os.Chmod(temp, 0o750); err != nil {
+		return fmt.Errorf("workspace: chmod checkout: %w", err)
+	}
+	for _, file := range files {
+		target := filepath.Join(temp, filepath.FromSlash(file.Path))
+		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+			return fmt.Errorf("workspace: checkout directory: %w", err)
+		}
+		if err := copyRootFile(sourceRoot, file.Path, target); err != nil {
+			return fmt.Errorf("workspace: checkout %s: %w", file.Path, err)
+		}
+	}
+	current := filepath.Join(parent, "current")
+	backup := ""
+	if _, err := os.Lstat(current); err == nil {
+		backup = filepath.Join(parent, fmt.Sprintf(".current-old-%d", time.Now().UnixNano()))
+		if err := os.Rename(current, backup); err != nil {
+			return fmt.Errorf("workspace: move current aside: %w", err)
+		}
+	}
+	if err := os.Rename(temp, current); err != nil {
+		if backup != "" {
+			_ = os.Rename(backup, current)
+		}
+		return fmt.Errorf("workspace: publish checkout: %w", err)
+	}
+	cleanup = false
+	if backup != "" {
+		_ = os.RemoveAll(backup)
+	}
+	return nil
 }
 
 // ValidateRuntimeName reports whether a name is safe as a single directory.
@@ -753,6 +928,23 @@ func validHash(value string) bool {
 	}
 	for _, char := range value {
 		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func validRevisionID(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for _, char := range value {
+		switch {
+		case char >= 'a' && char <= 'z':
+		case char >= 'A' && char <= 'Z':
+		case char >= '0' && char <= '9':
+		case char == '_' || char == '-' || char == '.':
+		default:
 			return false
 		}
 	}

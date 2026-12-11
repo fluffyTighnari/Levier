@@ -44,6 +44,7 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 type Spec struct {
 	Name              string            `yaml:"name" json:"name"`
 	Kind              string            `yaml:"kind" json:"kind"`
+	RuntimeName       string            `yaml:"runtime_name,omitempty" json:"runtime_name,omitempty"`
 	Command           []string          `yaml:"command" json:"command"`
 	Cwd               string            `yaml:"cwd" json:"cwd"`
 	Env               map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
@@ -137,6 +138,7 @@ func (s Spec) Hash() string {
 	canonical := struct {
 		Name              string            `json:"name"`
 		Kind              string            `json:"kind"`
+		RuntimeName       string            `json:"runtime_name,omitempty"`
 		Command           []string          `json:"command"`
 		Cwd               string            `json:"cwd"`
 		Env               map[string]string `json:"env,omitempty"`
@@ -147,6 +149,7 @@ func (s Spec) Hash() string {
 	}{
 		Name:              s.Name,
 		Kind:              s.Kind,
+		RuntimeName:       s.RuntimeName,
 		Command:           s.Command,
 		Cwd:               s.Cwd,
 		Env:               s.Env,
@@ -271,6 +274,13 @@ func LoadConfig(path string) (Config, error) {
 		if spec.Name == "" || (spec.Kind != "app" && spec.Kind != "runtime") {
 			return Config{}, fmt.Errorf("spec %d needs a name and kind app|runtime", index)
 		}
+		spec.RuntimeName = strings.TrimSpace(spec.RuntimeName)
+		if spec.RuntimeName == "" && spec.Kind == "runtime" {
+			spec.RuntimeName = spec.Name
+		}
+		if spec.RuntimeName != "" && !validRuntimeName(spec.RuntimeName) {
+			return Config{}, fmt.Errorf("spec %q has invalid runtime_name %q", spec.Name, spec.RuntimeName)
+		}
 		if _, exists := seen[spec.Name]; exists {
 			return Config{}, fmt.Errorf("duplicate spec %q", spec.Name)
 		}
@@ -344,4 +354,24 @@ func (c Config) SpecByName(name string) (Spec, bool) {
 		}
 	}
 	return Spec{}, false
+}
+
+func validRuntimeName(name string) bool {
+	if name == "" || len(name) > 64 {
+		return false
+	}
+	for index, char := range name {
+		switch {
+		case char >= 'a' && char <= 'z':
+		case char >= 'A' && char <= 'Z':
+		case char >= '0' && char <= '9':
+		case char == '-' || char == '_' || char == '.':
+			if index == 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }

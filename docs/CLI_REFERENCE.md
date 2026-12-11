@@ -132,6 +132,13 @@ levier runner --config runner.yaml \
   plane uses (`data/workspaces`, `data/revisions`). Revision tests pass only a
   source hash; the runner resolves it beneath this root. Docker mode is offline
   and read-only; `sandbox.python` is used for the static `py_compile` fallback.
+- `runtime_name` maps a `kind: runtime` spec to the control-plane Runtime name
+  used by “apply and restart”. It defaults to the spec `name`.
+- `levier runner approve <revision-id> --config runner.yaml` writes a host-local
+  approval under `data/approvals/`; `revoke` removes it. The Console cannot
+  create approvals. `POST .../apply?restart=true` checks this file and writes a
+  restart request; the runner re-checks approval, stops the process, checks out
+  the snapshot to `workspaces/<runtime>/current`, and starts it again.
 - `--log-file PATH` appends runner diagnostics to a file; useful when the runner
   is started by a service manager.
 - `levier runner service install --config runner.yaml` installs an OS service

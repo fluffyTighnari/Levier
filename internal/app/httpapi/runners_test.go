@@ -61,6 +61,20 @@ func (f *fakeRunnerStore) SetDesiredState(_ context.Context, _, name, desired st
 	return runnerstore.ManagedProcess{}, runnerstore.ErrProcessNotFound
 }
 
+func (f *fakeRunnerStore) SetRestartRequest(_ context.Context, _, name, revisionID, sourceHash string) (runnerstore.ManagedProcess, error) {
+	for index := range f.processes {
+		if f.processes[index].Name == name {
+			now := time.Now().UTC()
+			f.processes[index].DesiredState = runnerstore.DesiredRunning
+			f.processes[index].RestartRequestedAt = &now
+			f.processes[index].RestartRevisionID = revisionID
+			f.processes[index].RestartSourceHash = sourceHash
+			return f.processes[index], nil
+		}
+	}
+	return runnerstore.ManagedProcess{}, runnerstore.ErrProcessNotFound
+}
+
 func (f *fakeRunnerStore) AppendLogs(_ context.Context, runnerID string, entries []runnerstore.LogInput) error {
 	for _, entry := range entries {
 		f.logs = append(f.logs, runnerstore.LogEntry{
