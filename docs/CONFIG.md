@@ -400,18 +400,30 @@ runner 读取同一份卷。
 写入使用内容 sha256 做乐观锁。`apply`/`rollback` 只切换 active revision 标记，
 不会复制文件或重启进程。
 
-### 5.4 虚拟 Runtime 项目
+### 5.4 Runtime 身份与 Workspace
 
-Console 的 Runtime Studio 默认使用控制面 PostgreSQL 中的虚拟目录，不需要配置
-`workspace.root`、宿主机挂载或本机批准文件。适合先创建和编辑 `runtime.py`；要
-在宿主机运行、测试或应用版本时，再使用 5.2/5.3 的 Runner 工作区与批准流程。
+Runtime 由控制面 `runtimes` 表唯一标识；`runtime_name` 是身份，不是文件存放位置。
+Console 创建的 Runtime 使用 `workspace.root` 下的托管目录：
 
-- 表：`runtime_projects`、`runtime_files`（迁移 `0036_runtime_projects.sql`）。
-- 新建项目写入与 `levier runtime init` 相同的 `runtime.py` 模板。
-- 限制固定为单文件 512 KiB、单项目 4 MiB、最多 200 个文件。
-- 路径规则与 workspace 相同；写入用内容 sha256 做乐观锁，冲突返回 409。
-- AI 生成/修改使用 4.1 节 provider catalog 中 `default: true` 的 provider，返回
-  完整内容与 unified diff，不自动保存或执行；未配置 provider 时返回 503。
+```text
+data/workspaces/<runtime_name>/current/
+data/revisions/<source_hash>/
+```
+
+- 迁移 `0037_runtimes.sql` 新增 `runtimes`、`runtime_workspaces`，并从旧
+  `runtime_projects`、`runtime_revisions`、`managed_processes`、`app_bindings`
+  回填 Runtime 身份。
+- 创建 Runtime 时写入与 `levier runtime init` 相同的 `runtime.py`，并创建初始
+  revision；文件编辑、diff、apply、rollback 复用 5.3 的 workspace/revision 机制。
+- 旧的 `runtime_projects` / `runtime_files` 文件在启动时由 Go importer 迁移到
+  workspace，并以 `migrated_at` 标记；迁移后新代码不再以 DB 文件为事实源。
+- Runtime 名称大小写不敏感，`Demo` 与 `demo` 视为同一个 Runtime；创建前还会检查
+  当前在线 daemon 的 `runtime_name`。
+- AI 生成/修改使用 4.1 节 provider catalog 中 `default: true` 的 provider，读取
+  workspace 当前文件，返回完整内容与 unified diff，不自动保存或执行；未配置
+  provider 时返回 503。
+- 容器执行、终端和依赖安装属于后续阶段，当前 apply 仍切换 active revision，
+  “应用并重启”继续走 5.2/5.3 的 Runner 与本机批准流程。
 
 
 

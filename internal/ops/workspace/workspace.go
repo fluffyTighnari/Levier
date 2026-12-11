@@ -226,12 +226,30 @@ func normalizeOptions(opts Options) Options {
 // Root returns the absolute workspace root.
 func (m *Manager) Root() string { return m.root }
 
+// MaxFileBytes is the configured per-file limit for editable files.
+func (m *Manager) MaxFileBytes() int64 { return m.opts.MaxFileBytes }
+
 // CurrentDir returns the editable directory for one Runtime.
 func (m *Manager) CurrentDir(runtimeName string) (string, error) {
 	if err := ValidateRuntimeName(runtimeName); err != nil {
 		return "", err
 	}
 	return filepath.Join(m.workspacesDir, runtimeName, "current"), nil
+}
+
+// RemoveWorkspace deletes the editable tree for one Runtime. Immutable
+// revisions remain content-addressed and may be shared by other revisions.
+func (m *Manager) RemoveWorkspace(runtimeName string) error {
+	current, err := m.CurrentDir(runtimeName)
+	if err != nil {
+		return err
+	}
+	m.lock(runtimeName)
+	defer m.unlock(runtimeName)
+	if err := os.RemoveAll(filepath.Dir(current)); err != nil {
+		return fmt.Errorf("workspace: remove %s: %w", runtimeName, err)
+	}
+	return nil
 }
 
 // RevisionDir returns the immutable snapshot directory for one tree hash.

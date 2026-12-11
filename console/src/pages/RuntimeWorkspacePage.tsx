@@ -4,6 +4,7 @@ import {
   AddOutlined,
   ArrowBack,
   ArticleOutlined,
+  AutoAwesomeOutlined,
   CheckCircleOutlined,
   DifferenceOutlined,
   FolderOpenOutlined,
@@ -37,6 +38,7 @@ import {
 
 import { ApiError, getJSON, postJSON, putJSON } from "../api/client";
 import type {
+  AdminRuntimeAssistResponse,
   AdminRuntimeRevisionActionResponse,
   AdminRuntimeRevisionDiffResponse,
   AdminRuntimeRevisionListResponse,
@@ -82,6 +84,47 @@ function revisionStatus(revision: AdminRuntimeRevisionView) {
   }
 }
 
+function DiffPreview({ patch }: { patch: string }) {
+  return (
+    <Box
+      component="pre"
+      sx={{
+        m: 0,
+        p: 1.5,
+        maxHeight: 380,
+        overflow: "auto",
+        borderRadius: 1,
+        backgroundColor: colors.surfaceSunken,
+        fontFamily: "monospace",
+        fontSize: 12,
+        lineHeight: 1.6,
+        whiteSpace: "pre"
+      }}
+    >
+      {patch.split("\n").map((line, index) => {
+        let color = "text.primary";
+        let background = "transparent";
+        if (line.startsWith("+++") || line.startsWith("---")) {
+          color = "text.secondary";
+        } else if (line.startsWith("+")) {
+          color = "#1b7f3a";
+          background = "rgba(0, 200, 83, 0.08)";
+        } else if (line.startsWith("-")) {
+          color = "#b0003a";
+          background = "rgba(255, 2, 102, 0.08)";
+        } else if (line.startsWith("@@")) {
+          color = colors.primary;
+        }
+        return (
+          <Box key={index} component="span" sx={{ display: "block", color, backgroundColor: background }}>
+            {line || " "}
+          </Box>
+        );
+      })}
+    </Box>
+  );
+}
+
 export default function RuntimeWorkspacePage() {
   const theme = useTheme();
   const { runtimeName = "" } = useParams();
@@ -122,6 +165,12 @@ export default function RuntimeWorkspacePage() {
   const [diffError, setDiffError] = useState<string | null>(null);
   const [diff, setDiff] = useState<AdminRuntimeRevisionDiffResponse | null>(null);
   const [testRevision, setTestRevision] = useState<AdminRuntimeRevisionView | null>(null);
+
+  const [instruction, setInstruction] = useState("");
+  const [assistLoading, setAssistLoading] = useState(false);
+  const [assistError, setAssistError] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<AdminRuntimeAssistResponse | null>(null);
+  const [proposalOpen, setProposalOpen] = useState(false);
 
   const [toast, setToast] = useState<{ severity: "success" | "warning" | "error"; message: string } | null>(null);
 
@@ -193,6 +242,71 @@ export default function RuntimeWorkspacePage() {
         setSaveError("文件已经被其他编辑修改。请先刷新文件，再重新应用你的改动。");
       } else {
         setSaveError(error instanceof Error ? error.message : "保存失败");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const assist = async () => {
+    const goal = instruction.trim();
+    if (!goal) {
+      setAssistError("请先描述目标逻辑。");
+      return;
+    }
+    if (!selectedPath) {
+      setAssistError("请先选择要修改的文件。");
+      return;
+    }
+    setAssistLoading(true);
+    setAssistError(null);
+    setProposal(null);
+    setProposalOpen(false);
+    try {
+      const result = await postJSON<AdminRuntimeAssistResponse>(
+        `${runtimeBase(runtimeName)}/assist`,
+        { instruction: goal, path: selectedPath }
+      );
+      setProposal(result);
+      setProposalOpen(true);
+    } catch (error) {
+      setAssistError(error instanceof Error ? error.message : "AI 请求失败");
+    } finally {
+      setAssistLoading(false);
+    }
+  };
+
+  const closeProposal = () => {
+    setProposalOpen(false);
+  };
+
+  const applyProposal = async (saveNow: boolean) => {
+    if (!proposal) {
+      return;
+    }
+    setAssistError(null);
+    if (!saveNow) {
+      setContent(proposal.content);
+      closeProposal();
+      return;
+    }
+    setSaving(true);
+    try {
+      const file = await putJSON<AdminRuntimeWorkspaceFile>(fileURL(runtimeName, proposal.path), {
+        content: proposal.content,
+        base_hash: baseHash
+      });
+      setContent(file.content);
+      setOriginalContent(file.content);
+      setBaseHash(file.hash);
+      closeProposal();
+      tree.reload();
+      setToast({ severity: "success", message: "AI 修改已保存" });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setAssistError("文件已被其他编辑修改，请刷新后重试。");
+      } else {
+        setAssistError(error instanceof Error ? error.message : "保存 AI 修改失败");
       }
     } finally {
       setSaving(false);
@@ -340,8 +454,8 @@ export default function RuntimeWorkspacePage() {
   return (
     <Box>
       <PageHeader
-        title={`Runtime 工作区 · ${runtimeName}`}
-        description="编辑草稿、创建不可变版本并查看差异。应用版本只切换 active 标记，不会重启 Runtime。"
+        title={`Runtime · ${runtimeName}`}
+        description="编辑 workspace、创建不可变版本、运行 AI 建议并查看差异。应用版本只切换 active 标记；应用并重启仍需要本机批准。"
         actions={
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button component={RouterLink} to="/runtimes" size="small" startIcon={<ArrowBack />}>
@@ -518,6 +632,39 @@ export default function RuntimeWorkspacePage() {
                 </Typography>
               </Box>
             )}
+          </Panel>
+
+          <Panel
+            title="AI 生成 / 修改"
+            subtitle="描述目标逻辑，AI 返回完整文件和建议 diff；确认后才会保存。"
+          >
+            <Stack spacing={1.5}>
+              <TextField
+                multiline
+                minRows={3}
+                fullWidth
+                label="目标逻辑"
+                placeholder="例如：把工具调用拆到 helpers/tools.py，保留现有回复行为。"
+                value={instruction}
+                onChange={(event) => setInstruction(event.target.value)}
+                disabled={assistLoading}
+                slotProps={{ htmlInput: { maxLength: 4000 } }}
+              />
+              {assistError ? <Alert severity="error">{assistError}</Alert> : null}
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Button
+                  variant="contained"
+                  startIcon={<AutoAwesomeOutlined />}
+                  disabled={assistLoading || !selectedPath}
+                  onClick={() => void assist()}
+                >
+                  {assistLoading ? "生成中…" : "AI 生成 / 修改"}
+                </Button>
+                <Typography variant="caption" color="text.secondary">
+                  需要控制面配置默认模型 provider 和 secret。
+                </Typography>
+              </Stack>
+            </Stack>
           </Panel>
 
           <Panel
@@ -755,6 +902,39 @@ export default function RuntimeWorkspacePage() {
           <Button onClick={() => setRevisionOpen(false)}>取消</Button>
           <Button variant="contained" disabled={creatingRevision} onClick={() => void createRevision()}>
             {creatingRevision ? "创建中…" : "创建"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={proposalOpen}
+        onClose={closeProposal}
+        onTransitionExited={() => setProposal(null)}
+        maxWidth="lg"
+        fullWidth
+      >
+        <DialogTitle>
+          AI 建议：<span className="mono">{proposal?.path}</span>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+              {proposal?.provider ? <Chip size="small" label={proposal.provider} /> : null}
+              {proposal?.model ? <Chip size="small" variant="outlined" label={proposal.model} /> : null}
+            </Stack>
+            {assistError ? <Alert severity="error">{assistError}</Alert> : null}
+            <DiffPreview patch={proposal?.diff ?? ""} />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeProposal} disabled={saving}>
+            取消
+          </Button>
+          <Button onClick={() => void applyProposal(false)} disabled={saving}>
+            填入编辑器
+          </Button>
+          <Button variant="contained" disabled={saving} onClick={() => void applyProposal(true)}>
+            {saving ? "保存中…" : "应用并保存"}
           </Button>
         </DialogActions>
       </Dialog>

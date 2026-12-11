@@ -1,0 +1,247 @@
+// Levier — internal/app/httpapi
+//
+// Canonical Runtime API tests.
+//
+// Copyright 2026 The Levier Authors.
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fluffyTighnari/levier/internal/ops/assistant"
+	"github.com/fluffyTighnari/levier/internal/ops/workspace"
+	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
+)
+
+type fakeCanonicalRuntimeStore struct {
+	runtimes map[string]runtimestore.Runtime
+}
+
+func newFakeCanonicalRuntimeStore() *fakeCanonicalRuntimeStore {
+	return &fakeCanonicalRuntimeStore{runtimes: map[string]runtimestore.Runtime{}}
+}
+
+func (f *fakeCanonicalRuntimeStore) CreateRuntime(_ context.Context, input runtimestore.CreateRuntimeInput) (runtimestore.Runtime, error) {
+	name := strings.ToLower(strings.TrimSpace(input.Name))
+	if name == "" || strings.Contains(name, " ") {
+		return runtimestore.Runtime{}, runtimestore.ErrInvalidRuntime
+	}
+	for existing := range f.runtimes {
+		if strings.EqualFold(existing, name) {
+			return runtimestore.Runtime{}, runtimestore.ErrRuntimeExists
+		}
+	}
+	now := time.Now().UTC()
+	runtime := runtimestore.Runtime{
+		RuntimeName:       name,
+		DisplayName:       defaultTestString(input.DisplayName, name),
+		Description:       input.Description,
+		SourceKind:        defaultTestString(input.SourceKind, runtimestore.SourceManaged),
+		ExecutionKind:     defaultTestString(input.ExecutionKind, runtimestore.ExecutionRunner),
+		Editable:          input.Editable == nil || *input.Editable,
+		Entrypoint:        defaultTestString(input.Entrypoint, "runtime.py"),
+		Labels:            map[string]string{},
+		WorkspaceKind:     defaultTestString(input.WorkspaceKind, runtimestore.WorkspaceManagedRoot),
+		WorkspaceStatus:   "ready",
+		MaxConcurrentRuns: input.MaxConcurrentRuns,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+	f.runtimes[name] = runtime
+	return runtime, nil
+}
+
+func (f *fakeCanonicalRuntimeStore) ListRuntimes(context.Context) ([]runtimestore.Runtime, error) {
+	result := make([]runtimestore.Runtime, 0, len(f.runtimes))
+	for _, runtime := range f.runtimes {
+		result = append(result, runtime)
+	}
+	return result, nil
+}
+
+func (f *fakeCanonicalRuntimeStore) GetRuntime(_ context.Context, name string) (runtimestore.Runtime, error) {
+	for existing, runtime := range f.runtimes {
+		if strings.EqualFold(existing, strings.TrimSpace(name)) {
+			return runtime, nil
+		}
+	}
+	return runtimestore.Runtime{}, runtimestore.ErrRuntimeNotFound
+}
+
+func (f *fakeCanonicalRuntimeStore) DeleteRuntime(_ context.Context, name string) error {
+	for existing := range f.runtimes {
+		if strings.EqualFold(existing, strings.TrimSpace(name)) {
+			delete(f.runtimes, existing)
+			return nil
+		}
+	}
+	return runtimestore.ErrRuntimeNotFound
+}
+
+func (f *fakeCanonicalRuntimeStore) SetActiveRevision(_ context.Context, name, revisionID string) error {
+	for existing, runtime := range f.runtimes {
+		if strings.EqualFold(existing, strings.TrimSpace(name)) {
+			runtime.ActiveRevisionID = revisionID
+			runtime.UpdatedAt = time.Now().UTC()
+			f.runtimes[existing] = runtime
+			return nil
+		}
+	}
+	return runtimestore.ErrRuntimeNotFound
+}
+
+type fakeRuntimeAssistant struct {
+	suggestion assistant.Suggestion
+	err        error
+}
+
+func (f fakeRuntimeAssistant) SuggestRuntime(context.Context, string, string) (assistant.Suggestion, error) {
+	return f.suggestion, f.err
+}
+
+func defaultTestString(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}
+
+func newRuntimeAPITestServer(t *testing.T, withAssistant bool) (*httptest.Server, *fakeCanonicalRuntimeStore, *fakeRevisionStore, *workspace.Manager) {
+	t.Helper()
+	manager, err := workspace.New(t.TempDir(), workspace.Options{})
+	if err != nil {
+		t.Fatalf("workspace.New() error = %v", err)
+	}
+	runtimes := newFakeCanonicalRuntimeStore()
+	revisions := &fakeRevisionStore{}
+	cfg := Config{
+		AdminToken: "admin-token",
+		Workspace:  manager,
+		Revisions:  revisions,
+		Runtimes:   runtimes,
+	}
+	if withAssistant {
+		cfg.Assistant = fakeRuntimeAssistant{suggestion: assistant.Suggestion{
+			Content:  "from levier import Context, Runtime\n\nasync def run(ctx: Context) -> str:\n    await ctx.reply('hello')\n    return 'completed'\n",
+			Provider: "openai",
+			Model:    "test-model",
+		}}
+	}
+	server := NewServer(newFakeStore(), &fakeQueue{}, cfg)
+	httpServer := httptest.NewServer(server.Handler())
+	t.Cleanup(httpServer.Close)
+	return httpServer, runtimes, revisions, manager
+}
+
+func TestRuntimeAPI(t *testing.T) {
+	httpServer, runtimes, revisions, manager := newRuntimeAPITestServer(t, true)
+
+	resp := request(t, http.MethodGet, httpServer.URL+"/admin/runtimes", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list status = %d", resp.StatusCode)
+	}
+	var list AdminRuntimeListResponse
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	resp.Body.Close()
+	if len(list.Runtimes) != 0 {
+		t.Fatalf("initial runtimes = %+v", list.Runtimes)
+	}
+
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes", "admin-token",
+		[]byte(`{"name":"demo","description":"canonical runtime"}`))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create status = %d", resp.StatusCode)
+	}
+	var created runtimestore.Runtime
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode created: %v", err)
+	}
+	resp.Body.Close()
+	if created.RuntimeName != "demo" || created.ActiveRevisionID == "" || created.WorkspaceKind != runtimestore.WorkspaceManagedRoot {
+		t.Fatalf("created = %+v", created)
+	}
+	file, err := manager.ReadFile("demo", "runtime.py")
+	if err != nil || !strings.Contains(file.Content, "async def run") {
+		t.Fatalf("starter file = %+v, %v", file, err)
+	}
+	history, err := revisions.ListRuntimeRevisions(context.Background(), "demo", 10)
+	if err != nil || len(history) != 1 || history[0].Status != "active" {
+		t.Fatalf("initial revision = %+v, %v", history, err)
+	}
+
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes", "admin-token",
+		[]byte(`{"name":"DEMO"}`))
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("duplicate status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if len(runtimes.runtimes) != 1 {
+		t.Fatalf("runtimes = %+v", runtimes.runtimes)
+	}
+
+	resp = request(t, http.MethodGet, httpServer.URL+"/admin/runtimes/DEMO", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	resp = request(t, http.MethodPut,
+		httpServer.URL+"/admin/runtimes/demo/workspace/file?path=runtime.py", "admin-token",
+		[]byte(`{"content":"print('edited')\n","base_hash":"`+file.Hash+`"}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("put file status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/demo/assist", "admin-token",
+		[]byte(`{"instruction":"reply hello"}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("assist status = %d", resp.StatusCode)
+	}
+	var proposal AdminRuntimeAssistResponse
+	if err := json.NewDecoder(resp.Body).Decode(&proposal); err != nil {
+		t.Fatalf("decode assist: %v", err)
+	}
+	resp.Body.Close()
+	if proposal.Path != "runtime.py" || proposal.Diff == "" || proposal.Provider != "openai" {
+		t.Fatalf("proposal = %+v", proposal)
+	}
+
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/demo/revisions", "admin-token",
+		[]byte(`{"message":"edited"}`))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create revision status = %d", resp.StatusCode)
+	}
+	var revision AdminRuntimeRevisionView
+	if err := json.NewDecoder(resp.Body).Decode(&revision); err != nil {
+		t.Fatalf("decode revision: %v", err)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodPost,
+		httpServer.URL+"/admin/runtimes/demo/revisions/"+revision.RevisionID+"/apply", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("apply status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	current, _ := runtimes.GetRuntime(context.Background(), "demo")
+	if current.ActiveRevisionID != revision.RevisionID {
+		t.Fatalf("canonical active revision = %q, want %q", current.ActiveRevisionID, revision.RevisionID)
+	}
+
+	resp = request(t, http.MethodDelete, httpServer.URL+"/admin/runtimes/demo", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if _, err := manager.ReadFile("demo", "runtime.py"); err == nil {
+		t.Fatal("workspace still readable after delete")
+	}
+}

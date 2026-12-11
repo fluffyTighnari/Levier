@@ -178,7 +178,7 @@ type Config struct {
 	Workspace            *workspace.Manager
 	Revisions            RuntimeRevisionStore
 	SandboxTasks         SandboxTaskStore
-	RuntimeProjects      RuntimeProjectStore
+	Runtimes             RuntimeStore
 	Assistant            RuntimeAssistant
 }
 
@@ -325,14 +325,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/revisions/{revision_id}/rollback", s.handleAdminRuntimeRevisionRollback)
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/revisions/{revision_id}/test", s.handleAdminRuntimeRevisionTest)
 	s.mux.HandleFunc("GET /admin/sandbox-tasks/{task_id}", s.handleAdminSandboxTask)
-	s.mux.HandleFunc("GET /admin/runtime-projects", s.handleAdminRuntimeProjectList)
-	s.mux.HandleFunc("POST /admin/runtime-projects", s.handleAdminRuntimeProjectCreate)
-	s.mux.HandleFunc("GET /admin/runtime-projects/{name}", s.handleAdminRuntimeProjectGet)
-	s.mux.HandleFunc("DELETE /admin/runtime-projects/{name}", s.handleAdminRuntimeProjectDelete)
-	s.mux.HandleFunc("GET /admin/runtime-projects/{name}/files", s.handleAdminRuntimeProjectTree)
-	s.mux.HandleFunc("GET /admin/runtime-projects/{name}/files/file", s.handleAdminRuntimeProjectFileGet)
-	s.mux.HandleFunc("PUT /admin/runtime-projects/{name}/files/file", s.handleAdminRuntimeProjectFilePut)
-	s.mux.HandleFunc("POST /admin/runtime-projects/{name}/assist", s.handleAdminRuntimeProjectAssist)
+	s.mux.HandleFunc("GET /admin/runtimes", s.handleAdminRuntimeList)
+	s.mux.HandleFunc("POST /admin/runtimes", s.handleAdminRuntimeCreate)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}", s.handleAdminRuntimeGet)
+	s.mux.HandleFunc("DELETE /admin/runtimes/{name}", s.handleAdminRuntimeDelete)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/assist", s.handleAdminRuntimeAssist)
 	s.mux.HandleFunc("GET /admin/apps/{app_id}/binding", s.handleAdminGetAppBinding)
 	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
 	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)

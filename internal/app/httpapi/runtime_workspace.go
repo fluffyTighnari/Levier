@@ -21,6 +21,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
+	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
 )
 
 // RuntimeRevisionStore is the metadata subset used by the workspace API.
@@ -115,6 +116,11 @@ func (s *Server) handleAdminRuntimeWorkspaceTree(w http.ResponseWriter, r *http.
 		return
 	}
 	runtimeName := strings.TrimSpace(r.PathValue("name"))
+	if canonical, ok := s.editableRuntime(w, r, runtimeName); ok {
+		runtimeName = canonical.RuntimeName
+	} else {
+		return
+	}
 	if err := workspace.ValidateRuntimeName(runtimeName); err != nil {
 		writeErrorCode(w, errs.CodeBadRequest, "invalid runtime name", false)
 		return
@@ -155,6 +161,11 @@ func (s *Server) handleAdminRuntimeWorkspaceFileGet(w http.ResponseWriter, r *ht
 		return
 	}
 	runtimeName := strings.TrimSpace(r.PathValue("name"))
+	if canonical, ok := s.editableRuntime(w, r, runtimeName); ok {
+		runtimeName = canonical.RuntimeName
+	} else {
+		return
+	}
 	file, err := manager.ReadFile(runtimeName, r.URL.Query().Get("path"))
 	if err != nil {
 		writeWorkspaceError(w, err)
@@ -178,6 +189,11 @@ func (s *Server) handleAdminRuntimeWorkspaceFilePut(w http.ResponseWriter, r *ht
 		return
 	}
 	runtimeName := strings.TrimSpace(r.PathValue("name"))
+	if canonical, ok := s.editableRuntime(w, r, runtimeName); ok {
+		runtimeName = canonical.RuntimeName
+	} else {
+		return
+	}
 	file, err := manager.WriteFile(runtimeName, r.URL.Query().Get("path"), request.Content, request.BaseHash)
 	if err != nil {
 		writeWorkspaceError(w, err)
@@ -202,6 +218,11 @@ func (s *Server) handleAdminRuntimeRevisionCreate(w http.ResponseWriter, r *http
 		return
 	}
 	runtimeName := strings.TrimSpace(r.PathValue("name"))
+	if canonical, ok := s.editableRuntime(w, r, runtimeName); ok {
+		runtimeName = canonical.RuntimeName
+	} else {
+		return
+	}
 	if err := workspace.ValidateRuntimeName(runtimeName); err != nil {
 		writeErrorCode(w, errs.CodeBadRequest, "invalid runtime name", false)
 		return
@@ -372,6 +393,11 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 	}
 	runtimeName := strings.TrimSpace(r.PathValue("name"))
 	revisionID := strings.TrimSpace(r.PathValue("revision_id"))
+	if canonical, ok := s.editableRuntime(w, r, runtimeName); ok {
+		runtimeName = canonical.RuntimeName
+	} else {
+		return
+	}
 	if err := workspace.ValidateRuntimeName(runtimeName); err != nil {
 		writeErrorCode(w, errs.CodeBadRequest, "invalid runtime name", false)
 		return
@@ -432,6 +458,12 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 	if err != nil {
 		writeErrorCode(w, errs.CodeInternal, "activate runtime revision failed", true)
 		return
+	}
+	if runtimes, ok := s.runtimeStore(); ok {
+		if err := runtimes.SetActiveRevision(r.Context(), runtimeName, revisionID); err != nil {
+			writeRuntimeError(w, err)
+			return
+		}
 	}
 	if restart && process != nil {
 		updated, err := s.cfg.Runners.SetRestartRequest(r.Context(), process.RunnerID, process.Name, revisionID, revision.SourceHash)
@@ -527,6 +559,25 @@ func (s *Server) revisionStore() (RuntimeRevisionStore, bool) {
 		return nil, false
 	}
 	return s.cfg.Revisions, true
+}
+
+// editableRuntime checks canonical identity when the store is wired. Tests and
+// legacy deployments without a runtime store keep the old workspace behavior.
+func (s *Server) editableRuntime(w http.ResponseWriter, r *http.Request, name string) (runtimestore.Runtime, bool) {
+	store, ok := s.runtimeStore()
+	if !ok {
+		return runtimestore.Runtime{RuntimeName: name, Editable: true, Entrypoint: "runtime.py"}, true
+	}
+	runtime, err := store.GetRuntime(r.Context(), name)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return runtimestore.Runtime{}, false
+	}
+	if !runtime.Editable {
+		writeErrorCode(w, errs.CodeRuntimeReadOnly, "runtime has no editable workspace", false)
+		return runtimestore.Runtime{}, false
+	}
+	return runtime, true
 }
 
 func writeWorkspaceError(w http.ResponseWriter, err error) {

@@ -8,29 +8,46 @@ import RuntimesPage from "./RuntimesPage";
 
 type Routes = Parameters<typeof installFetch>[0];
 
-function withProjects(routes: Routes): Routes {
+function withRuntimes(routes: Routes): Routes {
   return {
-    "/admin/runtime-projects": () => jsonResponse({ projects: [] }),
+    "/admin/runtimes": () => jsonResponse({ runtimes: [] }),
     ...routes
   };
 }
 
+const demoRuntime = {
+  runtime_name: "demo",
+  display_name: "demo",
+  description: "A managed runtime",
+  source_kind: "managed",
+  execution_kind: "runner",
+  editable: true,
+  entrypoint: "runtime.py",
+  active_revision_id: "rev-1",
+  labels: {},
+  max_concurrent_runs: 0,
+  workspace_kind: "managed-root",
+  workspace_status: "ready",
+  created_at: "2026-12-11T00:00:00Z",
+  updated_at: "2026-12-11T00:00:00Z"
+};
+
 describe("RuntimesPage", () => {
   it("shows a loading state", () => {
-    installFetch(withProjects({ "/admin/daemons": () => never<Response>() }));
+    installFetch(withRuntimes({ "/admin/daemons": () => never<Response>() }));
     renderWithRouter(<RuntimesPage />);
     expect(screen.getAllByText("正在加载…").length).toBeGreaterThan(0);
   });
 
   it("shows an empty state when no runtime is connected", async () => {
-    installFetch(withProjects({ "/admin/daemons": () => jsonResponse({ daemons: [] }) }));
+    installFetch(withRuntimes({ "/admin/daemons": () => jsonResponse({ daemons: [] }) }));
     renderWithRouter(<RuntimesPage />);
     expect(await screen.findByText("还没有 Runtime 连接")).toBeInTheDocument();
   });
 
   it("explains a deployment without a daemon hub", async () => {
     installFetch(
-      withProjects({
+      withRuntimes({
         "/admin/daemons": () => errorResponse("daemon inventory is not configured", 501, "NOT_IMPLEMENTED")
       })
     );
@@ -39,15 +56,29 @@ describe("RuntimesPage", () => {
   });
 
   it("shows an error", async () => {
-    installFetch(withProjects({ "/admin/daemons": () => errorResponse("list daemons failed") }));
+    installFetch(withRuntimes({ "/admin/daemons": () => errorResponse("list daemons failed") }));
     renderWithRouter(<RuntimesPage />);
     expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
     expect(screen.getByText(/list daemons failed/)).toBeInTheDocument();
   });
 
+  it("renders canonical runtimes", async () => {
+    installFetch(
+      withRuntimes({
+        "/admin/daemons": () => jsonResponse({ daemons: [] }),
+        "/admin/runtimes": () => jsonResponse({ runtimes: [demoRuntime] })
+      })
+    );
+    renderWithRouter(<RuntimesPage />);
+    expect(await screen.findByText("demo")).toBeInTheDocument();
+    expect(screen.getByText("托管")).toBeInTheDocument();
+    expect(screen.getByText("Runner")).toBeInTheDocument();
+    expect(screen.getByText("managed-root")).toBeInTheDocument();
+  });
+
   it("renders connected runtime capacity and bound apps", async () => {
     installFetch(
-      withProjects({
+      withRuntimes({
         "/admin/daemons": () => jsonResponse(daemonsFixture),
         "/admin/app-bindings": () => jsonResponse(bindingsFixture)
       })
@@ -63,7 +94,7 @@ describe("RuntimesPage", () => {
 
   it("shows bindings whose runtime is offline", async () => {
     installFetch(
-      withProjects({
+      withRuntimes({
         "/admin/daemons": () => jsonResponse({ daemons: [] }),
         "/admin/app-bindings": () =>
           jsonResponse({
@@ -87,7 +118,7 @@ describe("RuntimesPage", () => {
 
   it("checks a runtime through the probe endpoint", async () => {
     const fetchMock = installFetch(
-      withProjects({
+      withRuntimes({
         "/admin/daemons": () => jsonResponse(daemonsFixture),
         "/admin/app-bindings": () => jsonResponse(bindingsFixture),
         "/admin/probes": () =>
@@ -112,27 +143,15 @@ describe("RuntimesPage", () => {
     );
   });
 
-  it("creates a virtual Runtime project", async () => {
+  it("creates a managed Runtime", async () => {
     const fetchMock = installFetch(
-      withProjects({
+      withRuntimes({
         "/admin/daemons": () => jsonResponse({ daemons: [] }),
-        "/admin/runtime-projects": (_url, init) => {
+        "/admin/runtimes": (_url, init) => {
           if (init?.method === "POST") {
-            return jsonResponse(
-              {
-                runtime_name: "demo",
-                display_name: "demo",
-                template: "python",
-                entrypoint: "runtime.py",
-                file_count: 1,
-                total_bytes: 100,
-                created_at: "2026-12-11T00:00:00Z",
-                updated_at: "2026-12-11T00:00:00Z"
-              },
-              201
-            );
+            return jsonResponse(demoRuntime, 201);
           }
-          return jsonResponse({ projects: [] });
+          return jsonResponse({ runtimes: [] });
         }
       })
     );
@@ -143,7 +162,7 @@ describe("RuntimesPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "创建" }));
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "/admin/runtime-projects",
+      "/admin/runtimes",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ name: "demo", description: "" })
@@ -151,4 +170,3 @@ describe("RuntimesPage", () => {
     );
   });
 });
-

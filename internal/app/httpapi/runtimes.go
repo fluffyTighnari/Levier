@@ -1,0 +1,372 @@
+// Levier — canonical Runtime HTTP surface.
+//
+// A Runtime has one identity and one editable workspace. This file owns the
+// create/list/get/delete endpoints and the AI proposal endpoint; file and
+// revision operations remain in runtime_workspace.go.
+//
+// Copyright 2026 The Levier Authors.
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/pmezard/go-difflib/difflib"
+
+	"github.com/fluffyTighnari/levier/internal/ops/assistant"
+	"github.com/fluffyTighnari/levier/internal/ops/runtimeproject"
+	"github.com/fluffyTighnari/levier/internal/ops/workspace"
+	"github.com/fluffyTighnari/levier/internal/platform/errs"
+	"github.com/fluffyTighnari/levier/internal/state/register"
+	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
+)
+
+// RuntimeAssistant generates a complete runtime file proposal.
+type RuntimeAssistant interface {
+	SuggestRuntime(ctx context.Context, instruction, current string) (assistant.Suggestion, error)
+}
+
+// RuntimeStore is the canonical Runtime identity subset.
+type RuntimeStore interface {
+	CreateRuntime(ctx context.Context, input runtimestore.CreateRuntimeInput) (runtimestore.Runtime, error)
+	ListRuntimes(ctx context.Context) ([]runtimestore.Runtime, error)
+	GetRuntime(ctx context.Context, name string) (runtimestore.Runtime, error)
+	DeleteRuntime(ctx context.Context, name string) error
+	SetActiveRevision(ctx context.Context, name, revisionID string) error
+}
+
+// AdminRuntimeListResponse is GET /admin/runtimes.
+type AdminRuntimeListResponse struct {
+	Runtimes []runtimestore.Runtime `json:"runtimes"`
+}
+
+// AdminRuntimeCreateRequest is POST /admin/runtimes.
+type AdminRuntimeCreateRequest struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// AdminRuntimeAssistRequest is POST /admin/runtimes/{name}/assist.
+type AdminRuntimeAssistRequest struct {
+	Instruction string `json:"instruction"`
+	Path        string `json:"path,omitempty"`
+}
+
+// AdminRuntimeAssistResponse is a proposal; nothing is saved until the client
+// explicitly writes the returned content through the workspace API.
+type AdminRuntimeAssistResponse struct {
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	Diff     string `json:"diff"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+}
+
+func (s *Server) runtimeStore() (RuntimeStore, bool) {
+	if s.cfg.Runtimes == nil {
+		return nil, false
+	}
+	return s.cfg.Runtimes, true
+}
+
+func (s *Server) handleAdminRuntimeList(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	runtimes, err := store.ListRuntimes(r.Context())
+	if err != nil {
+		writeErrorCode(w, errs.CodeInternal, "list runtimes failed", true)
+		return
+	}
+	writeJSON(w, http.StatusOK, AdminRuntimeListResponse{Runtimes: runtimes})
+}
+
+func (s *Server) handleAdminRuntimeCreate(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	manager, ok := s.workspaceManager()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
+		return
+	}
+	revisions, ok := s.revisionStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime revisions are not configured", false)
+		return
+	}
+	var request AdminRuntimeCreateRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	request.Name = strings.TrimSpace(request.Name)
+	request.DisplayName = strings.TrimSpace(request.DisplayName)
+	request.Description = strings.TrimSpace(request.Description)
+	if s.runtimeNameInUse(r.Context(), request.Name) {
+		writeErrorCode(w, errs.CodeRuntimeExists, "a runtime or connected daemon with this name already exists", false)
+		return
+	}
+	created, err := store.CreateRuntime(r.Context(), runtimestore.CreateRuntimeInput{
+		Name:          request.Name,
+		DisplayName:   request.DisplayName,
+		Description:   request.Description,
+		SourceKind:    runtimestore.SourceManaged,
+		ExecutionKind: runtimestore.ExecutionRunner,
+		WorkspaceKind: runtimestore.WorkspaceManagedRoot,
+	})
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if _, err := manager.WriteFile(created.RuntimeName, created.Entrypoint, runtimeproject.PythonTemplate, ""); err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeWorkspaceError(w, err)
+		return
+	}
+	snapshot, err := manager.Snapshot(created.RuntimeName)
+	if err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeWorkspaceError(w, err)
+		return
+	}
+	actorIP, actorNickname := s.bindingActor(r)
+	revision, err := revisions.CreateRuntimeRevision(r.Context(), register.RuntimeRevisionInput{
+		RuntimeName: created.RuntimeName,
+		SourceHash:  snapshot.Hash,
+		SourcePath:  snapshot.Path,
+		Manifest:    manifestJSON(snapshot),
+		Message:     "Initial runtime",
+		FileCount:   len(snapshot.Files),
+		TotalBytes:  snapshot.TotalBytes,
+		CreatedBy:   revisionActor(actorIP, actorNickname),
+	})
+	if err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeErrorCode(w, errs.CodeInternal, "create initial runtime revision failed", true)
+		return
+	}
+	if _, _, err := revisions.ActivateRuntimeRevision(r.Context(), created.RuntimeName, revision.RevisionID, revisionActor(actorIP, actorNickname)); err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeErrorCode(w, errs.CodeInternal, "activate initial runtime revision failed", true)
+		return
+	}
+	if err := store.SetActiveRevision(r.Context(), created.RuntimeName, revision.RevisionID); err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeRuntimeError(w, err)
+		return
+	}
+	created, err = store.GetRuntime(r.Context(), created.RuntimeName)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	s.logAdminAction(r, "runtime.create", "runtime", created.RuntimeName)
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) handleAdminRuntimeGet(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	runtime, err := store.GetRuntime(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, runtime)
+}
+
+func (s *Server) handleAdminRuntimeDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	manager, _ := s.workspaceManager()
+	name := strings.TrimSpace(r.PathValue("name"))
+	runtime, err := store.GetRuntime(r.Context(), name)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if s.runtimeIsLive(runtime.RuntimeName) {
+		writeErrorCode(w, errs.CodeRuntimeInUse, "stop the connected runtime before deleting it", false)
+		return
+	}
+	if err := store.DeleteRuntime(r.Context(), runtime.RuntimeName); err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if manager != nil {
+		if err := manager.RemoveWorkspace(runtime.RuntimeName); err != nil {
+			s.log.Warn("remove runtime workspace failed", "runtime", runtime.RuntimeName, "err", err)
+		}
+	}
+	s.logAdminAction(r, "runtime.delete", "runtime", runtime.RuntimeName)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func (s *Server) handleAdminRuntimeAssist(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	manager, ok := s.workspaceManager()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
+		return
+	}
+	if s.cfg.Assistant == nil {
+		writeErrorCode(w, errs.CodeAssistantNotConfigured,
+			"configure a default model provider to use Runtime AI", false)
+		return
+	}
+	var request AdminRuntimeAssistRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	request.Instruction = strings.TrimSpace(request.Instruction)
+	if request.Instruction == "" {
+		writeErrorCode(w, errs.CodeBadRequest, "instruction is required", false)
+		return
+	}
+	if len(request.Instruction) > 4000 {
+		writeErrorCode(w, errs.CodeBadRequest, "instruction must be at most 4000 characters", false)
+		return
+	}
+	runtime, err := store.GetRuntime(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if !runtime.Editable {
+		writeErrorCode(w, errs.CodeRuntimeReadOnly, "runtime has no editable workspace", false)
+		return
+	}
+	path := strings.TrimSpace(request.Path)
+	if path == "" {
+		path = runtime.Entrypoint
+	}
+	file, err := manager.ReadFile(runtime.RuntimeName, path)
+	if err != nil {
+		writeWorkspaceError(w, err)
+		return
+	}
+	suggestion, err := s.cfg.Assistant.SuggestRuntime(r.Context(), request.Instruction, file.Content)
+	if errors.Is(err, assistant.ErrNotConfigured) {
+		writeErrorCode(w, errs.CodeAssistantNotConfigured,
+			"configure a default model provider and secret to use Runtime AI", false)
+		return
+	}
+	if err != nil {
+		s.log.Warn("runtime assistant failed", "runtime", runtime.RuntimeName, "path", path, "err", err)
+		writeErrorCode(w, errs.CodeAssistantFailed, "Runtime AI request failed", true)
+		return
+	}
+	if int64(len(suggestion.Content)) > manager.MaxFileBytes() {
+		writeErrorCode(w, errs.CodeRuntimeFileTooLarge, "AI proposal exceeds the file size limit", false)
+		return
+	}
+	patch, _ := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{
+		A:        difflib.SplitLines(file.Content),
+		B:        difflib.SplitLines(suggestion.Content),
+		FromFile: "a/" + path,
+		ToFile:   "b/" + path,
+		Context:  3,
+	})
+	s.logAdminAction(r, "runtime.assist", "runtime", runtime.RuntimeName, "path", path,
+		"provider", suggestion.Provider, "model", suggestion.Model)
+	writeJSON(w, http.StatusOK, AdminRuntimeAssistResponse{
+		Path:     path,
+		Content:  suggestion.Content,
+		Diff:     patch,
+		Provider: suggestion.Provider,
+		Model:    suggestion.Model,
+	})
+}
+
+func (s *Server) logAdminAction(r *http.Request, action string, attrs ...any) {
+	args := make([]any, 0, len(attrs)+4)
+	args = append(args, "action", action)
+	args = append(args, attrs...)
+	args = append(args, "request_id", r.Header.Get("X-Request-ID"))
+	s.log.Info("admin action", args...)
+}
+
+func (s *Server) runtimeNameInUse(ctx context.Context, name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	store, ok := s.runtimeStore()
+	if ok {
+		if _, err := store.GetRuntime(ctx, name); err == nil {
+			return true
+		}
+	}
+	return s.runtimeIsLive(name)
+}
+
+func (s *Server) runtimeIsLive(name string) bool {
+	if s.cfg.Daemons == nil {
+		return false
+	}
+	for _, daemon := range s.cfg.Daemons.List() {
+		if strings.EqualFold(strings.TrimSpace(daemon.RuntimeName), strings.TrimSpace(name)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) cleanupRuntime(ctx context.Context, store RuntimeStore, manager *workspace.Manager, name string) {
+	if err := store.DeleteRuntime(ctx, name); err != nil {
+		s.log.Warn("cleanup runtime failed", "runtime", name, "err", err)
+	}
+	if err := manager.RemoveWorkspace(name); err != nil {
+		s.log.Warn("cleanup runtime workspace failed", "runtime", name, "err", err)
+	}
+}
+
+func writeRuntimeError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, runtimestore.ErrRuntimeNotFound):
+		writeErrorCode(w, errs.CodeRuntimeNotFound, "runtime not found", false)
+	case errors.Is(err, runtimestore.ErrRuntimeExists):
+		writeErrorCode(w, errs.CodeRuntimeExists, "runtime already exists", false)
+	case errors.Is(err, runtimestore.ErrInvalidRuntime):
+		writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
+	default:
+		writeErrorCode(w, errs.CodeInternal, "runtime operation failed", true)
+	}
+}

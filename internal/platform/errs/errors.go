@@ -54,6 +54,10 @@ const (
 	CodeSandboxTaskNotFound          Code = "SANDBOX_TASK_NOT_FOUND"
 	CodeRuntimeRevisionNotFound      Code = "RUNTIME_REVISION_NOT_FOUND"
 	CodeRevisionNotApproved          Code = "REVISION_NOT_APPROVED"
+	CodeRuntimeNotFound              Code = "RUNTIME_NOT_FOUND"
+	CodeRuntimeExists                Code = "RUNTIME_EXISTS"
+	CodeRuntimeInUse                 Code = "RUNTIME_IN_USE"
+	CodeRuntimeReadOnly              Code = "RUNTIME_READ_ONLY"
 	CodeRuntimeProjectNotFound       Code = "RUNTIME_PROJECT_NOT_FOUND"
 	CodeRuntimeProjectExists         Code = "RUNTIME_PROJECT_EXISTS"
 	CodeRuntimeFileNotFound          Code = "RUNTIME_FILE_NOT_FOUND"
@@ -204,6 +208,10 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeSandboxTaskNotFound:          {retryable: false, status: 404},
 	CodeRuntimeRevisionNotFound:      {retryable: false, status: 404},
 	CodeRevisionNotApproved:          {retryable: false, status: 403},
+	CodeRuntimeNotFound:              {retryable: false, status: 404},
+	CodeRuntimeExists:                {retryable: false, status: 409},
+	CodeRuntimeInUse:                 {retryable: false, status: 409},
+	CodeRuntimeReadOnly:              {retryable: false, status: 409},
 	CodeRuntimeProjectNotFound:       {retryable: false, status: 404},
 	CodeRuntimeProjectExists:         {retryable: false, status: 409},
 	CodeRuntimeFileNotFound:          {retryable: false, status: 404},

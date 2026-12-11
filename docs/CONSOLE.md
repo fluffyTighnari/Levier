@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 虚拟 Runtime Studio 已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -675,46 +675,75 @@ go test ./internal/app/httpapi -run TestApplyRevision
 - `go test ./internal/app/httpapi -run TestApplyRevisionRestartRequiresApproval`：403、apply+restart、rollback+restart、workspace checkout。
 - 真实 Runner e2e：批准 revision → apply+restart → 进程读取新快照并重启 → rollback+restart 恢复旧内容。
 
-#### M6.4 虚拟 Runtime Studio
+#### M6.4 DB Runtime Studio（历史）
 
-**结果**：不配置宿主机目录也能创建 Runtime、在浏览器里编辑 `runtime.py`，并让 AI 生成或修改代码；保存前先看 diff。M6.1–M6.3 的宿主机工作区、沙箱测试、本机批准与重启继续保留，作为高级流程。
+初版把 Runtime 文件存进 PostgreSQL 的 `runtime_projects` / `runtime_files`，提供
+创建、编辑和 AI diff。这个方案只适合短暂验证；它把“存储位置”做成了新的 Runtime
+类型，和 workspace/revision/apply 没有统一。M6.5 已把事实源切回 workspace，并迁移
+旧项目数据；`runtime-projects` API 不再注册。
+
+#### M6.5 Runtime 身份与 Workspace 统一（P0，2026-12-11）
+
+**结果**：Runtime 由 `runtime_name` 唯一标识；控制台创建的 Runtime 直接使用托管
+workspace，创建时生成 `runtime.py` 和初始 revision。DB 项目文件迁移到 workspace，
+AI 修改也作用于同一个 workspace。
 
 **改动**
 
-- 迁移 `0036_runtime_projects.sql`：`runtime_projects` 保存名称、说明、模板、入口文件和统计；`runtime_files` 保存虚拟目录中的文件内容与 sha256。
-- Runtime 文件是控制面 PostgreSQL 中的虚拟目录，不依赖宿主机路径、Runner 挂载或批准文件。
-- 新建项目时写入与 `levier runtime init` 完全相同的 `runtime.py`（共享 `internal/ops/runtimeproject.PythonTemplate`）。
+- 迁移 `0037_runtimes.sql`：
+  - `runtimes`：`runtime_name`、`display_name`、`source_kind`、`execution_kind`、
+    `editable`、`entrypoint`、`active_revision_id`、labels、并发上限。
+  - `runtime_workspaces`：Runtime 与 workspace kind/root/status 的绑定。
+  - 从 `runtime_projects`、`runtime_revisions`、`managed_processes`、`app_bindings`
+    回填身份；大小写冲突会让迁移失败并列出冲突名称。
+  - 名称使用 `lower(runtime_name)` 唯一索引；创建时再检查在线 daemon 名。
+- 新增 canonical store：`internal/state/runtimestore/runtimes.go`。
+- 旧 DB 项目迁移：`internal/ops/runtimeimport` 在启动时把 `runtime_files` 写入
+  `data/workspaces/<runtime>/current`，创建初始 revision，并标记 `migrated_at`；
+  迁移幂等。
 - Admin API：
-  - `GET/POST /admin/runtime-projects`
-  - `GET/DELETE /admin/runtime-projects/{name}`
-  - `GET /admin/runtime-projects/{name}/files`（项目信息和文件树）
-  - `GET/PUT /admin/runtime-projects/{name}/files/file?path=`
-  - `POST /admin/runtime-projects/{name}/assist`
-- 文件限制：单文件 512 KiB、单项目 4 MiB、最多 200 个文件。路径校验复用 workspace 规则；写入使用内容哈希做乐观锁，冲突返回 409。
-- AI 生成/修改：按配置的默认模型 provider（OpenAI-compatible 或 Anthropic adapter）调用，输入目标逻辑和当前文件，返回完整文件内容与 unified diff；**不自动保存、不自动执行**。未配置 provider 时返回 503。
+  - `GET/POST /admin/runtimes`
+  - `GET/DELETE /admin/runtimes/{name}`
+  - `POST /admin/runtimes/{name}/assist`
+  - workspace/revision 继续使用 `/admin/runtimes/{name}/workspace` 和
+    `/admin/runtimes/{name}/revisions`。
+- 创建 Runtime 自动：
+  1. 写 canonical identity + workspace binding；
+  2. 写入与 `levier runtime init` 相同的 `runtime.py`；
+  3. 生成初始 revision 并设为 active。
+- 删除 Runtime 会删除 revision 元数据和 current workspace；内容寻址的 revision
+  目录保留给后续 GC。在线 daemon 同名时拒绝删除。
+- AI 端点改为 `POST /admin/runtimes/{name}/assist`，读取 workspace 当前文件，
+  返回完整内容和 unified diff，不自动保存。
 - Console：
-  - Runtimes 页以“Runtime 项目”列表为主入口，支持创建、删除、打开 Studio。
-  - Studio 页提供虚拟文件树、`runtime.py` 纯文本编辑、Ctrl/Cmd+S 保存、409 冲突提示、新建文件，以及 AI 目标输入、diff 预览、“填入编辑器 / 应用并保存”。
-  - 宿主机工作区入口从 Runtimes 主流程移除；原 `/runtimes/{name}/workspace` 路由仍可直接访问。
-- 浏览器仍然拿不到 Admin token：所有请求走 console 代理，代理注入 token 并校验 Origin/CSRF。
+  - Runtimes 页使用 canonical Runtime 列表，支持创建、删除、打开 Runtime。
+  - Runtime 页复用 workspace 的文件树、编辑、版本、diff、测试、apply/rollback，
+    并加入 AI 建议对话框。
+  - 旧的 `/runtimes/projects/:name` 和 DB 文件 Studio 已移除。
 
 **验收**
 
 ```sh
-LEVIER_TEST_POSTGRES=1 LEVIER_TEST_DATABASE_URL=... go test ./internal/state/runtimestore ./internal/ops/assistant ./internal/app/httpapi
+LEVIER_TEST_POSTGRES=1 LEVIER_TEST_DATABASE_URL=... go test ./internal/state/runtimestore ./internal/ops/runtimeimport ./internal/app/httpapi
 cd console && npm run typecheck && npm run test && npm run build
 ```
 
-- 测试覆盖：创建/重复创建、默认模板、文件读写、乐观锁冲突、路径穿越、大小限制、删除、AI diff 与未配置 provider。
-- 手动：Runtimes → 创建 `demo` → 打开 Studio → 修改 `runtime.py` → 保存 → AI 输入目标 → 查看 diff → 应用并保存。
+- 测试覆盖：canonical 创建/大小写重名、在线 daemon 冲突、workspace 初始文件、
+  初始 revision、workspace 编辑、revision/apply 更新 active、AI diff、旧项目迁移。
+- 手动：创建 `demo` → 编辑 `runtime.py` → 创建版本 → 应用 → AI 生成/修改 →
+  应用并保存。
+- Docker 迁移到 37 后，旧 `react1` 项目文件已自动迁移到
+  `data/workspaces/react1/current`，并生成 active revision。
 
-**M6.4 验证记录（2026-12-11）**
+**M6.5 验证记录（2026-12-11）**
 
 - `go build ./...`、`go test ./...`（含 PostgreSQL）通过。
-- `npm run typecheck`、`npm run test`（49 个用例）、`npm run build` 通过。
-- Docker 部署到迁移 36，`levier`/`console` 健康；通过 console 代理完成创建项目、读取/保存文件、409 冲突和路径穿越拒绝。
-- 浏览器实测：Studio 打开 `runtime.py`、编辑保存、AI diff 对话框“应用并保存”均正常；AI 流程使用 OpenAI-compatible 假 provider 验证，真实默认 provider 仍按部署配置。
-- `levier runtime init` 生成的 `runtime.py` 与 Studio 创建文件的 sha256 一致（`7632c84e…`）。
+- `npm run typecheck`、`npm run test`（48 个用例）、`npm run build` 通过。
+- Docker 部署到迁移 37，`levier`/`console` 健康。
+- 通过 console 代理实测：创建 `demo`、重复/大小写重名 409、workspace 文件读写、
+  revision/apply 更新 canonical active revision、删除后 workspace 移除。
+- 浏览器实测：Runtimes 列表、Runtime 页文件编辑、AI diff 对话框、应用并保存。
+- AI 流程使用 OpenAI-compatible 假 provider 验证；真实默认 provider 仍按部署配置。
 
 ---
 
@@ -742,7 +771,7 @@ go test ./internal/ops/assistant -run TestExplain
 
 #### M7.2 生成 Runtime 改动
 
-> 已由 M6.4 的 `POST /admin/runtime-projects/{name}/assist` 提供初版：按目标逻辑返回完整文件与 unified diff，确认后才保存。原计划的 `revision_id` 版本化建议在宿主机工作区流程中仍可作为后续增强。
+> 已由 M6.5 的 `POST /admin/runtimes/{name}/assist` 提供初版：读取 workspace 当前文件，按目标逻辑返回完整文件与 unified diff，确认后才保存。原计划的 `revision_id` 版本化建议在宿主机工作区流程中仍可作为后续增强。
 
 **改动**
 

@@ -71,8 +71,8 @@ const fileFixture = {
 
 function renderWorkspace() {
   return renderWithRouter(<RuntimeWorkspacePage />, {
-    route: "/runtimes/echo1/workspace",
-    path: "/runtimes/:runtimeName/workspace"
+    route: "/runtimes/echo1",
+    path: "/runtimes/:runtimeName"
   });
 }
 
@@ -264,5 +264,42 @@ describe("RuntimeWorkspacePage", () => {
       })
     );
     expect(await screen.findByText("已创建版本 rev-3")).toBeInTheDocument();
+  });
+
+  it("shows an AI proposal and saves it", async () => {
+    const proposalContent = "print('ai')\n";
+    const fetchMock = installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": (_url, init) => {
+        if (init?.method === "PUT") {
+          return jsonResponse({ ...fileFixture, content: proposalContent, hash: "hash-ai" });
+        }
+        return jsonResponse(fileFixture);
+      },
+      "/admin/runtimes/echo1/assist": () =>
+        jsonResponse({
+          path: "app.py",
+          content: proposalContent,
+          diff: "--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-print('one')\n+print('ai')\n",
+          provider: "openai",
+          model: "test-model"
+        })
+    });
+    renderWorkspace();
+
+    await screen.findByLabelText("文件内容");
+    await userEvent.type(screen.getByLabelText("目标逻辑"), "replace the output");
+    await userEvent.click(screen.getByRole("button", { name: "AI 生成 / 修改" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("test-model")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "应用并保存" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/runtimes/echo1/assist"),
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(await screen.findByText("AI 修改已保存")).toBeInTheDocument();
   });
 });

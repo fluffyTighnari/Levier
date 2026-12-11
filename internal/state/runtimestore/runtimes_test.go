@@ -1,0 +1,118 @@
+// Levier — internal/state/runtimestore
+//
+// Canonical Runtime identity tests.
+//
+// Copyright 2026 The Levier Authors.
+package runtimestore
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/fluffyTighnari/levier/internal/platform/db"
+	"github.com/fluffyTighnari/levier/internal/platform/id"
+	"github.com/fluffyTighnari/levier/internal/testing/testutil"
+)
+
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	if testutil.EnvOrLegacy("LEVIER_TEST_POSTGRES", "MIDDLEWARE_TEST_POSTGRES") != "1" {
+		t.Skip("LEVIER_TEST_POSTGRES is not set to 1")
+	}
+	dsn := testutil.EnvOrLegacy("LEVIER_TEST_DATABASE_URL", "MIDDLEWARE_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("LEVIER_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	schema := strings.ToLower("mw_test_" + id.New())
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("ParseConfig() error = %v", err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatalf("NewWithConfig() error = %v", err)
+	}
+	quoted := pgx.Identifier{schema}.Sanitize()
+	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
+		pool.Close()
+		t.Fatalf("create schema: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE")
+		pool.Close()
+	})
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	return pool
+}
+
+func TestRuntimeIdentityLifecycle(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+
+	runtime, err := store.CreateRuntime(ctx, CreateRuntimeInput{
+		Name:        "Demo",
+		Description: "canonical identity",
+	})
+	if err != nil {
+		t.Fatalf("CreateRuntime() error = %v", err)
+	}
+	if runtime.RuntimeName != "demo" || runtime.SourceKind != SourceManaged ||
+		runtime.ExecutionKind != ExecutionRunner || !runtime.Editable ||
+		runtime.WorkspaceKind != WorkspaceManagedRoot || runtime.WorkspaceStatus != "ready" {
+		t.Fatalf("runtime = %+v", runtime)
+	}
+	if _, err := store.CreateRuntime(ctx, CreateRuntimeInput{Name: "demo"}); !errors.Is(err, ErrRuntimeExists) {
+		t.Fatalf("duplicate error = %v", err)
+	}
+	if _, err := store.CreateRuntime(ctx, CreateRuntimeInput{Name: "DEMO"}); !errors.Is(err, ErrRuntimeExists) {
+		t.Fatalf("case duplicate error = %v", err)
+	}
+	if _, err := store.CreateRuntime(ctx, CreateRuntimeInput{Name: "bad name"}); !errors.Is(err, ErrInvalidRuntime) {
+		t.Fatalf("invalid name error = %v", err)
+	}
+	if _, err := store.CreateRuntime(ctx, CreateRuntimeInput{Name: "bad-entry", Entrypoint: "../escape"}); !errors.Is(err, ErrInvalidRuntime) {
+		t.Fatalf("invalid entrypoint error = %v", err)
+	}
+
+	found, err := store.GetRuntime(ctx, "DEMO")
+	if err != nil || found.RuntimeName != "demo" {
+		t.Fatalf("GetRuntime() = %+v, %v", found, err)
+	}
+	list, err := store.ListRuntimes(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListRuntimes() = %+v, %v", list, err)
+	}
+	if err := store.SetActiveRevision(ctx, "demo", "rev_initial"); err != nil {
+		t.Fatalf("SetActiveRevision() error = %v", err)
+	}
+	found, err = store.GetRuntime(ctx, "demo")
+	if err != nil || found.ActiveRevisionID != "rev_initial" {
+		t.Fatalf("active revision = %+v, %v", found, err)
+	}
+
+	ensured, err := store.EnsureRuntime(ctx, CreateRuntimeInput{
+		Name: "DEMO", DisplayName: "should not replace", SourceKind: SourceExternal,
+	})
+	if err != nil {
+		t.Fatalf("EnsureRuntime() error = %v", err)
+	}
+	if ensured.DisplayName != "demo" || ensured.SourceKind != SourceManaged {
+		t.Fatalf("EnsureRuntime() overwrote = %+v", ensured)
+	}
+
+	if err := store.DeleteRuntime(ctx, "DEMO"); err != nil {
+		t.Fatalf("DeleteRuntime() error = %v", err)
+	}
+	if _, err := store.GetRuntime(ctx, "demo"); !errors.Is(err, ErrRuntimeNotFound) {
+		t.Fatalf("deleted runtime error = %v", err)
+	}
+}
