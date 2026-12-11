@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/fluffyTighnari/levier/internal/ops/runtimeproject"
 )
 
 // runDev starts the App in the current project without asking for credential,
@@ -140,7 +142,7 @@ func runRuntimeInit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "runtime file already exists: %s\n", *file)
 		return 2
 	}
-	if err := os.WriteFile(*file, []byte(runtimeTemplate), 0o644); err != nil {
+	if err := os.WriteFile(*file, []byte(runtimeproject.PythonTemplate), 0o644); err != nil {
 		fmt.Fprintf(stderr, "write %s: %v\n", *file, err)
 		return 1
 	}
@@ -305,22 +307,3 @@ func hostOnly(address string) string {
 	}
 	return address
 }
-
-const runtimeTemplate = `"""A Levier runtime: write the logic, not the plumbing."""
-
-from levier import Context, Runtime
-
-
-async def run(ctx: Context) -> str:
-    # Everything the Run needs is already on ctx.
-    # tools = await ctx.toolbox()
-    # reply = await ctx.chat(ctx.input, tools=tools)
-    # results = await ctx.invoke_all(reply, toolbox=tools)
-    text = ctx.input[-1].content if ctx.input else "hello"
-    await ctx.reply(f"you said: {text}")
-    return "completed"
-
-
-if __name__ == "__main__":
-    Runtime.start(run)
-`

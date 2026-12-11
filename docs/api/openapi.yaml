@@ -1098,6 +1098,191 @@ paths:
                 $ref: '#/components/schemas/AdminSandboxTaskView'
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtime-projects:
+    get:
+      summary: List virtual Runtime projects
+      operationId: listAdminRuntimeProjects
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Runtime projects stored by the control plane
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeProjectListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      summary: Create a virtual Runtime project from the runtime init template
+      operationId: createAdminRuntimeProject
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeProjectCreateRequest'
+      responses:
+        "201":
+          description: Created project with runtime.py
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeProject'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtime-projects/{name}:
+    get:
+      summary: Read one virtual Runtime project
+      operationId: getAdminRuntimeProject
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Runtime project metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeProject'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      summary: Delete one virtual Runtime project and its files
+      operationId: deleteAdminRuntimeProject
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtime-projects/{name}/files:
+    get:
+      summary: List virtual Runtime files
+      operationId: listAdminRuntimeProjectFiles
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Project metadata, file tree, and limits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeProjectTree'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtime-projects/{name}/files/file:
+    get:
+      summary: Read one virtual Runtime file
+      operationId: getAdminRuntimeProjectFile
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File content and content hash
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeProjectFile'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      summary: Create or replace one virtual Runtime file
+      operationId: putAdminRuntimeProjectFile
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeProjectFileUpdate'
+      responses:
+        "200":
+          description: Written file
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeProjectFile'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtime-projects/{name}/assist:
+    post:
+      summary: Generate a complete runtime.py proposal with the default model
+      operationId: assistAdminRuntimeProject
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeProjectAssistRequest'
+      responses:
+        "200":
+          description: Proposed content and unified diff; nothing is saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeProjectAssistResponse'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/mcp/{name}:
     delete:
       summary: Delete an MCP server definition
@@ -2730,6 +2915,128 @@ components:
           type: integer
         truncated:
           type: boolean
+    RuntimeProject:
+      type: object
+      required: [runtime_name, display_name, template, entrypoint, file_count, total_bytes, created_at, updated_at]
+      properties:
+        runtime_name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        template:
+          type: string
+        entrypoint:
+          type: string
+        file_count:
+          type: integer
+        total_bytes:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AdminRuntimeProjectCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+    AdminRuntimeProjectListResponse:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuntimeProject'
+    RuntimeProjectFileInfo:
+      type: object
+      required: [path, size, hash, updated_at]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        hash:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    RuntimeProjectFile:
+      type: object
+      required: [path, content, size, hash, updated_at]
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        size:
+          type: integer
+          format: int64
+        hash:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    AdminRuntimeProjectTree:
+      type: object
+      required: [project, files, max_file_bytes, max_total_bytes, max_files]
+      properties:
+        project:
+          $ref: '#/components/schemas/RuntimeProject'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuntimeProjectFileInfo'
+        max_file_bytes:
+          type: integer
+          format: int64
+        max_total_bytes:
+          type: integer
+          format: int64
+        max_files:
+          type: integer
+    AdminRuntimeProjectFileUpdate:
+      type: object
+      required: [content, base_hash]
+      properties:
+        content:
+          type: string
+        base_hash:
+          type: string
+    AdminRuntimeProjectAssistRequest:
+      type: object
+      required: [instruction]
+      properties:
+        instruction:
+          type: string
+        path:
+          type: string
+    AdminRuntimeProjectAssistResponse:
+      type: object
+      required: [path, content, diff]
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        diff:
+          type: string
+        provider:
+          type: string
+        model:
+          type: string
     AdminTaskView:
       type: object
       required: [task_id, run_id, task_type, status, attempt, max_attempts, available_at, created_at, updated_at]

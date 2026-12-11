@@ -72,6 +72,11 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/runtimes/{name}/revisions/{revision_id}/rollback": {"post"},
 		"/admin/runtimes/{name}/revisions/{revision_id}/test":     {"post"},
 		"/admin/sandbox-tasks/{task_id}":                          {"get"},
+		"/admin/runtime-projects":                                 {"get", "post"},
+		"/admin/runtime-projects/{name}":                          {"delete", "get"},
+		"/admin/runtime-projects/{name}/files":                    {"get"},
+		"/admin/runtime-projects/{name}/files/file":               {"get", "put"},
+		"/admin/runtime-projects/{name}/assist":                   {"post"},
 		"/model-providers":                                        {"get"},
 		"/admin/model-providers":                                  {"get", "post"},
 		"/admin/model-providers/{name}":                           {"delete", "get"},
@@ -149,7 +154,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "RuntimeProject", "RuntimeProjectFile", "AdminRuntimeProjectTree", "AdminRuntimeProjectAssistResponse"} {
 		properties(schema)
 	}
 }

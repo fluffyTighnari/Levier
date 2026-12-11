@@ -400,6 +400,19 @@ runner 读取同一份卷。
 写入使用内容 sha256 做乐观锁。`apply`/`rollback` 只切换 active revision 标记，
 不会复制文件或重启进程。
 
+### 5.4 虚拟 Runtime 项目
+
+Console 的 Runtime Studio 默认使用控制面 PostgreSQL 中的虚拟目录，不需要配置
+`workspace.root`、宿主机挂载或本机批准文件。适合先创建和编辑 `runtime.py`；要
+在宿主机运行、测试或应用版本时，再使用 5.2/5.3 的 Runner 工作区与批准流程。
+
+- 表：`runtime_projects`、`runtime_files`（迁移 `0036_runtime_projects.sql`）。
+- 新建项目写入与 `levier runtime init` 相同的 `runtime.py` 模板。
+- 限制固定为单文件 512 KiB、单项目 4 MiB、最多 200 个文件。
+- 路径规则与 workspace 相同；写入用内容 sha256 做乐观锁，冲突返回 409。
+- AI 生成/修改使用 4.1 节 provider catalog 中 `default: true` 的 provider，返回
+  完整内容与 unified diff，不自动保存或执行；未配置 provider 时返回 503。
+
 
 
 ---

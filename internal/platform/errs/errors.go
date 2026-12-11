@@ -54,6 +54,13 @@ const (
 	CodeSandboxTaskNotFound          Code = "SANDBOX_TASK_NOT_FOUND"
 	CodeRuntimeRevisionNotFound      Code = "RUNTIME_REVISION_NOT_FOUND"
 	CodeRevisionNotApproved          Code = "REVISION_NOT_APPROVED"
+	CodeRuntimeProjectNotFound       Code = "RUNTIME_PROJECT_NOT_FOUND"
+	CodeRuntimeProjectExists         Code = "RUNTIME_PROJECT_EXISTS"
+	CodeRuntimeFileNotFound          Code = "RUNTIME_FILE_NOT_FOUND"
+	CodeRuntimeFileConflict          Code = "RUNTIME_FILE_CONFLICT"
+	CodeRuntimeFileTooLarge          Code = "RUNTIME_FILE_TOO_LARGE"
+	CodeAssistantNotConfigured       Code = "ASSISTANT_NOT_CONFIGURED"
+	CodeAssistantFailed              Code = "ASSISTANT_FAILED"
 	CodeWorkspaceFileNotFound        Code = "WORKSPACE_FILE_NOT_FOUND"
 	CodeWorkspaceConflict            Code = "WORKSPACE_CONFLICT"
 	CodeWorkspaceInvalidPath         Code = "WORKSPACE_INVALID_PATH"
@@ -197,6 +204,13 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeSandboxTaskNotFound:          {retryable: false, status: 404},
 	CodeRuntimeRevisionNotFound:      {retryable: false, status: 404},
 	CodeRevisionNotApproved:          {retryable: false, status: 403},
+	CodeRuntimeProjectNotFound:       {retryable: false, status: 404},
+	CodeRuntimeProjectExists:         {retryable: false, status: 409},
+	CodeRuntimeFileNotFound:          {retryable: false, status: 404},
+	CodeRuntimeFileConflict:          {retryable: false, status: 409},
+	CodeRuntimeFileTooLarge:          {retryable: false, status: 413},
+	CodeAssistantNotConfigured:       {retryable: false, status: 503},
+	CodeAssistantFailed:              {retryable: false, status: 502},
 	CodeWorkspaceFileNotFound:        {retryable: false, status: 404},
 	CodeWorkspaceConflict:            {retryable: false, status: 409},
 	CodeWorkspaceInvalidPath:         {retryable: false, status: 400},

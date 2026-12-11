@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 虚拟 Runtime Studio 已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -675,6 +675,39 @@ go test ./internal/app/httpapi -run TestApplyRevision
 - `go test ./internal/app/httpapi -run TestApplyRevisionRestartRequiresApproval`：403、apply+restart、rollback+restart、workspace checkout。
 - 真实 Runner e2e：批准 revision → apply+restart → 进程读取新快照并重启 → rollback+restart 恢复旧内容。
 
+#### M6.4 虚拟 Runtime Studio
+
+**结果**：不配置宿主机目录也能创建 Runtime、在浏览器里编辑 `runtime.py`，并让 AI 生成或修改代码；保存前先看 diff。M6.1–M6.3 的宿主机工作区、沙箱测试、本机批准与重启继续保留，作为高级流程。
+
+**改动**
+
+- 迁移 `0036_runtime_projects.sql`：`runtime_projects` 保存名称、说明、模板、入口文件和统计；`runtime_files` 保存虚拟目录中的文件内容与 sha256。
+- Runtime 文件是控制面 PostgreSQL 中的虚拟目录，不依赖宿主机路径、Runner 挂载或批准文件。
+- 新建项目时写入与 `levier runtime init` 完全相同的 `runtime.py`（共享 `internal/ops/runtimeproject.PythonTemplate`）。
+- Admin API：
+  - `GET/POST /admin/runtime-projects`
+  - `GET/DELETE /admin/runtime-projects/{name}`
+  - `GET /admin/runtime-projects/{name}/files`（项目信息和文件树）
+  - `GET/PUT /admin/runtime-projects/{name}/files/file?path=`
+  - `POST /admin/runtime-projects/{name}/assist`
+- 文件限制：单文件 512 KiB、单项目 4 MiB、最多 200 个文件。路径校验复用 workspace 规则；写入使用内容哈希做乐观锁，冲突返回 409。
+- AI 生成/修改：按配置的默认模型 provider（OpenAI-compatible 或 Anthropic adapter）调用，输入目标逻辑和当前文件，返回完整文件内容与 unified diff；**不自动保存、不自动执行**。未配置 provider 时返回 503。
+- Console：
+  - Runtimes 页以“Runtime 项目”列表为主入口，支持创建、删除、打开 Studio。
+  - Studio 页提供虚拟文件树、`runtime.py` 纯文本编辑、Ctrl/Cmd+S 保存、409 冲突提示、新建文件，以及 AI 目标输入、diff 预览、“填入编辑器 / 应用并保存”。
+  - 宿主机工作区入口从 Runtimes 主流程移除；原 `/runtimes/{name}/workspace` 路由仍可直接访问。
+- 浏览器仍然拿不到 Admin token：所有请求走 console 代理，代理注入 token 并校验 Origin/CSRF。
+
+**验收**
+
+```sh
+LEVIER_TEST_POSTGRES=1 LEVIER_TEST_DATABASE_URL=... go test ./internal/state/runtimestore ./internal/ops/assistant ./internal/app/httpapi
+cd console && npm run typecheck && npm run test && npm run build
+```
+
+- 测试覆盖：创建/重复创建、默认模板、文件读写、乐观锁冲突、路径穿越、大小限制、删除、AI diff 与未配置 provider。
+- 手动：Runtimes → 创建 `demo` → 打开 Studio → 修改 `runtime.py` → 保存 → AI 输入目标 → 查看 diff → 应用并保存。
+
 ---
 
 ### M7 AI 辅助
@@ -700,6 +733,8 @@ go test ./internal/ops/assistant -run TestExplain
 - 手动：对一个失败 Run 生成解释。
 
 #### M7.2 生成 Runtime 改动
+
+> 已由 M6.4 的 `POST /admin/runtime-projects/{name}/assist` 提供初版：按目标逻辑返回完整文件与 unified diff，确认后才保存。原计划的 `revision_id` 版本化建议在宿主机工作区流程中仍可作为后续增强。
 
 **改动**
 

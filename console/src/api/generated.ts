@@ -662,6 +662,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtime-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List virtual Runtime projects */
+        get: operations["listAdminRuntimeProjects"];
+        put?: never;
+        /** Create a virtual Runtime project from the runtime init template */
+        post: operations["createAdminRuntimeProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtime-projects/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one virtual Runtime project */
+        get: operations["getAdminRuntimeProject"];
+        put?: never;
+        post?: never;
+        /** Delete one virtual Runtime project and its files */
+        delete: operations["deleteAdminRuntimeProject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtime-projects/{name}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List virtual Runtime files */
+        get: operations["listAdminRuntimeProjectFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtime-projects/{name}/files/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one virtual Runtime file */
+        get: operations["getAdminRuntimeProjectFile"];
+        /** Create or replace one virtual Runtime file */
+        put: operations["putAdminRuntimeProjectFile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtime-projects/{name}/assist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a complete runtime.py proposal with the default model */
+        post: operations["assistAdminRuntimeProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp/{name}": {
         parameters: {
             query?: never;
@@ -1596,6 +1684,69 @@ export interface components {
             additions: number;
             deletions: number;
             truncated?: boolean;
+        };
+        RuntimeProject: {
+            runtime_name: string;
+            display_name: string;
+            description?: string;
+            template: string;
+            entrypoint: string;
+            file_count: number;
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminRuntimeProjectCreateRequest: {
+            name: string;
+            display_name?: string;
+            description?: string;
+        };
+        AdminRuntimeProjectListResponse: {
+            projects: components["schemas"]["RuntimeProject"][];
+        };
+        RuntimeProjectFileInfo: {
+            path: string;
+            /** Format: int64 */
+            size: number;
+            hash: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        RuntimeProjectFile: {
+            path: string;
+            content: string;
+            /** Format: int64 */
+            size: number;
+            hash: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminRuntimeProjectTree: {
+            project: components["schemas"]["RuntimeProject"];
+            files: components["schemas"]["RuntimeProjectFileInfo"][];
+            /** Format: int64 */
+            max_file_bytes: number;
+            /** Format: int64 */
+            max_total_bytes: number;
+            max_files: number;
+        };
+        AdminRuntimeProjectFileUpdate: {
+            content: string;
+            base_hash: string;
+        };
+        AdminRuntimeProjectAssistRequest: {
+            instruction: string;
+            path?: string;
+        };
+        AdminRuntimeProjectAssistResponse: {
+            path: string;
+            content: string;
+            diff: string;
+            provider?: string;
+            model?: string;
         };
         AdminTaskView: {
             task_id: string;
@@ -2853,6 +3004,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSandboxTaskView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminRuntimeProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runtime projects stored by the control plane */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeProjectListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createAdminRuntimeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeProjectCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created project with runtime.py */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeProject"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRuntimeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runtime project metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeProject"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAdminRuntimeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminRuntimeProjectFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project metadata, file tree, and limits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeProjectTree"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRuntimeProjectFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content and content hash */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeProjectFile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putAdminRuntimeProjectFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeProjectFileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Written file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeProjectFile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    assistAdminRuntimeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeProjectAssistRequest"];
+            };
+        };
+        responses: {
+            /** @description Proposed content and unified diff; nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeProjectAssistResponse"];
                 };
             };
             default: components["responses"]["Error"];

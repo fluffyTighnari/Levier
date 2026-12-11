@@ -30,6 +30,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/controlplane/control"
 	"github.com/fluffyTighnari/levier/internal/controlplane/controlremote"
 	"github.com/fluffyTighnari/levier/internal/controlplane/controlservice"
+	"github.com/fluffyTighnari/levier/internal/ops/assistant"
 	"github.com/fluffyTighnari/levier/internal/ops/maintenance"
 	"github.com/fluffyTighnari/levier/internal/ops/mcpcheck"
 	"github.com/fluffyTighnari/levier/internal/ops/probe"
@@ -50,6 +51,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
+	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
 	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
 
@@ -583,19 +585,21 @@ func runServer(args []string) {
 			MaxToolTimeoutMS:     selfdesc.DefaultMaxToolTimeoutMS,
 			WSTokenTTL:           cfg.HTTP.WSTokenTTL.Std(),
 		}),
-		Status:         statusService,
-		Logs:           logRing,
-		AppHub:         appHub,
-		Daemons:        hub,
-		Presence:       &presence,
-		Probes:         probes,
-		MCPCheck:       mcpChecks,
-		Runners:        runnerStore,
-		RunnerToken:    cfg.Runner.Token,
-		RunnerLeaseTTL: cfg.Runner.LeaseTTL.Std(),
-		Workspace:      workspaceManager,
-		Revisions:      registry,
-		SandboxTasks:   runnerStore,
+		Status:          statusService,
+		Logs:            logRing,
+		AppHub:          appHub,
+		Daemons:         hub,
+		Presence:        &presence,
+		Probes:          probes,
+		MCPCheck:        mcpChecks,
+		Runners:         runnerStore,
+		RunnerToken:     cfg.Runner.Token,
+		RunnerLeaseTTL:  cfg.Runner.LeaseTTL.Std(),
+		Workspace:       workspaceManager,
+		Revisions:       registry,
+		SandboxTasks:    runnerStore,
+		RuntimeProjects: runtimestore.New(pool),
+		Assistant:       assistant.New(registry),
 		ReadinessCheck: func(ctx context.Context) error {
 			return db.Health(ctx, pool, cfg.Database.HealthTimeout.Std())
 		},

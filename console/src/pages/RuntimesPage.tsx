@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
+  AddOutlined,
+  DeleteOutlineOutlined,
   DnsOutlined,
   EditOutlined,
   FolderOpenOutlined,
@@ -9,6 +11,7 @@ import {
   Refresh as RefreshIcon
 } from "@mui/icons-material";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -16,18 +19,21 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   Stack,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
 
-import { ApiError, getJSON, postJSON } from "../api/client";
+import { ApiError, deleteJSON, getJSON, postJSON } from "../api/client";
 import type {
   AdminAppBindingListResponse,
   AdminDaemonListResponse,
   AdminDaemonView,
-  ProbeResponse
+  AdminRuntimeProjectListResponse,
+  ProbeResponse,
+  RuntimeProject
 } from "../api/types";
 import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components/AsyncState";
 import CapacityBar from "../components/CapacityBar";
@@ -40,18 +46,36 @@ import StatusBadge from "../components/StatusBadge";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatRelative } from "../lib/format";
 
+function formatBytes(value: number) {
+  if (value < 1024) {
+    return `${value} B`;
+  }
+  if (value < 1024 * 1024) {
+    return `${(value / 1024).toFixed(1)} KiB`;
+  }
+  return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
 export default function RuntimesPage() {
-  const navigate = useNavigate();
   const daemons = useApi<AdminDaemonListResponse>((signal) => getJSON("/admin/daemons", signal), [], {
     intervalMs: 10000
   });
+  const projects = useApi<AdminRuntimeProjectListResponse>(
+    (signal) => getJSON("/admin/runtime-projects", signal),
+    [],
+    { intervalMs: 15000 }
+  );
   const [probeOpen, setProbeOpen] = useState(false);
   const [probingRuntime, setProbingRuntime] = useState("");
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeResult, setProbeResult] = useState<ProbeResponse | null>(null);
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
-  const [workspaceName, setWorkspaceName] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createDescription, setCreateDescription] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deletingName, setDeletingName] = useState("");
   const bindings = useApi<AdminAppBindingListResponse>(
     (signal) => getJSON("/admin/app-bindings", signal),
     [],
@@ -97,6 +121,117 @@ export default function RuntimesPage() {
       setProbeLoading(false);
     }
   };
+
+  const createProject = async () => {
+    const name = createName.trim();
+    if (!name) {
+      setCreateError("请输入 Runtime 名称。");
+      return;
+    }
+    setCreating(true);
+    setCreateError(null);
+    try {
+      await postJSON<RuntimeProject>("/admin/runtime-projects", {
+        name,
+        description: createDescription.trim()
+      });
+      setCreateOpen(false);
+      setCreateName("");
+      setCreateDescription("");
+      projects.reload();
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : "创建 Runtime 失败");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const deleteProject = async (project: RuntimeProject) => {
+    if (!window.confirm(`删除 Runtime 项目 ${project.runtime_name}？所有虚拟文件都会删除。`)) {
+      return;
+    }
+    setDeletingName(project.runtime_name);
+    try {
+      await deleteJSON(`/admin/runtime-projects/${encodeURIComponent(project.runtime_name)}`);
+      projects.reload();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "删除 Runtime 失败");
+    } finally {
+      setDeletingName("");
+    }
+  };
+
+  const projectColumns: Array<Column<RuntimeProject>> = [
+    {
+      id: "runtime",
+      label: "Runtime",
+      width: 240,
+      render: (project) => (
+        <Stack spacing={0.25}>
+          <Typography variant="body2" className="mono" sx={{ fontWeight: 500 }}>
+            {project.runtime_name}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {project.display_name && project.display_name !== project.runtime_name
+              ? project.display_name
+              : project.description || "虚拟 Runtime 项目"}
+          </Typography>
+        </Stack>
+      )
+    },
+    {
+      id: "files",
+      label: "文件",
+      width: 140,
+      render: (project) => (
+        <span className="mono">
+          {project.file_count} · {formatBytes(project.total_bytes)}
+        </span>
+      )
+    },
+    {
+      id: "updated",
+      label: "更新时间",
+      width: 150,
+      hideOnSmall: true,
+      render: (project) => (
+        <Tooltip title={formatDate(project.updated_at)}>
+          <span>{formatRelative(project.updated_at)}</span>
+        </Tooltip>
+      )
+    },
+    {
+      id: "actions",
+      label: "操作",
+      width: 150,
+      render: (project) => (
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+          <Button
+            component={Link}
+            to={`/runtimes/projects/${encodeURIComponent(project.runtime_name)}`}
+            size="small"
+            variant="text"
+            startIcon={<EditOutlined />}
+          >
+            编辑
+          </Button>
+          <Tooltip title="删除 Runtime 项目">
+            <span>
+              <IconButton
+                size="small"
+                color="error"
+                disabled={deletingName === project.runtime_name}
+                onClick={() => void deleteProject(project)}
+                aria-label={`删除 ${project.runtime_name}`}
+              >
+                <DeleteOutlineOutlined fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Stack>
+      )
+    }
+  ];
 
   const columns: Array<Column<AdminDaemonView>> = [
     {
@@ -198,23 +333,6 @@ export default function RuntimesPage() {
           检查
         </Button>
       )
-    },
-    {
-      id: "workspace",
-      label: "工作区",
-      width: 110,
-      render: (daemon) => (
-        <Button
-          component={Link}
-          to={`/runtimes/${encodeURIComponent(daemon.runtime_name)}/workspace`}
-          size="small"
-          variant="text"
-          startIcon={<EditOutlined />}
-          sx={{ whiteSpace: "nowrap" }}
-        >
-          编辑
-        </Button>
-      )
     }
   ];
 
@@ -222,19 +340,21 @@ export default function RuntimesPage() {
     <Box>
       <PageHeader
         title="Runtimes"
-        description="当前连接控制面的 Runtime 实例、容量与健康状态。每 10 秒自动刷新。"
+        description="创建、编辑虚拟 Runtime 项目；下方是在线 Runtime 实例、容量与健康状态。"
         actions={
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button
-              variant="outlined"
+              variant="contained"
               size="small"
-              startIcon={<FolderOpenOutlined />}
+              startIcon={<AddOutlined />}
               onClick={() => {
-                setWorkspaceName(rows[0]?.runtime_name ?? offlineBindings[0]?.[0] ?? "");
-                setWorkspaceOpen(true);
+                setCreateName("");
+                setCreateDescription("");
+                setCreateError(null);
+                setCreateOpen(true);
               }}
             >
-              打开工作区
+              创建 Runtime
             </Button>
             <Button
               variant="outlined"
@@ -243,6 +363,7 @@ export default function RuntimesPage() {
               onClick={() => {
                 daemons.reload();
                 bindings.reload();
+                projects.reload();
               }}
               disabled={daemons.loading}
             >
@@ -253,6 +374,69 @@ export default function RuntimesPage() {
       />
 
       {daemons.data ? <StaleNotice error={daemons.error} onRetry={daemons.reload} /> : null}
+
+      <Panel
+        title="Runtime 项目"
+        subtitle={
+          projects.data
+            ? `${projects.data.projects.length} 个虚拟项目 · 创建即生成 runtime.py`
+            : "控制面数据库中的虚拟 Runtime 目录"
+        }
+        action={
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<AddOutlined />}
+            onClick={() => {
+              setCreateName("");
+              setCreateDescription("");
+              setCreateError(null);
+              setCreateOpen(true);
+            }}
+          >
+            新建
+          </Button>
+        }
+        disablePadding
+        sx={{ mb: 2 }}
+      >
+        {projects.error instanceof ApiError && projects.error.status === 501 ? (
+          <EmptyState
+            icon={<FolderOpenOutlined />}
+            title="虚拟 Runtime 未配置"
+            description="控制面没有启用 Runtime 项目存储。"
+          />
+        ) : projects.loading && !projects.data ? (
+          <LoadingState />
+        ) : projects.error && !projects.data ? (
+          <Box sx={{ p: 2 }}>
+            <ErrorState error={projects.error} onRetry={projects.reload} />
+          </Box>
+        ) : (projects.data?.projects.length ?? 0) === 0 ? (
+          <EmptyState
+            icon={<FolderOpenOutlined />}
+            title="还没有 Runtime 项目"
+            description="创建一个项目，控制台会生成与 levier runtime init 相同的 runtime.py，然后可以直接编辑。"
+            action={
+              <Button
+                variant="contained"
+                startIcon={<AddOutlined />}
+                onClick={() => setCreateOpen(true)}
+              >
+                创建 Runtime
+              </Button>
+            }
+          />
+        ) : (
+          <DataTable
+            columns={projectColumns}
+            rows={projects.data?.projects ?? []}
+            getRowKey={(project) => project.runtime_name}
+            ariaLabel="Runtime 项目列表"
+            minWidth={620}
+          />
+        )}
+      </Panel>
 
       {unavailable ? (
         <EmptyState
@@ -363,16 +547,6 @@ export default function RuntimesPage() {
                     </Box>
                     <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
                       <Button
-                        component={Link}
-                        to={`/runtimes/${encodeURIComponent(runtimeName)}/workspace`}
-                        size="small"
-                        variant="text"
-                        startIcon={<EditOutlined />}
-                        sx={{ whiteSpace: "nowrap" }}
-                      >
-                        编辑
-                      </Button>
-                      <Button
                         size="small"
                         variant="outlined"
                         startIcon={<NetworkCheckOutlined />}
@@ -396,37 +570,39 @@ export default function RuntimesPage() {
         </>
       )}
 
-      <Dialog open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>打开 Runtime 工作区</DialogTitle>
+      <Dialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>创建 Runtime</DialogTitle>
         <DialogContent>
-          <TextField
-            autoFocus
-            fullWidth
-            label="Runtime 名称"
-            placeholder="echo1"
-            value={workspaceName}
-            onChange={(event) => setWorkspaceName(event.target.value)}
-            helperText="可以是没有在线 daemon 的 Runtime；工作区目录名必须是安全名称。"
-            sx={{ mt: 1 }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && workspaceName.trim()) {
-                setWorkspaceOpen(false);
-                navigate(`/runtimes/${encodeURIComponent(workspaceName.trim())}/workspace`);
-              }
-            }}
-          />
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="Runtime 名称"
+              placeholder="my-runtime"
+              value={createName}
+              onChange={(event) => setCreateName(event.target.value)}
+              helperText="只作为虚拟项目名；会生成与 levier runtime init 相同的 runtime.py。"
+            />
+            <TextField
+              fullWidth
+              label="说明（可选）"
+              multiline
+              minRows={2}
+              value={createDescription}
+              onChange={(event) => setCreateDescription(event.target.value)}
+            />
+            {createError ? <Alert severity="error">{createError}</Alert> : null}
+          </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setWorkspaceOpen(false)}>取消</Button>
-          <Button
-            variant="contained"
-            disabled={!workspaceName.trim()}
-            onClick={() => {
-              setWorkspaceOpen(false);
-              navigate(`/runtimes/${encodeURIComponent(workspaceName.trim())}/workspace`);
-            }}
-          >
-            打开
+          <Button onClick={() => setCreateOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={creating} onClick={() => void createProject()}>
+            {creating ? "创建中…" : "创建"}
           </Button>
         </DialogActions>
       </Dialog>
