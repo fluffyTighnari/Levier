@@ -463,6 +463,22 @@ runtime name 和并发数；不提供 inbound 端口。`apply?restart=true` 对�
 限制：当前 workspace 和 Runtime 进程在同一个容器内，依赖必须已在基础镜像中；终端、
 `pip install`、workspace/runtime 双容器拆分属于 P2。
 
+**Workspace 容器与终端（P2 初版）**
+
+- 每个容器 Runtime 额外有一个 `levier-runtime-workspace-<runtime>` 容器，按需启动。
+- workspace 容器以 root 运行以便写入 workspace，但保持只读 rootfs、`cap-drop ALL`、
+  `no-new-privileges`、`/tmp` tmpfs；Runtime 容器仍是 `65534:65534`。
+- 浏览器终端：`GET /admin/runtimes/{name}/workspace/terminal`（WebSocket）。
+- 建议在终端里执行：
+
+```sh
+python -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+Runtime 容器优先使用 `.venv/bin/python`；如果 venv 无法 import `levier_runtime`，会自动回退
+系统 Python。Docker socket proxy 需要 `EXEC=1`，仅用于 workspace 容器终端。
+
 ---
 
 ## 6. Counter Agent 配置

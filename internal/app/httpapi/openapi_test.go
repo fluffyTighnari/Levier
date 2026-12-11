@@ -72,6 +72,7 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/runtimes/{name}/container/stop":                   {"post"},
 		"/admin/runtimes/{name}/container/restart":                {"post"},
 		"/admin/runtimes/{name}/container/logs":                   {"get"},
+		"/admin/runtimes/{name}/workspace/terminal":               {"get"},
 		"/admin/runtimes/{name}/workspace":                        {"get"},
 		"/admin/runtimes/{name}/workspace/file":                   {"get", "put"},
 		"/admin/runtimes/{name}/revisions":                        {"get", "post"},

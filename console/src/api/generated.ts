@@ -609,6 +609,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtimes/{name}/workspace/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open an interactive workspace terminal over WebSocket */
+        get: operations["terminalAdminRuntimeWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runtimes/{name}/workspace": {
         parameters: {
             query?: never;
@@ -2901,6 +2918,30 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RuntimeContainerLogs"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    terminalAdminRuntimeWorkspace: {
+        parameters: {
+            query?: {
+                cols?: number;
+                rows?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WebSocket upgrade; frames are JSON input/resize/output messages */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

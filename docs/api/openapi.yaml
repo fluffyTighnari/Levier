@@ -927,6 +927,37 @@ paths:
                 $ref: '#/components/schemas/RuntimeContainerLogs'
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/workspace/terminal:
+    get:
+      summary: Open an interactive workspace terminal over WebSocket
+      operationId: terminalAdminRuntimeWorkspace
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cols
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+        - name: rows
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        "101":
+          description: WebSocket upgrade; frames are JSON input/resize/output messages
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runtimes/{name}/workspace:
     get:
       summary: List editable files in a Runtime workspace

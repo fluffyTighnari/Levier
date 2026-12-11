@@ -278,6 +278,18 @@ func (f *fakeRuntimeContainerManager) Logs(context.Context, string, int) (string
 	return f.logs, nil
 }
 
+func (f *fakeRuntimeContainerManager) EnsureWorkspace(context.Context, runtimestore.Runtime) (runtimecontainer.Status, error) {
+	return f.status, nil
+}
+
+func (f *fakeRuntimeContainerManager) Terminal(context.Context, runtimestore.Runtime, int, int) (runtimecontainer.TerminalSession, error) {
+	return nil, nil
+}
+
+func (f *fakeRuntimeContainerManager) StopWorkspace(context.Context, string) error {
+	return nil
+}
+
 func TestRuntimeContainerAPI(t *testing.T) {
 	manager, err := workspace.New(t.TempDir(), workspace.Options{})
 	if err != nil {

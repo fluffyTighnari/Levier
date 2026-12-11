@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -55,9 +56,16 @@ type Options struct {
 	ContainerPrefix   string
 	InstancePrefix    string
 	User              string
+	WorkspaceUser     string
 	MemoryBytes       int64
 	NanoCPUs          int64
 	PIDsLimit         int64
+}
+
+// TerminalSession is one interactive shell attached to a workspace container.
+type TerminalSession interface {
+	io.ReadWriteCloser
+	Resize(ctx context.Context, cols, rows int) error
 }
 
 // Status is one managed Runtime container's observed state.
@@ -99,6 +107,7 @@ func New(dockerHost, dockerAPIVersion string, opts Options) (*Manager, error) {
 	opts.ContainerPrefix = defaultString(opts.ContainerPrefix, "levier-runtime-")
 	opts.InstancePrefix = defaultString(opts.InstancePrefix, "runtime-")
 	opts.User = defaultString(opts.User, DefaultUser)
+	opts.WorkspaceUser = defaultString(opts.WorkspaceUser, "0:0")
 	if opts.MemoryBytes <= 0 {
 		opts.MemoryBytes = 512 << 20
 	}
@@ -155,7 +164,7 @@ func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Sta
 		Name:       name,
 		User:       m.opts.User,
 		WorkingDir: WorkspacePath,
-		Entrypoint: []string{"python", filepath.ToSlash(filepath.Join(WorkspacePath, runtime.Entrypoint))},
+		Entrypoint: []string{"/bin/sh", "-c", runtimeEntrypoint(runtime.Entrypoint)},
 		Env:        env,
 		Labels:     labels,
 		Mounts: []sandbox.ContainerMount{{
@@ -194,6 +203,106 @@ func (m *Manager) Stop(ctx context.Context, runtimeName string) error {
 		return fmt.Errorf("runtimecontainer: stop %s: %w", runtimeName, err)
 	}
 	return nil
+}
+
+// EnsureWorkspace starts the writable workspace container used by terminals
+// and dependency installation.
+func (m *Manager) EnsureWorkspace(ctx context.Context, runtime runtimestore.Runtime) (Status, error) {
+	if !m.Enabled() {
+		return Status{}, ErrDisabled
+	}
+	name := m.workspaceContainerName(runtime.RuntimeName)
+	if status, err := m.statusByName(ctx, runtime.RuntimeName, name); err == nil {
+		if status.Running {
+			return status, nil
+		}
+		if err := m.provider.Stop(ctx, name); err != nil {
+			return Status{}, fmt.Errorf("runtimecontainer: remove stopped workspace container: %w", err)
+		}
+	} else if !errors.Is(err, sandbox.ErrNotFound) && !errors.Is(err, ErrNotFound) {
+		return Status{}, err
+	}
+	hostWorkspace := filepath.Join(m.opts.HostWorkspaceRoot, runtime.RuntimeName, "current")
+	containerID, err := m.provider.LaunchContainer(ctx, sandbox.ContainerSpec{
+		Image:      m.opts.Image,
+		Name:       name,
+		User:       m.opts.WorkspaceUser,
+		WorkingDir: WorkspacePath,
+		Entrypoint: []string{"sleep"},
+		Cmd:        []string{"infinity"},
+		Env: map[string]string{
+			"HOME": "/tmp",
+			"TERM": "xterm-256color",
+		},
+		Labels: map[string]string{
+			LabelManaged: ManagedRuntime,
+			LabelRuntime: runtime.RuntimeName,
+			LabelRole:    "workspace",
+		},
+		Mounts: []sandbox.ContainerMount{{
+			Type: "bind", Source: hostWorkspace, Target: WorkspacePath,
+		}},
+		MemoryBytes:    m.opts.MemoryBytes,
+		NanoCPUs:       m.opts.NanoCPUs,
+		PIDsLimit:      m.opts.PIDsLimit,
+		ReadonlyRootfs: true,
+		Tmpfs:          map[string]string{"/tmp": "rw,nosuid,nodev,size=512m"},
+		NetworkMode:    m.opts.Network,
+		CapDrop:        []string{"ALL"},
+		SecurityOpt:    []string{"no-new-privileges"},
+		IpcMode:        "none",
+	})
+	if err != nil {
+		return Status{}, fmt.Errorf("runtimecontainer: start workspace %s: %w", runtime.RuntimeName, err)
+	}
+	return Status{
+		RuntimeName: runtime.RuntimeName,
+		ContainerID: containerID,
+		State:       string(sandbox.StatusRunning),
+		Running:     true,
+		Revision:    runtime.ActiveRevisionID,
+	}, nil
+}
+
+// Terminal attaches an interactive shell to the Runtime workspace container.
+func (m *Manager) Terminal(ctx context.Context, runtime runtimestore.Runtime, cols, rows int) (TerminalSession, error) {
+	if _, err := m.EnsureWorkspace(ctx, runtime); err != nil {
+		return nil, err
+	}
+	session, err := m.provider.StartExec(ctx, m.workspaceContainerName(runtime.RuntimeName),
+		[]string{"/bin/sh"}, map[string]string{
+			"HOME": "/tmp",
+			"TERM": "xterm-256color",
+		}, WorkspacePath, true, cols, rows)
+	if err != nil {
+		return nil, fmt.Errorf("runtimecontainer: terminal %s: %w", runtime.RuntimeName, err)
+	}
+	return session, nil
+}
+
+// StopWorkspace force-removes the workspace container.
+func (m *Manager) StopWorkspace(ctx context.Context, runtimeName string) error {
+	if !m.Enabled() {
+		return ErrDisabled
+	}
+	if err := m.provider.Stop(ctx, m.workspaceContainerName(runtimeName)); err != nil {
+		return fmt.Errorf("runtimecontainer: stop workspace %s: %w", runtimeName, err)
+	}
+	return nil
+}
+
+func (m *Manager) workspaceContainerName(runtimeName string) string {
+	return m.opts.ContainerPrefix + "workspace-" + runtimeName
+}
+
+func runtimeEntrypoint(entrypoint string) string {
+	script := WorkspacePath + "/.venv/bin/python"
+	fallback := "python"
+	target := WorkspacePath + "/" + filepath.ToSlash(entrypoint)
+	return fmt.Sprintf(
+		"if [ -x %s ] && %s -c 'import levier_runtime' >/dev/null 2>&1; then exec %s %s; else exec %s %s; fi",
+		script, script, script, target, fallback, target,
+	)
 }
 
 // Restart stops and starts the Runtime container.

@@ -336,6 +336,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/container/stop", s.handleAdminRuntimeContainerStop)
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/container/restart", s.handleAdminRuntimeContainerRestart)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}/container/logs", s.handleAdminRuntimeContainerLogs)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}/workspace/terminal", s.handleAdminRuntimeTerminal)
 	s.mux.HandleFunc("GET /admin/apps/{app_id}/binding", s.handleAdminGetAppBinding)
 	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
 	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)

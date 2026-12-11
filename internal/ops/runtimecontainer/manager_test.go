@@ -68,7 +68,8 @@ func TestEnsureLaunchesWorkspaceContainer(t *testing.T) {
 		t.Fatalf("created image/user = %v/%v", created["Image"], created["User"])
 	}
 	entrypoint, _ := created["Entrypoint"].([]any)
-	if len(entrypoint) != 2 || entrypoint[0] != "python" || entrypoint[1] != "/workspace/runtime.py" {
+	if len(entrypoint) != 3 || entrypoint[0] != "/bin/sh" || entrypoint[1] != "-c" ||
+		!strings.Contains(entrypoint[2].(string), "runtime.py") {
 		t.Fatalf("entrypoint = %v", created["Entrypoint"])
 	}
 	env, _ := created["Env"].([]any)

@@ -67,6 +67,7 @@ type DockerProvider struct {
 	baseURL    string
 	client     *http.Client
 	apiVersion string
+	host       string
 }
 
 // NewDockerProvider validates the endpoint and returns a ready client.
@@ -103,6 +104,7 @@ func NewDockerProvider(cfg DockerConfig) (*DockerProvider, error) {
 		baseURL:    baseURL,
 		client:     client,
 		apiVersion: apiVersion,
+		host:       cfg.Host,
 	}, nil
 }
 

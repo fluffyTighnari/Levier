@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -805,6 +805,54 @@ cd console && npm run typecheck && npm run test && npm run build
 - 容器依赖基础镜像中已有的 Python 包；安装任意依赖后续需要 lockfile/派生镜像。
 - Docker socket proxy 仍需宿主 Docker；生产 compose 默认关闭 Runtime 容器，需显式配置真实
   token 和 host workspace path。
+
+#### M6.7 Workspace 容器与浏览器终端（P2 初版，2026-12-11）
+
+**结果**：每个容器 Runtime 额外有一个 workspace 容器，Runtime 页内可以直接打开 shell，
+创建 venv、安装依赖和运行 CLI。Runtime 容器保持只读 rootfs 和非 root 用户。
+
+**改动**
+
+- `runtimecontainer` 新增 workspace 容器：
+  - 名称 `levier-runtime-workspace-<runtime>`。
+  - workspace bind 到 `/workspace`，以 root 运行以便写入文件；`cap-drop ALL`、
+    `no-new-privileges`、只读 rootfs、`/tmp` tmpfs。
+  - 通过终端按需启动；删除 Runtime 时一并停止。
+- Runtime 容器入口改为：
+  - 如果 `/workspace/.venv/bin/python` 存在且能 `import levier_runtime`，使用 venv；
+  - 否则回退到基础镜像的 `python`。
+  - 避免空 venv 导致 Runtime 启动失败。
+- Docker API 新增 interactive exec：
+  - `StartExec` 创建并 hijack `/exec/{id}/start`。
+  - 支持 stdin/stdout/stderr、TTY 和窗口 resize。
+- Admin WebSocket：
+  - `GET /admin/runtimes/{name}/workspace/terminal`
+  - 浏览器 → console proxy（注入 Admin token）→ `levier` → Docker exec。
+  - 文字帧：`input`、`resize`、`output`。
+- Console：
+  - 新增 xterm.js `RuntimeTerminal` 组件。
+  - 容器 Runtime 页显示“终端”面板，支持重连、resize、清屏。
+  - 提示使用 `python -m venv --system-site-packages .venv`，否则需要先安装 SDK 依赖。
+- Docker socket proxy 开放 `EXEC=1`，但只允许控制面通过 admin WebSocket 使用。
+
+**验证**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- `npm run typecheck`、前端测试、`npm run build` 通过。
+- Docker 实测：
+  - 创建 `terminal-demo`，Runtime 容器与 workspace 容器同时运行。
+  - 浏览器终端 WebSocket 返回 101，显示 shell prompt。
+  - workspace 容器可创建 `.venv`，Runtime 容器能读取/执行 venv。
+  - 空 venv 时 Runtime 自动回退系统 Python 并正常注册。
+  - `apply?restart=true` 重启 Runtime 容器，daemon 恢复 online/healthy。
+
+**限制**
+
+- workspace 容器和 Runtime 容器仍共享同一个 `current` 目录；Runtime 容器不是只读挂载
+  revision，代码修改后仍需 apply/restart。
+- 终端目前为 root shell；后续可以改为 workspace 用户 + 文件属主同步。
+- 依赖安装没有 lockfile/构建流水线；`pip install` 是开发态行为。
+- 外部 Runtime adoption、内置 Runtime clone 尚未实现。
 
 ---
 

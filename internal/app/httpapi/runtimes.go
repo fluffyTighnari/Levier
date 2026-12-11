@@ -38,6 +38,9 @@ type RuntimeContainerManager interface {
 	Restart(ctx context.Context, runtime runtimestore.Runtime) (runtimecontainer.Status, error)
 	Status(ctx context.Context, runtimeName string) (runtimecontainer.Status, error)
 	Logs(ctx context.Context, runtimeName string, tail int) (string, error)
+	EnsureWorkspace(ctx context.Context, runtime runtimestore.Runtime) (runtimecontainer.Status, error)
+	Terminal(ctx context.Context, runtime runtimestore.Runtime, cols, rows int) (runtimecontainer.TerminalSession, error)
+	StopWorkspace(ctx context.Context, runtimeName string) error
 }
 
 // RuntimeStore is the canonical Runtime identity subset.
@@ -245,6 +248,9 @@ func (s *Server) handleAdminRuntimeDelete(w http.ResponseWriter, r *http.Request
 		if err := containers.Stop(r.Context(), runtime.RuntimeName); err != nil && !errors.Is(err, runtimecontainer.ErrNotFound) {
 			writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
 			return
+		}
+		if err := containers.StopWorkspace(r.Context(), runtime.RuntimeName); err != nil && !errors.Is(err, runtimecontainer.ErrNotFound) {
+			s.log.Warn("stop runtime workspace container failed", "runtime", runtime.RuntimeName, "err", err)
 		}
 	}
 	if err := store.DeleteRuntime(r.Context(), runtime.RuntimeName); err != nil {

@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { errorResponse, installFetch, jsonResponse, renderWithRouter } from "../test/helpers";
 import RuntimeWorkspacePage from "./RuntimeWorkspacePage";
 
+vi.mock("../components/RuntimeTerminal", () => ({
+  default: () => <div data-testid="runtime-terminal" />
+}));
+
 const treeFixture = {
   runtime_name: "echo1",
   files: [

@@ -53,6 +53,7 @@ import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import RevisionDiffDialog from "../components/RevisionDiffDialog";
+import RuntimeTerminal from "../components/RuntimeTerminal";
 import SandboxTestDialog from "../components/SandboxTestDialog";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatRelative } from "../lib/format";
@@ -782,6 +783,15 @@ export default function RuntimeWorkspacePage() {
           </Panel>
 
           {isContainer ? <RuntimeContainerPanel runtimeName={runtimeName} onToast={setToast} /> : null}
+
+          {isContainer ? (
+            <Panel
+              title="终端"
+              subtitle="在 workspace 容器内运行 shell；可创建 .venv、安装依赖和运行 CLI。"
+            >
+              <RuntimeTerminal runtimeName={runtimeName} />
+            </Panel>
+          ) : null}
 
           <Panel
             title="AI 生成 / 修改"
