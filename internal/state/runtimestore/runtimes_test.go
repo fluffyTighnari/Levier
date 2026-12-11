@@ -54,6 +54,37 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+func TestObservedAndAdoptRuntime(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+
+	observed, err := store.EnsureObservedRuntime(ctx, "Echo1")
+	if err != nil {
+		t.Fatalf("EnsureObservedRuntime() error = %v", err)
+	}
+	if observed.RuntimeName != "echo1" || observed.Editable ||
+		observed.SourceKind != SourceExternal || observed.WorkspaceKind != WorkspaceRunnerPath {
+		t.Fatalf("observed = %+v", observed)
+	}
+	again, err := store.EnsureObservedRuntime(ctx, "echo1")
+	if err != nil || again.CreatedAt != observed.CreatedAt {
+		t.Fatalf("second EnsureObservedRuntime() = %+v, %v", again, err)
+	}
+	adopted, err := store.AdoptRuntime(ctx, AdoptRuntimeInput{
+		Name: "echo1", DisplayName: "Echo", Description: "adopted",
+	})
+	if err != nil {
+		t.Fatalf("AdoptRuntime() error = %v", err)
+	}
+	if !adopted.Editable || adopted.WorkspaceKind != WorkspaceManagedRoot ||
+		adopted.WorkspaceStatus != "ready" || adopted.DisplayName != "Echo" {
+		t.Fatalf("adopted = %+v", adopted)
+	}
+	if _, err := store.AdoptRuntime(ctx, AdoptRuntimeInput{Name: "missing"}); !errors.Is(err, ErrRuntimeNotFound) {
+		t.Fatalf("adopt missing error = %v", err)
+	}
+}
+
 func TestRuntimeIdentityLifecycle(t *testing.T) {
 	store := New(testPool(t))
 	ctx := context.Background()

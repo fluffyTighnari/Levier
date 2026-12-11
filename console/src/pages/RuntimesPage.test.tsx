@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -166,6 +166,37 @@ describe("RuntimesPage", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ name: "demo", description: "" })
+      })
+    );
+  });
+
+  it("clones a Runtime into a new managed Runtime", async () => {
+    const fetchMock = installFetch(
+      withRuntimes({
+        "/admin/daemons": () => jsonResponse({ daemons: [] }),
+        "/admin/runtimes": (_url, init) => {
+          if (init?.method === "GET") {
+            return jsonResponse({ runtimes: [demoRuntime] });
+          }
+          return jsonResponse({ ...demoRuntime, runtime_name: "demo-copy" }, 201);
+        },
+        "/admin/runtimes/demo/clone": () =>
+          jsonResponse({ ...demoRuntime, runtime_name: "demo-copy" }, 201)
+      })
+    );
+    renderWithRouter(<RuntimesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "克隆 demo" }));
+    const dialog = await screen.findByRole("dialog");
+    const name = within(dialog).getByLabelText("新 Runtime 名称") as HTMLInputElement;
+    expect(name.value).toBe("demo-copy");
+    await userEvent.click(within(dialog).getByRole("button", { name: "克隆" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtimes/demo/clone",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ new_name: "demo-copy", description: "A managed runtime" })
       })
     );
   });

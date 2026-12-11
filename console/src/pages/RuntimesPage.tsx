@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AddOutlined,
+  ContentCopyOutlined,
   DeleteOutlineOutlined,
   DnsOutlined,
   EditOutlined,
   FolderOpenOutlined,
+  LinkOutlined,
   MemoryOutlined,
   NetworkCheckOutlined,
   Refresh as RefreshIcon
@@ -88,6 +90,16 @@ export default function RuntimesPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [deletingName, setDeletingName] = useState("");
+  const [adoptOpen, setAdoptOpen] = useState(false);
+  const [adoptName, setAdoptName] = useState("");
+  const [adoptDescription, setAdoptDescription] = useState("");
+  const [adoptError, setAdoptError] = useState<string | null>(null);
+  const [adopting, setAdopting] = useState(false);
+  const [cloneSource, setCloneSource] = useState<Runtime | null>(null);
+  const [cloneName, setCloneName] = useState("");
+  const [cloneDescription, setCloneDescription] = useState("");
+  const [cloneError, setCloneError] = useState<string | null>(null);
+  const [cloning, setCloning] = useState(false);
   const bindings = useApi<AdminAppBindingListResponse>(
     (signal) => getJSON("/admin/app-bindings", signal),
     [],
@@ -173,6 +185,57 @@ export default function RuntimesPage() {
     }
   };
 
+  const adoptRuntime = async () => {
+    const name = adoptName.trim();
+    if (!name) {
+      setAdoptError("请输入 Runtime 名称。");
+      return;
+    }
+    setAdopting(true);
+    setAdoptError(null);
+    try {
+      await postJSON<Runtime>("/admin/runtimes/adopt", {
+        name,
+        description: adoptDescription.trim()
+      });
+      setAdoptOpen(false);
+      setAdoptName("");
+      setAdoptDescription("");
+      runtimes.reload();
+    } catch (error) {
+      setAdoptError(error instanceof Error ? error.message : "接入 Runtime 失败");
+    } finally {
+      setAdopting(false);
+    }
+  };
+
+  const cloneRuntime = async () => {
+    if (!cloneSource) {
+      return;
+    }
+    const newName = cloneName.trim();
+    if (!newName) {
+      setCloneError("请输入新 Runtime 名称。");
+      return;
+    }
+    setCloning(true);
+    setCloneError(null);
+    try {
+      await postJSON<Runtime>(
+        `/admin/runtimes/${encodeURIComponent(cloneSource.runtime_name)}/clone`,
+        { new_name: newName, description: cloneDescription.trim() }
+      );
+      setCloneSource(null);
+      setCloneName("");
+      setCloneDescription("");
+      runtimes.reload();
+    } catch (error) {
+      setCloneError(error instanceof Error ? error.message : "克隆 Runtime 失败");
+    } finally {
+      setCloning(false);
+    }
+  };
+
   const runtimeColumns: Array<Column<Runtime>> = [
     {
       id: "runtime",
@@ -233,32 +296,65 @@ export default function RuntimesPage() {
     {
       id: "actions",
       label: "操作",
-      width: 150,
+      width: 220,
       render: (runtime) => (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-          <Button
-            component={Link}
-            to={`/runtimes/${encodeURIComponent(runtime.runtime_name)}`}
-            size="small"
-            variant="text"
-            startIcon={<EditOutlined />}
-            disabled={!runtime.editable}
-          >
-            编辑
-          </Button>
-          <Tooltip title="删除 Runtime">
+          {runtime.editable ? (
+            <Button
+              component={Link}
+              to={`/runtimes/${encodeURIComponent(runtime.runtime_name)}`}
+              size="small"
+              variant="text"
+              startIcon={<EditOutlined />}
+            >
+              编辑
+            </Button>
+          ) : (
+            <Button
+              size="small"
+              variant="text"
+              startIcon={<LinkOutlined />}
+              onClick={() => {
+                setAdoptName(runtime.runtime_name);
+                setAdoptDescription(runtime.description || "");
+                setAdoptError(null);
+                setAdoptOpen(true);
+              }}
+            >
+              接入
+            </Button>
+          )}
+          <Tooltip title="克隆到新的托管 Runtime">
             <span>
               <IconButton
                 size="small"
-                color="error"
-                disabled={deletingName === runtime.runtime_name}
-                onClick={() => void deleteRuntime(runtime)}
-                aria-label={`删除 ${runtime.runtime_name}`}
+                onClick={() => {
+                  setCloneSource(runtime);
+                  setCloneName(`${runtime.runtime_name}-copy`);
+                  setCloneDescription(runtime.description || "");
+                  setCloneError(null);
+                }}
+                aria-label={`克隆 ${runtime.runtime_name}`}
               >
-                <DeleteOutlineOutlined fontSize="small" />
+                <ContentCopyOutlined fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
+          {runtime.editable ? (
+            <Tooltip title="删除 Runtime">
+              <span>
+                <IconButton
+                  size="small"
+                  color="error"
+                  disabled={deletingName === runtime.runtime_name}
+                  onClick={() => void deleteRuntime(runtime)}
+                  aria-label={`删除 ${runtime.runtime_name}`}
+                >
+                  <DeleteOutlineOutlined fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          ) : null}
         </Stack>
       )
     }
@@ -386,6 +482,19 @@ export default function RuntimesPage() {
               }}
             >
               创建 Runtime
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<LinkOutlined />}
+              onClick={() => {
+                setAdoptName("");
+                setAdoptDescription("");
+                setAdoptError(null);
+                setAdoptOpen(true);
+              }}
+            >
+              接入 Runtime
             </Button>
             <Button
               variant="outlined"
@@ -634,6 +743,74 @@ export default function RuntimesPage() {
           <Button onClick={() => setCreateOpen(false)}>取消</Button>
           <Button variant="contained" disabled={creating} onClick={() => void createRuntime()}>
             {creating ? "创建中…" : "创建"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={adoptOpen} onClose={() => setAdoptOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>接入现有 Runtime</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="Runtime 名称"
+              placeholder="echo1"
+              value={adoptName}
+              onChange={(event) => setAdoptName(event.target.value)}
+              helperText="把已观察到的 Runtime 标记为可编辑，并绑定托管 workspace。"
+            />
+            <TextField
+              fullWidth
+              label="说明（可选）"
+              multiline
+              minRows={2}
+              value={adoptDescription}
+              onChange={(event) => setAdoptDescription(event.target.value)}
+            />
+            {adoptError ? <Alert severity="error">{adoptError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAdoptOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={adopting} onClick={() => void adoptRuntime()}>
+            {adopting ? "接入中…" : "接入"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(cloneSource)}
+        onClose={() => setCloneSource(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>克隆 Runtime · {cloneSource?.runtime_name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="新 Runtime 名称"
+              value={cloneName}
+              onChange={(event) => setCloneName(event.target.value)}
+              helperText="可编辑 Runtime 会复制 workspace 文件；内置/只读 Runtime 会生成模板。"
+            />
+            <TextField
+              fullWidth
+              label="说明（可选）"
+              multiline
+              minRows={2}
+              value={cloneDescription}
+              onChange={(event) => setCloneDescription(event.target.value)}
+            />
+            {cloneError ? <Alert severity="error">{cloneError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCloneSource(null)}>取消</Button>
+          <Button variant="contained" disabled={cloning} onClick={() => void cloneRuntime()}>
+            {cloning ? "克隆中…" : "克隆"}
           </Button>
         </DialogActions>
       </Dialog>

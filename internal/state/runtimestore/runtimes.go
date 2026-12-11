@@ -109,6 +109,101 @@ const runtimeFrom = `
 	FROM runtimes r
 	LEFT JOIN runtime_workspaces w ON w.runtime_name = r.runtime_name`
 
+// EnsureObservedRuntime records a Runtime seen from a daemon, binding, or
+// runner process without making it editable. Existing canonical rows win.
+func (s *Store) EnsureObservedRuntime(ctx context.Context, name string) (Runtime, error) {
+	if s == nil || s.pool == nil {
+		return Runtime{}, fmt.Errorf("runtimestore: postgres pool is nil")
+	}
+	name = strings.ToLower(strings.TrimSpace(name))
+	if err := workspace.ValidateRuntimeName(name); err != nil {
+		return Runtime{}, fmt.Errorf("%w: %v", ErrInvalidRuntime, err)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: begin observe runtime: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO runtimes
+			(runtime_name, display_name, source_kind, execution_kind, editable, entrypoint)
+		VALUES ($1, $1, 'external', 'runner', FALSE, 'runtime.py')
+		ON CONFLICT DO NOTHING
+	`, name); err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: observe runtime: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO runtime_workspaces (runtime_name, kind, status)
+		SELECT runtime_name, 'runner-path', 'missing'
+		FROM runtimes WHERE lower(runtime_name) = lower($1)
+		ON CONFLICT DO NOTHING
+	`, name); err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: observe workspace: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: commit observe runtime: %w", err)
+	}
+	return s.GetRuntime(ctx, name)
+}
+
+// AdoptRuntimeInput updates an observed Runtime so it has an editable managed
+// workspace. It does not copy code; callers create or seed the workspace.
+type AdoptRuntimeInput struct {
+	Name          string
+	DisplayName   string
+	Description   string
+	ExecutionKind string
+}
+
+// AdoptRuntime marks an observed Runtime editable and binds its managed root.
+func (s *Store) AdoptRuntime(ctx context.Context, input AdoptRuntimeInput) (Runtime, error) {
+	if s == nil || s.pool == nil {
+		return Runtime{}, fmt.Errorf("runtimestore: postgres pool is nil")
+	}
+	input.Name = strings.ToLower(strings.TrimSpace(input.Name))
+	if err := workspace.ValidateRuntimeName(input.Name); err != nil {
+		return Runtime{}, fmt.Errorf("%w: %v", ErrInvalidRuntime, err)
+	}
+	input.ExecutionKind = defaultString(input.ExecutionKind, ExecutionRunner)
+	if !validExecutionKind(input.ExecutionKind) {
+		return Runtime{}, fmt.Errorf("%w: invalid execution kind %q", ErrInvalidRuntime, input.ExecutionKind)
+	}
+	input.DisplayName = strings.TrimSpace(input.DisplayName)
+	if input.DisplayName == "" {
+		input.DisplayName = input.Name
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: begin adopt runtime: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	tag, err := tx.Exec(ctx, `
+		UPDATE runtimes
+		SET display_name = $2, description = $3, source_kind = 'external',
+		    execution_kind = $4, editable = TRUE, updated_at = now()
+		WHERE lower(runtime_name) = lower($1)
+	`, input.Name, input.DisplayName, strings.TrimSpace(input.Description), input.ExecutionKind)
+	if err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: adopt runtime: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return Runtime{}, ErrRuntimeNotFound
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO runtime_workspaces (runtime_name, kind, status, updated_at)
+		SELECT runtime_name, 'managed-root', 'ready', now()
+		FROM runtimes WHERE lower(runtime_name) = lower($1)
+		ON CONFLICT (runtime_name) DO UPDATE
+		SET kind = 'managed-root', status = 'ready', updated_at = now()
+	`, input.Name); err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: adopt workspace: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: commit adopt runtime: %w", err)
+	}
+	return s.GetRuntime(ctx, input.Name)
+}
+
 // CreateRuntime inserts one canonical Runtime and its workspace binding.
 func (s *Store) CreateRuntime(ctx context.Context, input CreateRuntimeInput) (Runtime, error) {
 	if s == nil || s.pool == nil {

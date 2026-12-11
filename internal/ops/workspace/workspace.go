@@ -259,6 +259,20 @@ func (m *Manager) CurrentDir(runtimeName string) (string, error) {
 	return filepath.Join(m.workspacesDir, runtimeName, "current"), nil
 }
 
+// EnsureWorkspace creates the editable current directory if it does not exist.
+func (m *Manager) EnsureWorkspace(runtimeName string) error {
+	current, err := m.CurrentDir(runtimeName)
+	if err != nil {
+		return err
+	}
+	m.lock(runtimeName)
+	defer m.unlock(runtimeName)
+	if err := os.MkdirAll(current, 0o755); err != nil {
+		return fmt.Errorf("workspace: create current: %w", err)
+	}
+	return nil
+}
+
 // RemoveWorkspace deletes the editable tree for one Runtime. Immutable
 // revisions remain content-addressed and may be shared by other revisions.
 func (m *Manager) RemoveWorkspace(runtimeName string) error {

@@ -65,7 +65,9 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/managed-processes/{name}/stop":                    {"post"},
 		"/admin/managed-processes/{name}/logs":                    {"get"},
 		"/admin/runtimes":                                         {"get", "post"},
+		"/admin/runtimes/adopt":                                   {"post"},
 		"/admin/runtimes/{name}":                                  {"delete", "get"},
+		"/admin/runtimes/{name}/clone":                            {"post"},
 		"/admin/runtimes/{name}/assist":                           {"post"},
 		"/admin/runtimes/{name}/container":                        {"get"},
 		"/admin/runtimes/{name}/container/start":                  {"post"},
@@ -158,7 +160,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeListResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs"} {
 		properties(schema)
 	}
 }

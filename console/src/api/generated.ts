@@ -524,6 +524,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtimes/{name}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clone a Runtime into a new managed Runtime */
+        post: operations["cloneAdminRuntime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runtimes/{name}/container": {
         parameters: {
             query?: never;
@@ -776,6 +793,23 @@ export interface paths {
         put?: never;
         /** Create a Runtime with a managed workspace and initial revision */
         post: operations["createAdminRuntime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt an observed Runtime into an editable managed workspace */
+        post: operations["adoptAdminRuntime"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1782,6 +1816,16 @@ export interface components {
         };
         AdminRuntimeCreateRequest: {
             name: string;
+            display_name?: string;
+            description?: string;
+        };
+        AdminRuntimeAdoptRequest: {
+            name: string;
+            display_name?: string;
+            description?: string;
+        };
+        AdminRuntimeCloneRequest: {
+            new_name: string;
             display_name?: string;
             description?: string;
         };
@@ -2803,6 +2847,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    cloneAdminRuntime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeCloneRequest"];
+            };
+        };
+        responses: {
+            /** @description Cloned Runtime */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runtime"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getAdminRuntimeContainer: {
         parameters: {
             query?: never;
@@ -3247,6 +3318,31 @@ export interface operations {
         responses: {
             /** @description Created Runtime */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runtime"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adoptAdminRuntime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeAdoptRequest"];
+            };
+        };
+        responses: {
+            /** @description Adopted Runtime */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

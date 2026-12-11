@@ -811,6 +811,33 @@ paths:
                 $ref: '#/components/schemas/ManagedProcessLogsResponse'
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/clone:
+    post:
+      summary: Clone a Runtime into a new managed Runtime
+      operationId: cloneAdminRuntime
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeCloneRequest'
+      responses:
+        "201":
+          description: Cloned Runtime
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Runtime'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runtimes/{name}/container:
     get:
       summary: Inspect the managed Runtime container
@@ -1274,6 +1301,27 @@ paths:
       responses:
         "201":
           description: Created Runtime
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Runtime'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/adopt:
+    post:
+      summary: Adopt an observed Runtime into an editable managed workspace
+      operationId: adoptAdminRuntime
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeAdoptRequest'
+      responses:
+        "200":
+          description: Adopted Runtime
           content:
             application/json:
               schema:
@@ -3045,6 +3093,26 @@ components:
         description:
           type: string
           maxLength: 500
+    AdminRuntimeAdoptRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+    AdminRuntimeCloneRequest:
+      type: object
+      required: [new_name]
+      properties:
+        new_name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
     AdminRuntimeAssistRequest:
       type: object
       required: [instruction]

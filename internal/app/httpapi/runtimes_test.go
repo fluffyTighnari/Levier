@@ -8,6 +8,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -56,6 +57,44 @@ func (f *fakeCanonicalRuntimeStore) CreateRuntime(_ context.Context, input runti
 	}
 	f.runtimes[name] = runtime
 	return runtime, nil
+}
+
+func (f *fakeCanonicalRuntimeStore) EnsureObservedRuntime(_ context.Context, name string) (runtimestore.Runtime, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	for existing, runtime := range f.runtimes {
+		if strings.EqualFold(existing, name) {
+			return runtime, nil
+		}
+	}
+	now := time.Now().UTC()
+	runtime := runtimestore.Runtime{
+		RuntimeName: name, DisplayName: name,
+		SourceKind: runtimestore.SourceExternal, ExecutionKind: runtimestore.ExecutionRunner,
+		Editable: false, Entrypoint: "runtime.py",
+		WorkspaceKind: runtimestore.WorkspaceRunnerPath, WorkspaceStatus: "missing",
+		Labels: map[string]string{}, CreatedAt: now, UpdatedAt: now,
+	}
+	f.runtimes[name] = runtime
+	return runtime, nil
+}
+
+func (f *fakeCanonicalRuntimeStore) AdoptRuntime(_ context.Context, input runtimestore.AdoptRuntimeInput) (runtimestore.Runtime, error) {
+	for existing, runtime := range f.runtimes {
+		if !strings.EqualFold(existing, input.Name) {
+			continue
+		}
+		runtime.DisplayName = defaultTestString(input.DisplayName, runtime.DisplayName)
+		runtime.Description = input.Description
+		runtime.SourceKind = runtimestore.SourceExternal
+		runtime.ExecutionKind = defaultTestString(input.ExecutionKind, runtimestore.ExecutionRunner)
+		runtime.Editable = true
+		runtime.WorkspaceKind = runtimestore.WorkspaceManagedRoot
+		runtime.WorkspaceStatus = "ready"
+		runtime.UpdatedAt = time.Now().UTC()
+		f.runtimes[existing] = runtime
+		return runtime, nil
+	}
+	return runtimestore.Runtime{}, runtimestore.ErrRuntimeNotFound
 }
 
 func (f *fakeCanonicalRuntimeStore) ListRuntimes(context.Context) ([]runtimestore.Runtime, error) {
@@ -288,6 +327,51 @@ func (f *fakeRuntimeContainerManager) Terminal(context.Context, runtimestore.Run
 
 func (f *fakeRuntimeContainerManager) StopWorkspace(context.Context, string) error {
 	return nil
+}
+
+func TestRuntimeAdoptAndClone(t *testing.T) {
+	httpServer, _, _, manager := newRuntimeAPITestServer(t, false)
+
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/adopt", "admin-token",
+		[]byte(`{"name":"external1","description":"observed runtime"}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("adopt status = %d", resp.StatusCode)
+	}
+	var adopted runtimestore.Runtime
+	if err := json.NewDecoder(resp.Body).Decode(&adopted); err != nil {
+		t.Fatalf("decode adopted: %v", err)
+	}
+	resp.Body.Close()
+	if !adopted.Editable || adopted.SourceKind != runtimestore.SourceExternal {
+		t.Fatalf("adopted = %+v", adopted)
+	}
+	if _, err := manager.ReadFile("external1", "runtime.py"); !errors.Is(err, workspace.ErrFileNotFound) {
+		t.Fatalf("adopted workspace should be empty, err = %v", err)
+	}
+
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes", "admin-token",
+		[]byte(`{"name":"source"}`))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("source create status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/source/clone", "admin-token",
+		[]byte(`{"new_name":"source-copy"}`))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("clone status = %d", resp.StatusCode)
+	}
+	var cloned runtimestore.Runtime
+	if err := json.NewDecoder(resp.Body).Decode(&cloned); err != nil {
+		t.Fatalf("decode cloned: %v", err)
+	}
+	resp.Body.Close()
+	if cloned.RuntimeName != "source-copy" || cloned.ActiveRevisionID == "" {
+		t.Fatalf("cloned = %+v", cloned)
+	}
+	file, err := manager.ReadFile("source-copy", "runtime.py")
+	if err != nil || !strings.Contains(file.Content, "async def run") {
+		t.Fatalf("cloned file = %+v, %v", file, err)
+	}
 }
 
 func TestRuntimeContainerAPI(t *testing.T) {

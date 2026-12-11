@@ -46,6 +46,8 @@ type RuntimeContainerManager interface {
 // RuntimeStore is the canonical Runtime identity subset.
 type RuntimeStore interface {
 	CreateRuntime(ctx context.Context, input runtimestore.CreateRuntimeInput) (runtimestore.Runtime, error)
+	EnsureObservedRuntime(ctx context.Context, name string) (runtimestore.Runtime, error)
+	AdoptRuntime(ctx context.Context, input runtimestore.AdoptRuntimeInput) (runtimestore.Runtime, error)
 	ListRuntimes(ctx context.Context) ([]runtimestore.Runtime, error)
 	GetRuntime(ctx context.Context, name string) (runtimestore.Runtime, error)
 	DeleteRuntime(ctx context.Context, name string) error
@@ -80,6 +82,20 @@ type AdminRuntimeAssistResponse struct {
 	Model    string `json:"model,omitempty"`
 }
 
+// AdminRuntimeAdoptRequest registers an observed Runtime as editable.
+type AdminRuntimeAdoptRequest struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// AdminRuntimeCloneRequest copies a Runtime into a new managed Runtime.
+type AdminRuntimeCloneRequest struct {
+	NewName     string `json:"new_name"`
+	DisplayName string `json:"display_name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
 func (s *Server) runtimeStore() (RuntimeStore, bool) {
 	if s.cfg.Runtimes == nil {
 		return nil, false
@@ -96,6 +112,22 @@ func (s *Server) handleAdminRuntimeList(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
 		return
+	}
+	if s.cfg.Daemons != nil {
+		seen := make(map[string]struct{})
+		for _, daemon := range s.cfg.Daemons.List() {
+			name := strings.ToLower(strings.TrimSpace(daemon.RuntimeName))
+			if name == "" {
+				continue
+			}
+			if _, exists := seen[name]; exists {
+				continue
+			}
+			seen[name] = struct{}{}
+			if _, err := store.EnsureObservedRuntime(r.Context(), name); err != nil {
+				s.log.Warn("observe runtime failed", "runtime", name, "err", err)
+			}
+		}
 	}
 	runtimes, err := store.ListRuntimes(r.Context())
 	if err != nil {
@@ -264,6 +296,168 @@ func (s *Server) handleAdminRuntimeDelete(w http.ResponseWriter, r *http.Request
 	}
 	s.logAdminAction(r, "runtime.delete", "runtime", runtime.RuntimeName)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func (s *Server) handleAdminRuntimeAdopt(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	manager, ok := s.workspaceManager()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
+		return
+	}
+	revisions, ok := s.revisionStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime revisions are not configured", false)
+		return
+	}
+	var request AdminRuntimeAdoptRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	request.Name = strings.ToLower(strings.TrimSpace(request.Name))
+	if _, err := store.EnsureObservedRuntime(r.Context(), request.Name); err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	existing, err := store.GetRuntime(r.Context(), request.Name)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if existing.Editable && existing.SourceKind == runtimestore.SourceManaged {
+		writeErrorCode(w, errs.CodeRuntimeExists, "runtime is already managed", false)
+		return
+	}
+	adopted, err := store.AdoptRuntime(r.Context(), runtimestore.AdoptRuntimeInput{
+		Name:          request.Name,
+		DisplayName:   request.DisplayName,
+		Description:   request.Description,
+		ExecutionKind: runtimestore.ExecutionRunner,
+	})
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if err := manager.EnsureWorkspace(adopted.RuntimeName); err != nil {
+		writeWorkspaceError(w, err)
+		return
+	}
+	actorIP, actorNickname := s.bindingActor(r)
+	if err := s.ensureInitialRevision(r.Context(), adopted, manager, revisions, "Adopted runtime", revisionActor(actorIP, actorNickname)); err != nil {
+		s.log.Warn("create adopted runtime revision failed", "runtime", adopted.RuntimeName, "err", err)
+	}
+	adopted, err = store.GetRuntime(r.Context(), adopted.RuntimeName)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	s.logAdminAction(r, "runtime.adopt", "runtime", adopted.RuntimeName)
+	writeJSON(w, http.StatusOK, adopted)
+}
+
+func (s *Server) handleAdminRuntimeClone(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	manager, ok := s.workspaceManager()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
+		return
+	}
+	revisions, ok := s.revisionStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime revisions are not configured", false)
+		return
+	}
+	sourceName := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
+	if _, err := store.GetRuntime(r.Context(), sourceName); err != nil {
+		if !errors.Is(err, runtimestore.ErrRuntimeNotFound) {
+			writeRuntimeError(w, err)
+			return
+		}
+		if _, err := store.EnsureObservedRuntime(r.Context(), sourceName); err != nil {
+			writeRuntimeError(w, err)
+			return
+		}
+	}
+	source, err := store.GetRuntime(r.Context(), sourceName)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	var request AdminRuntimeCloneRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	request.NewName = strings.ToLower(strings.TrimSpace(request.NewName))
+	if request.NewName == "" {
+		writeErrorCode(w, errs.CodeBadRequest, "new_name is required", false)
+		return
+	}
+	if s.runtimeNameInUse(r.Context(), request.NewName) {
+		writeErrorCode(w, errs.CodeRuntimeExists, "a runtime with this name already exists", false)
+		return
+	}
+	executionKind := runtimestore.ExecutionRunner
+	if containers, ok := s.runtimeContainer(); ok && containers.Enabled() {
+		executionKind = runtimestore.ExecutionContainer
+	}
+	created, err := store.CreateRuntime(r.Context(), runtimestore.CreateRuntimeInput{
+		Name:          request.NewName,
+		DisplayName:   request.DisplayName,
+		Description:   request.Description,
+		SourceKind:    runtimestore.SourceManaged,
+		ExecutionKind: executionKind,
+		WorkspaceKind: runtimestore.WorkspaceManagedRoot,
+	})
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if err := manager.EnsureWorkspace(created.RuntimeName); err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeWorkspaceError(w, err)
+		return
+	}
+	if err := s.copyRuntimeWorkspace(manager, source, created.RuntimeName); err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeWorkspaceError(w, err)
+		return
+	}
+	actorIP, actorNickname := s.bindingActor(r)
+	if err := s.ensureInitialRevision(r.Context(), created, manager, revisions, "Cloned from "+source.RuntimeName, revisionActor(actorIP, actorNickname)); err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeErrorCode(w, errs.CodeInternal, "create cloned runtime revision failed", true)
+		return
+	}
+	created, err = store.GetRuntime(r.Context(), created.RuntimeName)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	if containers, ok := s.runtimeContainer(); ok && containers.Enabled() && created.ExecutionKind == runtimestore.ExecutionContainer {
+		if _, err := containers.Ensure(r.Context(), created); err != nil {
+			s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+			writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+			return
+		}
+	}
+	s.logAdminAction(r, "runtime.clone", "runtime", created.RuntimeName, "source", source.RuntimeName)
+	writeJSON(w, http.StatusCreated, created)
 }
 
 func (s *Server) handleAdminRuntimeAssist(w http.ResponseWriter, r *http.Request) {
@@ -485,6 +679,70 @@ func (s *Server) handleAdminRuntimeContainerLogs(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"runtime_name": runtime.RuntimeName, "logs": logs})
+}
+
+func (s *Server) ensureInitialRevision(ctx context.Context, runtime runtimestore.Runtime, manager *workspace.Manager, revisions RuntimeRevisionStore, message, actor string) error {
+	existing, err := revisions.ListRuntimeRevisions(ctx, runtime.RuntimeName, 1)
+	if err != nil {
+		return err
+	}
+	if len(existing) > 0 {
+		return nil
+	}
+	snapshot, err := manager.Snapshot(runtime.RuntimeName)
+	if err != nil {
+		return err
+	}
+	if len(snapshot.Files) == 0 {
+		return nil
+	}
+	created, err := revisions.CreateRuntimeRevision(ctx, register.RuntimeRevisionInput{
+		RuntimeName: runtime.RuntimeName,
+		SourceHash:  snapshot.Hash,
+		SourcePath:  snapshot.Path,
+		Manifest:    manifestJSON(snapshot),
+		Message:     message,
+		FileCount:   len(snapshot.Files),
+		TotalBytes:  snapshot.TotalBytes,
+		CreatedBy:   actor,
+	})
+	if err != nil {
+		return err
+	}
+	if _, _, err := revisions.ActivateRuntimeRevision(ctx, runtime.RuntimeName, created.RevisionID, actor); err != nil {
+		return err
+	}
+	if store, ok := s.runtimeStore(); ok {
+		if err := store.SetActiveRevision(ctx, runtime.RuntimeName, created.RevisionID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) copyRuntimeWorkspace(manager *workspace.Manager, source runtimestore.Runtime, target string) error {
+	copied := false
+	if source.Editable && source.WorkspaceKind == runtimestore.WorkspaceManagedRoot {
+		tree, err := manager.Tree(source.RuntimeName)
+		if err != nil {
+			return err
+		}
+		for _, file := range tree.Files {
+			content, err := manager.ReadFile(source.RuntimeName, file.Path)
+			if err != nil {
+				return err
+			}
+			if _, err := manager.WriteFile(target, file.Path, content.Content, ""); err != nil {
+				return err
+			}
+			copied = true
+		}
+	}
+	if copied {
+		return nil
+	}
+	_, err := manager.WriteFile(target, source.Entrypoint, runtimeproject.PythonTemplate, "")
+	return err
 }
 
 func (s *Server) logAdminAction(r *http.Request, action string, attrs ...any) {

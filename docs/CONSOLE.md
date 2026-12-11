@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -894,7 +894,52 @@ active revision 的内容寻址快照。代码修改只有 apply/restart 后才�
 
 - venv 仍是开发态挂载，不是生产依赖构建。
 - runtime 容器和 workspace 容器的资源配额相同；后续可以分别配置。
-- 外部 Runtime adoption、内置 clone、孤儿容器 reconcile 尚未实现。
+
+#### M6.9 外部 Runtime 接入与克隆（2026-12-11）
+
+**结果**：在线 daemon 会自动出现在 canonical Runtime 列表；外部 Runtime 可以接入为可编辑
+workspace，任意 Runtime（包括内置 echo/react）可以克隆成新的托管 Runtime。
+
+**改动**
+
+- `GET /admin/runtimes` 现在会先把在线 daemon 的 `runtime_name` 观察为 canonical Runtime：
+  - `source_kind=external`、`execution_kind=runner`、`editable=false`。
+  - `workspace_kind=runner-path`、`workspace_status=missing`。
+  - 只补齐缺失身份，不覆盖已存在的 managed Runtime。
+- 新增：
+  - `POST /admin/runtimes/adopt`：把观察到的 Runtime 标记为可编辑，绑定
+    `managed-root` workspace；若 workspace 已有文件则创建初始 revision。
+  - `POST /admin/runtimes/{name}/clone`：创建新的托管 Runtime。
+    - 源 Runtime 可编辑：复制其 workspace 源文件。
+    - 源 Runtime 只读/内置：写入与 `levier runtime init` 相同的模板。
+    - 克隆后创建初始 revision，容器执行启用时自动启动容器。
+- Console Runtimes 页：
+  - 顶部新增“接入 Runtime”对话框。
+  - 只读 Runtime 行显示“接入”。
+  - 所有 Runtime 行显示“克隆”按钮。
+  - 克隆/接入成功后刷新列表。
+
+**验证**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- 前端 typecheck、10 个 Runtimes 页用例、构建通过。
+- Docker 实测：
+  - `GET /admin/runtimes` 自动出现 `echo1`，`editable=false`。
+  - `POST /admin/runtimes/echo1/clone` 创建 `echo-copy`：
+    - 模板写入成功；
+    - 容器启动；
+    - daemon online/healthy。
+  - `POST /admin/runtimes/adopt` 创建 `adopt-demo`：
+    - `editable=true`、`workspace_kind=managed-root`；
+    - workspace 目录创建成功。
+  - 测试 Runtime 和容器已清理。
+
+**限制**
+
+- 接入不会自动复制外部 Runtime 的源码；它只是把已有 workspace 绑定为可编辑。
+- 内置 Runtime 没有源码快照，克隆会生成模板而不是原样复制。
+- 外部宿主路径 adoption 尚未支持；后续需要受控的 workspace agent 或挂载路径配置。
+- 孤儿容器 reconcile 仍在后续。
 
 ---
 
