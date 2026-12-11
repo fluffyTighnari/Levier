@@ -58,6 +58,8 @@ const (
 	CodeRuntimeExists                Code = "RUNTIME_EXISTS"
 	CodeRuntimeInUse                 Code = "RUNTIME_IN_USE"
 	CodeRuntimeReadOnly              Code = "RUNTIME_READ_ONLY"
+	CodeRuntimeContainerFailed       Code = "RUNTIME_CONTAINER_FAILED"
+	CodeRuntimeContainerNotFound     Code = "RUNTIME_CONTAINER_NOT_FOUND"
 	CodeRuntimeProjectNotFound       Code = "RUNTIME_PROJECT_NOT_FOUND"
 	CodeRuntimeProjectExists         Code = "RUNTIME_PROJECT_EXISTS"
 	CodeRuntimeFileNotFound          Code = "RUNTIME_FILE_NOT_FOUND"
@@ -212,6 +214,8 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeRuntimeExists:                {retryable: false, status: 409},
 	CodeRuntimeInUse:                 {retryable: false, status: 409},
 	CodeRuntimeReadOnly:              {retryable: false, status: 409},
+	CodeRuntimeContainerFailed:       {retryable: true, status: 502},
+	CodeRuntimeContainerNotFound:     {retryable: false, status: 404},
 	CodeRuntimeProjectNotFound:       {retryable: false, status: 404},
 	CodeRuntimeProjectExists:         {retryable: false, status: 409},
 	CodeRuntimeFileNotFound:          {retryable: false, status: 404},

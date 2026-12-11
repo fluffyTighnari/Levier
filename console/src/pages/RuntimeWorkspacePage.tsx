@@ -44,7 +44,10 @@ import type {
   AdminRuntimeRevisionListResponse,
   AdminRuntimeRevisionView,
   AdminRuntimeWorkspaceFile,
-  AdminRuntimeWorkspaceTree
+  AdminRuntimeWorkspaceTree,
+  Runtime,
+  RuntimeContainerLogs,
+  RuntimeContainerStatus
 } from "../api/types";
 import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components/AsyncState";
 import PageHeader from "../components/PageHeader";
@@ -125,6 +128,136 @@ function DiffPreview({ patch }: { patch: string }) {
   );
 }
 
+type Toast = { severity: "success" | "warning" | "error"; message: string };
+
+function RuntimeContainerPanel({ runtimeName, onToast }: { runtimeName: string; onToast: (toast: Toast) => void }) {
+  const theme = useTheme();
+  const status = useApi<RuntimeContainerStatus>(
+    (signal) => getJSON(`${runtimeBase(runtimeName)}/container`, signal),
+    [runtimeName],
+    { intervalMs: 10000 }
+  );
+  const [busy, setBusy] = useState("");
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [logs, setLogs] = useState("");
+  const [logsError, setLogsError] = useState<string | null>(null);
+
+  const action = async (name: "start" | "stop" | "restart") => {
+    setBusy(name);
+    try {
+      await postJSON(`${runtimeBase(runtimeName)}/container/${name}`);
+      status.reload();
+      onToast({ severity: "success", message: `容器已${name === "start" ? "启动" : name === "stop" ? "停止" : "重启"}` });
+    } catch (error) {
+      onToast({ severity: "error", message: error instanceof Error ? error.message : "容器操作失败" });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const openLogs = async () => {
+    setLogsOpen(true);
+    setLogs("");
+    setLogsError(null);
+    try {
+      const result = await getJSON<RuntimeContainerLogs>(
+        `${runtimeBase(runtimeName)}/container/logs?tail=300`
+      );
+      setLogs(result.logs || "（没有日志）");
+    } catch (error) {
+      setLogsError(error instanceof Error ? error.message : "读取日志失败");
+    }
+  };
+
+  return (
+    <>
+      <Panel
+        title="容器"
+        subtitle={status.data?.container_id ? `id ${status.data.container_id.slice(0, 12)}` : "托管 Runtime 容器"}
+        action={
+          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Chip
+              size="small"
+              color={status.data?.running ? "success" : "default"}
+              label={status.data?.running ? "运行中" : status.data?.state || "未知"}
+            />
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={Boolean(busy) || status.data?.running}
+              onClick={() => void action("start")}
+            >
+              启动
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={Boolean(busy) || !status.data?.running}
+              onClick={() => void action("stop")}
+            >
+              停止
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              disabled={Boolean(busy)}
+              onClick={() => void action("restart")}
+            >
+              重启
+            </Button>
+            <Button size="small" variant="text" onClick={() => void openLogs()}>
+              日志
+            </Button>
+          </Stack>
+        }
+      >
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
+          <Typography variant="body2" color="text.secondary">
+            revision <span className="mono">{status.data?.revision_id || "—"}</span>
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            state <span className="mono">{status.data?.state || "—"}</span>
+          </Typography>
+          {status.error ? <Typography variant="body2" color="error">{status.error.message}</Typography> : null}
+        </Stack>
+      </Panel>
+
+      <Dialog open={logsOpen} onClose={() => setLogsOpen(false)} maxWidth="lg" fullWidth>
+        <DialogTitle>容器日志 · {runtimeName}</DialogTitle>
+        <DialogContent dividers>
+          {logsError ? (
+            <Alert severity="error">{logsError}</Alert>
+          ) : (
+            <Box
+              component="pre"
+              sx={{
+                m: 0,
+                p: 1.5,
+                minHeight: 220,
+                maxHeight: 520,
+                overflow: "auto",
+                borderRadius: 1,
+                backgroundColor: colors.surfaceSunken,
+                fontFamily: theme.fonts.mono,
+                fontSize: 12,
+                whiteSpace: "pre-wrap"
+              }}
+            >
+              {logs || "正在读取…"}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLogsOpen(false)}>关闭</Button>
+          <Button variant="outlined" onClick={() => void openLogs()}>
+            刷新
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
 export default function RuntimeWorkspacePage() {
   const theme = useTheme();
   const { runtimeName = "" } = useParams();
@@ -139,6 +272,12 @@ export default function RuntimeWorkspacePage() {
     [runtimeName],
     { intervalMs: 15000 }
   );
+  const runtimeInfo = useApi<Runtime>(
+    (signal) => getJSON(runtimeBase(runtimeName), signal),
+    [runtimeName],
+    { intervalMs: 15000 }
+  );
+  const isContainer = runtimeInfo.data?.execution_kind === "container";
 
   const [selectedPath, setSelectedPath] = useState("");
   const [content, setContent] = useState("");
@@ -370,7 +509,11 @@ export default function RuntimeWorkspacePage() {
         ? "应用只切换 active revision 标记，不会复制文件或重启 Runtime。"
         : "回滚只切换 active revision 标记，不会复制文件或重启 Runtime。";
     const question = restart
-      ? `${base}\n\n应用并重启会把该快照写入 current 工作区，然后让 Runner 重启映射到该 Runtime 的进程。此操作需要本机批准。继续？`
+      ? `${base}\n\n${
+          isContainer
+            ? "会启动/重启托管 Runtime 容器。"
+            : "应用并重启会把该快照写入 current 工作区，然后让 Runner 重启映射到该 Runtime 的进程。此操作需要本机批准。"
+        }继续？`
       : `${base}继续？`;
     if (!window.confirm(question)) {
       return;
@@ -455,7 +598,11 @@ export default function RuntimeWorkspacePage() {
     <Box>
       <PageHeader
         title={`Runtime · ${runtimeName}`}
-        description="编辑 workspace、创建不可变版本、运行 AI 建议并查看差异。应用版本只切换 active 标记；应用并重启仍需要本机批准。"
+        description={
+          isContainer
+            ? "编辑 workspace、创建不可变版本并查看差异。应用并重启会重启托管 Runtime 容器。"
+            : "编辑 workspace、创建不可变版本并查看差异。应用版本只切换 active 标记；应用并重启仍需要本机批准。"
+        }
         actions={
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button component={RouterLink} to="/runtimes" size="small" startIcon={<ArrowBack />}>
@@ -634,6 +781,8 @@ export default function RuntimeWorkspacePage() {
             )}
           </Panel>
 
+          {isContainer ? <RuntimeContainerPanel runtimeName={runtimeName} onToast={setToast} /> : null}
+
           <Panel
             title="AI 生成 / 修改"
             subtitle="描述目标逻辑，AI 返回完整文件和建议 diff；确认后才会保存。"
@@ -715,23 +864,27 @@ export default function RuntimeWorkspacePage() {
                             {revision.revision_id}
                           </Typography>
                           {revisionStatus(revision)}
-                          <Tooltip
-                            title={
-                              revision.approved
-                                ? `本机已于 ${formatDate(revision.approved_at ?? revision.created_at)} 批准${
-                                    revision.approved_by ? `（${revision.approved_by}）` : ""
-                                  }`
-                                : `在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
-                            }
-                          >
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              color={revision.approved ? "success" : "default"}
-                              icon={revision.approved ? <CheckCircleOutlined /> : <LockOutlined />}
-                              label={revision.approved ? "本机已批准" : "待本机批准"}
-                            />
-                          </Tooltip>
+                          {isContainer ? (
+                            <Chip size="small" color="info" variant="outlined" label="容器 Runtime" />
+                          ) : (
+                            <Tooltip
+                              title={
+                                revision.approved
+                                  ? `本机已于 ${formatDate(revision.approved_at ?? revision.created_at)} 批准${
+                                      revision.approved_by ? `（${revision.approved_by}）` : ""
+                                    }`
+                                  : `在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                              }
+                            >
+                              <Chip
+                                size="small"
+                                variant="outlined"
+                                color={revision.approved ? "success" : "default"}
+                                icon={revision.approved ? <CheckCircleOutlined /> : <LockOutlined />}
+                                label={revision.approved ? "本机已批准" : "待本机批准"}
+                              />
+                            </Tooltip>
+                          )}
                           <Chip
                             size="small"
                             variant="outlined"
@@ -793,9 +946,11 @@ export default function RuntimeWorkspacePage() {
                             </Button>
                             <Tooltip
                               title={
-                                revision.approved
-                                  ? "写入 current 工作区并让 Runner 重启对应进程"
-                                  : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                                isContainer
+                                  ? "启动/重启托管容器并回滚到该 revision"
+                                  : revision.approved
+                                    ? "写入 current 工作区并让 Runner 重启对应进程"
+                                    : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
                               }
                             >
                               <span>
@@ -803,7 +958,7 @@ export default function RuntimeWorkspacePage() {
                                   size="small"
                                   color="warning"
                                   variant="contained"
-                                  disabled={!revision.approved || busyAction.startsWith(revision.revision_id)}
+                                  disabled={busyAction.startsWith(revision.revision_id) || (!isContainer && !revision.approved)}
                                   onClick={() => void activate(revision, "rollback", true)}
                                 >
                                   回滚并重启
@@ -823,16 +978,18 @@ export default function RuntimeWorkspacePage() {
                             </Button>
                             <Tooltip
                               title={
-                                revision.approved
-                                  ? "写入 current 工作区并让 Runner 重启对应进程"
-                                  : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                                isContainer
+                                  ? "启动/重启托管容器并应用该 revision"
+                                  : revision.approved
+                                    ? "写入 current 工作区并让 Runner 重启对应进程"
+                                    : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
                               }
                             >
                               <span>
                                 <Button
                                   size="small"
                                   variant="contained"
-                                  disabled={!revision.approved || busyAction.startsWith(revision.revision_id)}
+                                  disabled={busyAction.startsWith(revision.revision_id) || (!isContainer && !revision.approved)}
                                   onClick={() => void activate(revision, "apply", true)}
                                 >
                                   应用并重启
@@ -852,8 +1009,18 @@ export default function RuntimeWorkspacePage() {
           {tree.data?.active_revision_id ? (
             <Alert severity="info" icon={<WarningAmberOutlined />}>
               当前 active revision 是 <span className="mono">{tree.data.active_revision_id}</span>。
-              “应用并重启”需要宿主机先执行 <span className="mono">levier runner approve &lt;revision&gt; --config runner.yaml</span>；
-              该操作会把快照写入 current 工作区，并按 runner.yaml 的 <span className="mono">runtime_name</span> 重启对应进程。
+              {isContainer ? (
+                <>
+                  “应用并重启”会重启托管 Runtime 容器；容器只读挂载 workspace 的当前内容。
+                </>
+              ) : (
+                <>
+                  “应用并重启”需要宿主机先执行{" "}
+                  <span className="mono">levier runner approve &lt;revision&gt; --config runner.yaml</span>；
+                  该操作会把快照写入 current 工作区，并按 runner.yaml 的{" "}
+                  <span className="mono">runtime_name</span> 重启对应进程。
+                </>
+              )}
             </Alert>
           ) : null}
         </Stack>

@@ -11,11 +11,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/pmezard/go-difflib/difflib"
 
 	"github.com/fluffyTighnari/levier/internal/ops/assistant"
+	"github.com/fluffyTighnari/levier/internal/ops/runtimecontainer"
 	"github.com/fluffyTighnari/levier/internal/ops/runtimeproject"
 	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
@@ -26,6 +28,16 @@ import (
 // RuntimeAssistant generates a complete runtime file proposal.
 type RuntimeAssistant interface {
 	SuggestRuntime(ctx context.Context, instruction, current string) (assistant.Suggestion, error)
+}
+
+// RuntimeContainerManager owns long-lived containers for workspace Runtimes.
+type RuntimeContainerManager interface {
+	Enabled() bool
+	Ensure(ctx context.Context, runtime runtimestore.Runtime) (runtimecontainer.Status, error)
+	Stop(ctx context.Context, runtimeName string) error
+	Restart(ctx context.Context, runtime runtimestore.Runtime) (runtimecontainer.Status, error)
+	Status(ctx context.Context, runtimeName string) (runtimecontainer.Status, error)
+	Logs(ctx context.Context, runtimeName string, tail int) (string, error)
 }
 
 // RuntimeStore is the canonical Runtime identity subset.
@@ -121,12 +133,16 @@ func (s *Server) handleAdminRuntimeCreate(w http.ResponseWriter, r *http.Request
 		writeErrorCode(w, errs.CodeRuntimeExists, "a runtime or connected daemon with this name already exists", false)
 		return
 	}
+	executionKind := runtimestore.ExecutionRunner
+	if containers, ok := s.runtimeContainer(); ok && containers.Enabled() {
+		executionKind = runtimestore.ExecutionContainer
+	}
 	created, err := store.CreateRuntime(r.Context(), runtimestore.CreateRuntimeInput{
 		Name:          request.Name,
 		DisplayName:   request.DisplayName,
 		Description:   request.Description,
 		SourceKind:    runtimestore.SourceManaged,
-		ExecutionKind: runtimestore.ExecutionRunner,
+		ExecutionKind: executionKind,
 		WorkspaceKind: runtimestore.WorkspaceManagedRoot,
 	})
 	if err != nil {
@@ -175,6 +191,13 @@ func (s *Server) handleAdminRuntimeCreate(w http.ResponseWriter, r *http.Request
 		writeRuntimeError(w, err)
 		return
 	}
+	if containers, ok := s.runtimeContainer(); ok && containers.Enabled() && created.ExecutionKind == runtimestore.ExecutionContainer {
+		if _, err := containers.Ensure(r.Context(), created); err != nil {
+			s.log.Warn("start runtime container failed", "runtime", created.RuntimeName, "err", err)
+			writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+			return
+		}
+	}
 	s.logAdminAction(r, "runtime.create", "runtime", created.RuntimeName)
 	writeJSON(w, http.StatusCreated, created)
 }
@@ -214,9 +237,15 @@ func (s *Server) handleAdminRuntimeDelete(w http.ResponseWriter, r *http.Request
 		writeRuntimeError(w, err)
 		return
 	}
-	if s.runtimeIsLive(runtime.RuntimeName) {
+	if runtime.ExecutionKind != runtimestore.ExecutionContainer && s.runtimeIsLive(runtime.RuntimeName) {
 		writeErrorCode(w, errs.CodeRuntimeInUse, "stop the connected runtime before deleting it", false)
 		return
+	}
+	if containers, ok := s.runtimeContainer(); ok && containers.Enabled() {
+		if err := containers.Stop(r.Context(), runtime.RuntimeName); err != nil && !errors.Is(err, runtimecontainer.ErrNotFound) {
+			writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+			return
+		}
 	}
 	if err := store.DeleteRuntime(r.Context(), runtime.RuntimeName); err != nil {
 		writeRuntimeError(w, err)
@@ -313,6 +342,143 @@ func (s *Server) handleAdminRuntimeAssist(w http.ResponseWriter, r *http.Request
 		Provider: suggestion.Provider,
 		Model:    suggestion.Model,
 	})
+}
+
+func (s *Server) runtimeContainer() (RuntimeContainerManager, bool) {
+	if s.cfg.RuntimeContainers == nil {
+		return nil, false
+	}
+	return s.cfg.RuntimeContainers, true
+}
+
+func (s *Server) runtimeForContainer(w http.ResponseWriter, r *http.Request) (runtimestore.Runtime, RuntimeContainerManager, bool) {
+	containers, ok := s.runtimeContainer()
+	if !ok || !containers.Enabled() {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime containers are not configured", false)
+		return runtimestore.Runtime{}, nil, false
+	}
+	runtimeStore, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return runtimestore.Runtime{}, nil, false
+	}
+	runtime, err := runtimeStore.GetRuntime(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeRuntimeError(w, err)
+		return runtimestore.Runtime{}, nil, false
+	}
+	if runtime.ExecutionKind != runtimestore.ExecutionContainer {
+		writeErrorCode(w, errs.CodeBadRequest, "runtime is not container-backed", false)
+		return runtimestore.Runtime{}, nil, false
+	}
+	return runtime, containers, true
+}
+
+func (s *Server) handleAdminRuntimeContainerStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	runtime, containers, ok := s.runtimeForContainer(w, r)
+	if !ok {
+		return
+	}
+	status, err := containers.Status(r.Context(), runtime.RuntimeName)
+	if errors.Is(err, runtimecontainer.ErrNotFound) {
+		writeJSON(w, http.StatusOK, runtimecontainer.Status{
+			RuntimeName: runtime.RuntimeName,
+			State:       "missing",
+		})
+		return
+	}
+	if err != nil {
+		writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handleAdminRuntimeContainerStart(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	runtime, containers, ok := s.runtimeForContainer(w, r)
+	if !ok {
+		return
+	}
+	status, err := containers.Ensure(r.Context(), runtime)
+	if err != nil {
+		writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+		return
+	}
+	s.logAdminAction(r, "runtime.container.start", "runtime", runtime.RuntimeName)
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handleAdminRuntimeContainerStop(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	runtime, containers, ok := s.runtimeForContainer(w, r)
+	if !ok {
+		return
+	}
+	if err := containers.Stop(r.Context(), runtime.RuntimeName); err != nil && !errors.Is(err, runtimecontainer.ErrNotFound) {
+		writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+		return
+	}
+	s.logAdminAction(r, "runtime.container.stop", "runtime", runtime.RuntimeName)
+	writeJSON(w, http.StatusOK, map[string]any{"stopped": true})
+}
+
+func (s *Server) handleAdminRuntimeContainerRestart(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	runtime, containers, ok := s.runtimeForContainer(w, r)
+	if !ok {
+		return
+	}
+	status, err := containers.Restart(r.Context(), runtime)
+	if err != nil {
+		writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+		return
+	}
+	s.logAdminAction(r, "runtime.container.restart", "runtime", runtime.RuntimeName)
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handleAdminRuntimeContainerLogs(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	runtime, containers, ok := s.runtimeForContainer(w, r)
+	if !ok {
+		return
+	}
+	tail := 200
+	if raw := strings.TrimSpace(r.URL.Query().Get("tail")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 2000 {
+			writeErrorCode(w, errs.CodeBadRequest, "tail must be between 1 and 2000", false)
+			return
+		}
+		tail = parsed
+	}
+	logs, err := containers.Logs(r.Context(), runtime.RuntimeName, tail)
+	if errors.Is(err, runtimecontainer.ErrNotFound) {
+		writeErrorCode(w, errs.CodeRuntimeContainerNotFound, "runtime container not found", false)
+		return
+	}
+	if err != nil {
+		writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"runtime_name": runtime.RuntimeName, "logs": logs})
 }
 
 func (s *Server) logAdminAction(r *http.Request, action string, attrs ...any) {

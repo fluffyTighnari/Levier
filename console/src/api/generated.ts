@@ -524,6 +524,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtimes/{name}/container": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the managed Runtime container */
+        get: operations["getAdminRuntimeContainer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/container/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start the managed Runtime container */
+        post: operations["startAdminRuntimeContainer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/container/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop and remove the managed Runtime container */
+        post: operations["stopAdminRuntimeContainer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/container/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart the managed Runtime container */
+        post: operations["restartAdminRuntimeContainer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtimes/{name}/container/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the managed Runtime container log tail */
+        get: operations["logsAdminRuntimeContainer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runtimes/{name}/workspace": {
         parameters: {
             query?: never;
@@ -1694,6 +1779,17 @@ export interface components {
             provider?: string;
             model?: string;
         };
+        RuntimeContainerStatus: {
+            runtime_name: string;
+            container_id?: string;
+            state: string;
+            running: boolean;
+            revision_id?: string;
+        };
+        RuntimeContainerLogs: {
+            runtime_name: string;
+            logs: string;
+        };
         AdminTaskView: {
             task_id: string;
             run_id: string;
@@ -2685,6 +2781,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagedProcessLogsResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRuntimeContainer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Container state, or state=missing when none exists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeContainerStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    startAdminRuntimeContainer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started container */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeContainerStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    stopAdminRuntimeContainer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        stopped: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    restartAdminRuntimeContainer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restarted container */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeContainerStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    logsAdminRuntimeContainer: {
+        parameters: {
+            query?: {
+                tail?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Container logs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeContainerLogs"];
                 };
             };
             default: components["responses"]["Error"];

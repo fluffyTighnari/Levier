@@ -35,6 +35,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/ops/mcpcheck"
 	"github.com/fluffyTighnari/levier/internal/ops/probe"
 	"github.com/fluffyTighnari/levier/internal/ops/quota"
+	"github.com/fluffyTighnari/levier/internal/ops/runtimecontainer"
 	"github.com/fluffyTighnari/levier/internal/ops/runtimeimport"
 	"github.com/fluffyTighnari/levier/internal/ops/selfdesc"
 	statuspkg "github.com/fluffyTighnari/levier/internal/ops/status"
@@ -566,6 +567,24 @@ func runServer(args []string) {
 		os.Exit(1)
 	}
 	runtimeStore := runtimestore.New(pool)
+	runtimeContainers, err := runtimecontainer.New(cfg.Runtime.DockerHost, cfg.Runtime.DockerAPIVersion, runtimecontainer.Options{
+		Enabled:           cfg.Runtime.Enabled,
+		Image:             cfg.Runtime.Image,
+		GatewayAddr:       cfg.Runtime.GatewayAddr,
+		Token:             cfg.Runtime.Token,
+		Network:           cfg.Runtime.Network,
+		HostWorkspaceRoot: cfg.Runtime.HostWorkspaceRoot,
+		ContainerPrefix:   cfg.Runtime.ContainerPrefix,
+		InstancePrefix:    cfg.Runtime.InstancePrefix,
+		User:              cfg.Runtime.User,
+		MemoryBytes:       cfg.Runtime.MemoryBytes,
+		NanoCPUs:          cfg.Runtime.NanoCPUs,
+		PIDsLimit:         cfg.Runtime.PIDsLimit,
+	})
+	if err != nil {
+		logger.Error("initialize runtime container manager failed", "err", err)
+		os.Exit(1)
+	}
 	importCtx, cancelImport := context.WithTimeout(context.Background(), 30*time.Second)
 	if err := runtimeimport.MigrateLegacyProjects(importCtx, pool, workspaceManager, runtimeStore, registry, logger); err != nil {
 		logger.Warn("legacy runtime project migration incomplete", "err", err)
@@ -592,21 +611,22 @@ func runServer(args []string) {
 			MaxToolTimeoutMS:     selfdesc.DefaultMaxToolTimeoutMS,
 			WSTokenTTL:           cfg.HTTP.WSTokenTTL.Std(),
 		}),
-		Status:         statusService,
-		Logs:           logRing,
-		AppHub:         appHub,
-		Daemons:        hub,
-		Presence:       &presence,
-		Probes:         probes,
-		MCPCheck:       mcpChecks,
-		Runners:        runnerStore,
-		RunnerToken:    cfg.Runner.Token,
-		RunnerLeaseTTL: cfg.Runner.LeaseTTL.Std(),
-		Workspace:      workspaceManager,
-		Revisions:      registry,
-		SandboxTasks:   runnerStore,
-		Runtimes:       runtimeStore,
-		Assistant:      assistant.New(registry),
+		Status:            statusService,
+		Logs:              logRing,
+		AppHub:            appHub,
+		Daemons:           hub,
+		Presence:          &presence,
+		Probes:            probes,
+		MCPCheck:          mcpChecks,
+		Runners:           runnerStore,
+		RunnerToken:       cfg.Runner.Token,
+		RunnerLeaseTTL:    cfg.Runner.LeaseTTL.Std(),
+		Workspace:         workspaceManager,
+		Revisions:         registry,
+		SandboxTasks:      runnerStore,
+		Runtimes:          runtimeStore,
+		RuntimeContainers: runtimeContainers,
+		Assistant:         assistant.New(registry),
 		ReadinessCheck: func(ctx context.Context) error {
 			return db.Health(ctx, pool, cfg.Database.HealthTimeout.Std())
 		},

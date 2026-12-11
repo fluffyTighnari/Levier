@@ -53,6 +53,13 @@ services:
       LEVIER_LOG_LEVEL: ${LEVIER_LOG_LEVEL:-${MW_LOG_LEVEL:-info}}
       LEVIER_LOG_FORMAT: json
       LEVIER_WORKSPACE_ROOT: /data
+      LEVIER_RUNTIME_CONTAINER_ENABLED: "true"
+      LEVIER_RUNTIME_CONTAINER_IMAGE: ${LEVIER_RUNTIME_IMAGE:-levier-mvp-react-runtime:latest}
+      LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR: levier:9090
+      LEVIER_RUNTIME_CONTAINER_TOKEN: ${LEVIER_RUNTIME_TOKEN:-change-me}
+      LEVIER_RUNTIME_CONTAINER_DOCKER_HOST: tcp://docker-socket-proxy:2375
+      LEVIER_RUNTIME_CONTAINER_NETWORK: levier-mvp_default
+      LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT: ${LEVIER_RUNTIME_HOST_WORKSPACE_ROOT:-${PWD}/data/workspaces}
       LEVIER_SECRET_DEEPSEEK_API_KEY: ${LEVIER_SECRET_DEEPSEEK_API_KEY:-${DEEPSEEK_API_KEY:-}}
       LEVIER_SECRET_OPENAI_API_KEY: ${LEVIER_SECRET_OPENAI_API_KEY:-}
       LEVIER_SECRET_ANTHROPIC_API_KEY: ${LEVIER_SECRET_ANTHROPIC_API_KEY:-}
@@ -81,12 +88,30 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      docker-socket-proxy:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null"]
       interval: 3s
       timeout: 3s
       retries: 30
     stop_grace_period: 30s
+    restart: unless-stopped
+
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      VOLUMES: "1"
+      NETWORKS: "1"
+      POST: "1"
+      DELETE: "1"
+      EXEC: "0"
+      BUILD: "0"
+      COMMIT: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     restart: unless-stopped
 
   console:
@@ -144,6 +169,8 @@ services:
     build:
       context: .
       dockerfile: deploy/runtime.Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     init: true
     environment:
       LEVIER_MIDDLEWARE_ADDRESS: levier:9090
@@ -169,6 +196,8 @@ services:
     build:
       context: .
       dockerfile: deploy/runtime.Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     init: true
     entrypoint: ["python", "-m", "levier_echo_runtime"]
     command: ["--config", "/app/echo_runtime/runtime.yaml"]

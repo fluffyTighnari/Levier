@@ -196,12 +196,34 @@ func New(root string, opts Options) (*Manager, error) {
 		opts:          normalizeOptions(opts),
 		locks:         make(map[string]*sync.Mutex),
 	}
-	for _, dir := range []string{manager.workspacesDir, manager.revisionsDir, manager.approvalsDir} {
-		if err := os.MkdirAll(dir, 0o750); err != nil {
+	for _, dir := range []string{manager.workspacesDir, manager.revisionsDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("workspace: create %s: %w", dir, err)
 		}
 	}
+	if err := os.MkdirAll(manager.approvalsDir, 0o750); err != nil {
+		return nil, fmt.Errorf("workspace: create %s: %w", manager.approvalsDir, err)
+	}
+	// Runtime containers run as an unprivileged user by default. Normalize
+	// pre-existing workspace trees so that user can read source files without
+	// making the control plane write as root inside the container.
+	normalizeTreePermissions(manager.workspacesDir)
+	normalizeTreePermissions(manager.revisionsDir)
 	return manager, nil
+}
+
+func normalizeTreePermissions(root string) {
+	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		if entry.IsDir() {
+			_ = os.Chmod(path, 0o755)
+		} else {
+			_ = os.Chmod(path, 0o644)
+		}
+		return nil
+	})
 }
 
 func normalizeOptions(opts Options) Options {
@@ -387,7 +409,7 @@ func (m *Manager) CheckoutRevision(runtimeName, sourceHash string) error {
 	defer sourceRoot.Close()
 
 	parent := filepath.Join(m.workspacesDir, runtimeName)
-	if err := os.MkdirAll(parent, 0o750); err != nil {
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return fmt.Errorf("workspace: create runtime directory: %w", err)
 	}
 	temp, err := os.MkdirTemp(parent, ".current-")
@@ -400,12 +422,12 @@ func (m *Manager) CheckoutRevision(runtimeName, sourceHash string) error {
 			_ = os.RemoveAll(temp)
 		}
 	}()
-	if err := os.Chmod(temp, 0o750); err != nil {
+	if err := os.Chmod(temp, 0o755); err != nil {
 		return fmt.Errorf("workspace: chmod checkout: %w", err)
 	}
 	for _, file := range files {
 		target := filepath.Join(temp, filepath.FromSlash(file.Path))
-		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return fmt.Errorf("workspace: checkout directory: %w", err)
 		}
 		if err := copyRootFile(sourceRoot, file.Path, target); err != nil {
@@ -575,7 +597,7 @@ func (m *Manager) WriteFile(runtimeName, rawPath, content, baseHash string) (Fil
 	defer m.unlock(runtimeName)
 
 	current, _ := m.CurrentDir(runtimeName)
-	if err := os.MkdirAll(current, 0o750); err != nil {
+	if err := os.MkdirAll(current, 0o755); err != nil {
 		return File{}, fmt.Errorf("workspace: create current: %w", err)
 	}
 	root, err := os.OpenRoot(current)
@@ -622,11 +644,11 @@ func (m *Manager) WriteFile(runtimeName, rawPath, content, baseHash string) (Fil
 		return File{}, fmt.Errorf("workspace: stat file: %w", err)
 	}
 	if dir := path.Dir(rel); dir != "." {
-		if err := root.MkdirAll(filepath.FromSlash(dir), 0o750); err != nil {
+		if err := root.MkdirAll(filepath.FromSlash(dir), 0o755); err != nil {
 			return File{}, fmt.Errorf("workspace: create directory: %w", err)
 		}
 	}
-	if err := root.WriteFile(filepath.FromSlash(rel), []byte(content), 0o640); err != nil {
+	if err := root.WriteFile(filepath.FromSlash(rel), []byte(content), 0o644); err != nil {
 		return File{}, fmt.Errorf("workspace: write file: %w", err)
 	}
 	written, err := readRootFile(root, rel, m.opts.MaxFileBytes)
@@ -673,6 +695,7 @@ func (m *Manager) Snapshot(runtimeName string) (Snapshot, error) {
 		if info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
 			return Snapshot{}, fmt.Errorf("workspace: revision path %s is not a directory", target)
 		}
+		_ = os.Chmod(target, 0o755)
 		return Snapshot{Hash: sourceHash, Path: "revisions/" + sourceHash,
 			Files: files, TotalBytes: total}, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -696,7 +719,7 @@ func (m *Manager) Snapshot(runtimeName string) (Snapshot, error) {
 	defer source.Close()
 	for _, file := range files {
 		destination := filepath.Join(temp, filepath.FromSlash(file.Path))
-		if err := os.MkdirAll(filepath.Dir(destination), 0o750); err != nil {
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
 			return Snapshot{}, fmt.Errorf("workspace: snapshot directory: %w", err)
 		}
 		if err := copyRootFile(source, file.Path, destination); err != nil {
@@ -713,6 +736,9 @@ func (m *Manager) Snapshot(runtimeName string) (Snapshot, error) {
 		}
 	} else {
 		cleanup = false
+	}
+	if err := os.Chmod(target, 0o755); err != nil {
+		return Snapshot{}, fmt.Errorf("workspace: chmod revision: %w", err)
 	}
 	return Snapshot{Hash: sourceHash, Path: "revisions/" + sourceHash,
 		Files: files, TotalBytes: total}, nil
@@ -920,7 +946,7 @@ func copyRootFile(root *os.Root, rel, destination string) error {
 		return err
 	}
 	defer source.Close()
-	target, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o640)
+	target, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return err
 	}

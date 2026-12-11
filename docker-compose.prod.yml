@@ -25,6 +25,10 @@ services:
       LEVIER_HTTP_ADMIN_TOKEN: ""
       LEVIER_RUNNER_TOKEN: ""
       LEVIER_SECRETS_FILE: /run/secrets/levier_model_secrets.json
+      # The local Compose runtime token defaults to a development value. A
+      # production deployment must provide a real runtime token and an explicit
+      # host workspace path before enabling managed containers.
+      LEVIER_RUNTIME_CONTAINER_ENABLED: "false"
     volumes:
       - ./deploy/config/levier.prod.yaml:/app/levier.yaml:ro
       - ./deploy/secrets/levier_admin_token:/run/secrets/levier_admin_token:ro

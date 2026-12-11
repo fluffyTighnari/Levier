@@ -128,6 +128,25 @@ class ConfigTest(unittest.TestCase):
                 self.write(VALID.replace('  max_concurrent_runs: 4', '  sandbox: "yes"'))
             )
 
+    def test_env_only_runtime_config(self) -> None:
+        # A managed Runtime container starts with no runtime.yaml; the control
+        # plane supplies the full configuration through LEVIER_RUNTIME_*.
+        config = load_runtime_config(
+            self.write(""),
+            environ={
+                "LEVIER_MIDDLEWARE_ADDRESS": "levier:9090",
+                "LEVIER_RUNTIME_TOKEN": "runtime-token",
+                "LEVIER_RUNTIME_NAME": "demo",
+                "LEVIER_RUNTIME_INSTANCE_ID": "runtime-demo",
+                "LEVIER_RUNTIME_MAX_CONCURRENT_RUNS": "2",
+            },
+        )
+        self.assertEqual(config.middleware.address, "levier:9090")
+        self.assertEqual(config.middleware.auth_token, "runtime-token")
+        self.assertEqual(config.runtime_name, "demo")
+        self.assertEqual(config.instance_id, "runtime-demo")
+        self.assertEqual(config.max_concurrent_runs, 2)
+
     def test_requires_instance_id(self) -> None:
         content = VALID.replace('  instance_id: "echo-local-1"\n', "")
         with self.assertRaises(ConfigError):

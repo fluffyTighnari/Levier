@@ -811,6 +811,122 @@ paths:
                 $ref: '#/components/schemas/ManagedProcessLogsResponse'
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/container:
+    get:
+      summary: Inspect the managed Runtime container
+      operationId: getAdminRuntimeContainer
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Container state, or state=missing when none exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeContainerStatus'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/container/start:
+    post:
+      summary: Start the managed Runtime container
+      operationId: startAdminRuntimeContainer
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Started container
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeContainerStatus'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/container/stop:
+    post:
+      summary: Stop and remove the managed Runtime container
+      operationId: stopAdminRuntimeContainer
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopped]
+                properties:
+                  stopped:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/container/restart:
+    post:
+      summary: Restart the managed Runtime container
+      operationId: restartAdminRuntimeContainer
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Restarted container
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeContainerStatus'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/container/logs:
+    get:
+      summary: Read the managed Runtime container log tail
+      operationId: logsAdminRuntimeContainer
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: tail
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+      responses:
+        "200":
+          description: Container logs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeContainerLogs'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runtimes/{name}/workspace:
     get:
       summary: List editable files in a Runtime workspace
@@ -2919,6 +3035,28 @@ components:
         provider:
           type: string
         model:
+          type: string
+    RuntimeContainerStatus:
+      type: object
+      required: [runtime_name, state, running]
+      properties:
+        runtime_name:
+          type: string
+        container_id:
+          type: string
+        state:
+          type: string
+        running:
+          type: boolean
+        revision_id:
+          type: string
+    RuntimeContainerLogs:
+      type: object
+      required: [runtime_name, logs]
+      properties:
+        runtime_name:
+          type: string
+        logs:
           type: string
     AdminTaskView:
       type: object

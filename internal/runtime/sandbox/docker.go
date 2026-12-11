@@ -193,7 +193,15 @@ func (p *DockerProvider) Launch(ctx context.Context, spec Spec) (string, error) 
 // createAndStart is the create+start half of a launch. It is shared by the
 // session initializer and the real sandbox container.
 func (p *DockerProvider) createAndStart(ctx context.Context, request dockerCreateRequest) (string, error) {
-	resp, body, err := p.do(ctx, http.MethodPost, "/containers/create", nil, request)
+	return p.createAndStartNamed(ctx, request, "")
+}
+
+func (p *DockerProvider) createAndStartNamed(ctx context.Context, request dockerCreateRequest, name string) (string, error) {
+	var query url.Values
+	if strings.TrimSpace(name) != "" {
+		query = url.Values{"name": []string{name}}
+	}
+	resp, body, err := p.do(ctx, http.MethodPost, "/containers/create", query, request)
 	if err != nil {
 		return "", err
 	}
@@ -435,13 +443,15 @@ type dockerCreateRequest struct {
 	Env        []string          `json:"Env,omitempty"`
 	Labels     map[string]string `json:"Labels,omitempty"`
 	Entrypoint []string          `json:"Entrypoint,omitempty"`
+	Cmd        []string          `json:"Cmd,omitempty"`
 	HostConfig dockerHostConfig  `json:"HostConfig"`
 }
 
 type dockerMount struct {
-	Type   string `json:"Type"`
-	Source string `json:"Source"`
-	Target string `json:"Target"`
+	Type     string `json:"Type"`
+	Source   string `json:"Source"`
+	Target   string `json:"Target"`
+	ReadOnly bool   `json:"ReadOnly,omitempty"`
 }
 
 type dockerHostConfig struct {

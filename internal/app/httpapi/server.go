@@ -179,6 +179,7 @@ type Config struct {
 	Revisions            RuntimeRevisionStore
 	SandboxTasks         SandboxTaskStore
 	Runtimes             RuntimeStore
+	RuntimeContainers    RuntimeContainerManager
 	Assistant            RuntimeAssistant
 }
 
@@ -330,6 +331,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/runtimes/{name}", s.handleAdminRuntimeGet)
 	s.mux.HandleFunc("DELETE /admin/runtimes/{name}", s.handleAdminRuntimeDelete)
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/assist", s.handleAdminRuntimeAssist)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}/container", s.handleAdminRuntimeContainerStatus)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/container/start", s.handleAdminRuntimeContainerStart)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/container/stop", s.handleAdminRuntimeContainerStop)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/container/restart", s.handleAdminRuntimeContainerRestart)
+	s.mux.HandleFunc("GET /admin/runtimes/{name}/container/logs", s.handleAdminRuntimeContainerLogs)
 	s.mux.HandleFunc("GET /admin/apps/{app_id}/binding", s.handleAdminGetAppBinding)
 	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
 	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)

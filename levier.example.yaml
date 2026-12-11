@@ -126,6 +126,30 @@ workspace:
   max_files: 2000
   max_depth: 16
 
+# Long-lived Runtime containers managed by the control plane. The workspace
+# remains the source of truth; the container mounts one Runtime's current
+# directory read-write and runs runtime.py with the Runtime SDK.
+runtime:
+  enabled: false
+  image: "levier-runtime:dev"
+  gateway_addr: ""
+  token: ""
+  # token_file: "/run/secrets/levier_runtime_token"
+  # Docker endpoint. Empty uses DOCKER_HOST / the platform socket. In Compose
+  # this should point at a restricted docker-socket-proxy.
+  docker_host: ""
+  # docker_api_version: "v1.44"
+  network: ""
+  # Absolute path on the Docker host that contains <runtime>/current.
+  # Compose sets this from the repository's data/workspaces directory.
+  host_workspace_root: ""
+  container_prefix: "levier-runtime-"
+  instance_prefix: "runtime-"
+  user: "65534:65534"
+  memory_bytes: 536870912
+  nano_cpus: 1000000000
+  pids_limit: 256
+
 # Offline data maintenance is disabled by default.
 # Enable it only when you are ready to run `levier maintenance prune --yes`.
 retention:

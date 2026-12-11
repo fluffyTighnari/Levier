@@ -422,10 +422,46 @@ data/revisions/<source_hash>/
 - AI 生成/修改使用 4.1 节 provider catalog 中 `default: true` 的 provider，读取
   workspace 当前文件，返回完整内容与 unified diff，不自动保存或执行；未配置
   provider 时返回 503。
-- 容器执行、终端和依赖安装属于后续阶段，当前 apply 仍切换 active revision，
-  “应用并重启”继续走 5.2/5.3 的 Runner 与本机批准流程。
+- 容器执行见 5.5；终端、依赖安装和 workspace/runtime 双容器拆分仍属于后续阶段。
 
 
+
+---
+
+### 5.5 Runtime 容器
+
+`runtime.enabled=true` 时，控制面会为 `execution_kind=container` 的 Runtime 创建一个长期
+运行的容器。容器只挂载该 Runtime 的 `current` 目录，并注册为普通 Runtime daemon。
+
+| YAML | 环境变量 | 类型 | 默认 | 说明 |
+|---|---|---|---|---|
+| `runtime.enabled` | `LEVIER_RUNTIME_CONTAINER_ENABLED` | bool | `false` | 是否允许控制面创建 Runtime 容器 |
+| `runtime.image` | `LEVIER_RUNTIME_CONTAINER_IMAGE` | string | `levier-runtime:dev` | 通用 Runtime 基础镜像 |
+| `runtime.gateway_addr` | `LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR` | string | 空 | 容器回连地址，如 `levier:9090` |
+| `runtime.token` | `LEVIER_RUNTIME_CONTAINER_TOKEN` | string | 空 | Runtime Gateway token |
+| `runtime.docker_host` | `LEVIER_RUNTIME_CONTAINER_DOCKER_HOST` | string | 空 | Docker Engine / socket proxy |
+| `runtime.network` | `LEVIER_RUNTIME_CONTAINER_NETWORK` | string | 空 | 容器加入的网络 |
+| `runtime.host_workspace_root` | `LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT` | path | 空 | Docker 宿主上的 `data/workspaces` 绝对路径 |
+| `runtime.container_prefix` | `LEVIER_RUNTIME_CONTAINER_PREFIX` | string | `levier-runtime-` | 容器名前缀 |
+| `runtime.instance_prefix` | `LEVIER_RUNTIME_CONTAINER_INSTANCE_PREFIX` | string | `runtime-` | daemon instance id 前缀 |
+| `runtime.user` | `LEVIER_RUNTIME_CONTAINER_USER` | string | `65534:65534` | 容器运行用户 |
+| `runtime.memory_bytes` | `LEVIER_RUNTIME_CONTAINER_MEMORY_BYTES` | int64 | 512 MiB | 内存上限 |
+| `runtime.nano_cpus` | `LEVIER_RUNTIME_CONTAINER_NANO_CPUS` | int64 | 1 CPU | CPU 上限 |
+| `runtime.pids_limit` | `LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT` | int64 | 256 | PID 上限 |
+
+Compose 使用 `docker-socket-proxy`，只开放容器、镜像、卷、网络和 POST/DELETE，
+不开放 exec/build。托管容器挂载：
+
+```text
+<runtime.host_workspace_root>/<runtime_name>/current -> /workspace
+```
+
+容器以 `python /workspace/<entrypoint>` 启动，通过环境变量获得 Gateway 地址、token、
+runtime name 和并发数；不提供 inbound 端口。`apply?restart=true` 对容器 Runtime
+直接启动/重启容器，不再要求宿主机批准。
+
+限制：当前 workspace 和 Runtime 进程在同一个容器内，依赖必须已在基础镜像中；终端、
+`pip install`、workspace/runtime 双容器拆分属于 P2。
 
 ---
 

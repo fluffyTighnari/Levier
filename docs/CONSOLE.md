@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -744,6 +744,67 @@ cd console && npm run typecheck && npm run test && npm run build
   revision/apply 更新 canonical active revision、删除后 workspace 移除。
 - 浏览器实测：Runtimes 列表、Runtime 页文件编辑、AI diff 对话框、应用并保存。
 - AI 流程使用 OpenAI-compatible 假 provider 验证；真实默认 provider 仍按部署配置。
+
+#### M6.6 Runtime 容器执行（P1，2026-12-11）
+
+**结果**：Console 创建的 Runtime 不再只是 workspace；控制面会为它启动一个长期运行的容器，
+注册为普通 Runtime daemon。调度、Probe、容量、Run 和 apply/restart 与 echo/react 走同一条链路。
+
+**改动**
+
+- 新增 `internal/ops/runtimecontainer`：
+  - 每个 Runtime 一个容器，名称 `levier-runtime-<runtime_name>`。
+  - 容器标签：`levier.managed=runtime`、`levier.runtime=<name>`、`levier.revision=<hash>`。
+  - `Ensure` / `Stop` / `Restart` / `Status` / `Logs`。
+- 复用 `internal/runtime/sandbox` 的 Docker Engine 客户端，新增通用
+  `ContainerSpec` / `LaunchContainer` / `ContainerLogs`；沙箱仍保持独立的一次性策略。
+- 容器默认值：
+  - workspace bind 到 `/workspace`，入口 `python /workspace/<entrypoint>`。
+  - 非 root `65534:65534`，只读 rootfs，`/tmp` tmpfs。
+  - `cap-drop ALL`、`no-new-privileges`、`ipc none`。
+  - 512 MiB、1 CPU、256 PIDs。
+  - 只加入 Compose 的 `levier-mvp_default` 网络，出站连接 Gateway，无 inbound 端口。
+- 运行时进程环境：
+  - `LEVIER_MIDDLEWARE_ADDRESS`、`LEVIER_RUNTIME_TOKEN`、`LEVIER_RUNTIME_NAME`、
+    `LEVIER_RUNTIME_INSTANCE_ID`、`LEVIER_RUNTIME_MAX_CONCURRENT_RUNS`。
+  - 修复了 SDK 无 `runtime.yaml`、仅靠环境变量启动时的 `middleware is required` 和
+    数字环境变量解析问题。
+- Compose：
+  - 新增 `docker-socket-proxy`，只开放 containers/images/volumes/networks 和
+    POST/DELETE，不开放 exec/build。
+  - `levier` 通过 `tcp://docker-socket-proxy:2375` 访问 Docker。
+  - 托管 Runtime 使用 `levier-mvp-react-runtime:latest` 作为基础镜像。
+- Admin API：
+  - `GET /admin/runtimes/{name}/container`
+  - `POST /admin/runtimes/{name}/container/start`
+  - `POST /admin/runtimes/{name}/container/stop`
+  - `POST /admin/runtimes/{name}/container/restart`
+  - `GET /admin/runtimes/{name}/container/logs`
+- apply/rollback 的 `?restart=true`：
+  - `execution_kind=container` 时直接重启托管容器，不需要宿主机批准。
+  - `execution_kind=runner` 时保留原 M6.3 的 Runner 批准与重启流程。
+- Console Runtime 页新增“容器”面板：状态、revision、启动/停止/重启、日志对话框。
+  容器 Runtime 的版本列表不再显示“待本机批准”。
+
+**验证记录**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- `npm run typecheck`、前端测试、`npm run build` 通过。
+- Docker 中创建 `container-demo` 后：
+  - 容器 `levier-runtime-container-demo` 启动并注册为
+    `runtime-container-demo` daemon。
+  - `/admin/probes` 报告 online/healthy/capacity 通过。
+  - 修改 workspace → 创建 revision → `apply?restart=true`：
+    active revision 更新，容器 ID 变化，日志出现新的启动记录。
+  - 通过 smoke 脚本向 `container-demo` 提交 Run 并完成：PASS。
+
+**限制**
+
+- 当前是一个 Runtime 一个容器（workspace + runtime 同容器）；workspace 容器与只读
+  Runtime 容器拆分、终端、`pip install` 属于 P2。
+- 容器依赖基础镜像中已有的 Python 包；安装任意依赖后续需要 lockfile/派生镜像。
+- Docker socket proxy 仍需宿主 Docker；生产 compose 默认关闭 Runtime 容器，需显式配置真实
+  token 和 host workspace path。
 
 ---
 

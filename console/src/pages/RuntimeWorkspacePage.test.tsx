@@ -302,4 +302,50 @@ describe("RuntimeWorkspacePage", () => {
     );
     expect(await screen.findByText("AI 修改已保存")).toBeInTheDocument();
   });
+
+  it("shows container controls for a container-backed runtime", async () => {
+    const fetchMock = installFetch({
+      "/admin/runtimes/echo1": () =>
+        jsonResponse({
+          runtime_name: "echo1",
+          display_name: "echo1",
+          source_kind: "managed",
+          execution_kind: "container",
+          editable: true,
+          entrypoint: "app.py",
+          workspace_kind: "managed-root",
+          workspace_status: "ready",
+          created_at: "2026-12-11T08:00:00Z",
+          updated_at: "2026-12-11T08:00:00Z"
+        }),
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": () => jsonResponse(fileFixture),
+      "/admin/runtimes/echo1/container": () =>
+        jsonResponse({
+          runtime_name: "echo1",
+          container_id: "container-1",
+          state: "running",
+          running: true,
+          revision_id: "rev-2"
+        }),
+      "/admin/runtimes/echo1/container/restart": () =>
+        jsonResponse({
+          runtime_name: "echo1",
+          container_id: "container-2",
+          state: "running",
+          running: true,
+          revision_id: "rev-2"
+        })
+    });
+    renderWorkspace();
+
+    expect(await screen.findByText("容器")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "重启" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtimes/echo1/container/restart",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(await screen.findByText("容器已重启")).toBeInTheDocument();
+  });
 });

@@ -1,0 +1,296 @@
+// Package runtimecontainer manages the long-lived container that runs one
+// workspace-backed Runtime.
+//
+// The container is intentionally separate from the one-shot sandbox executor:
+// it keeps the workspace bind-mounted, runs until the operator stops it, and is
+// discovered by its canonical Runtime labels.
+//
+// Copyright 2026 The Levier Authors.
+package runtimecontainer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/fluffyTighnari/levier/internal/runtime/sandbox"
+	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
+)
+
+const (
+	// LabelManaged identifies containers managed by the control plane.
+	LabelManaged = "levier.managed"
+	// LabelRuntime identifies the canonical Runtime name.
+	LabelRuntime = "levier.runtime"
+	// LabelRevision identifies the active revision at launch time.
+	LabelRevision = "levier.revision"
+	// LabelRole identifies the runtime/workspace role.
+	LabelRole = "levier.role"
+	// ManagedRuntime is the LabelManaged value for long-lived Runtime containers.
+	ManagedRuntime = "runtime"
+	// WorkspacePath is where the Runtime workspace is mounted.
+	WorkspacePath = "/workspace"
+	// DefaultUser is the unprivileged uid:gid used by managed runtimes.
+	DefaultUser = "65534:65534"
+)
+
+var (
+	// ErrDisabled reports that container execution is not configured.
+	ErrDisabled = errors.New("runtimecontainer: container execution is disabled")
+	// ErrNotFound reports an unknown managed container.
+	ErrNotFound = errors.New("runtimecontainer: runtime container not found")
+)
+
+// Options configures the Runtime container manager.
+type Options struct {
+	Enabled           bool
+	Image             string
+	GatewayAddr       string
+	Token             string
+	Network           string
+	HostWorkspaceRoot string
+	ContainerPrefix   string
+	InstancePrefix    string
+	User              string
+	MemoryBytes       int64
+	NanoCPUs          int64
+	PIDsLimit         int64
+}
+
+// Status is one managed Runtime container's observed state.
+type Status struct {
+	RuntimeName string `json:"runtime_name"`
+	ContainerID string `json:"container_id,omitempty"`
+	State       string `json:"state"`
+	Running     bool   `json:"running"`
+	Revision    string `json:"revision_id,omitempty"`
+}
+
+// Manager creates and controls one container per Runtime.
+type Manager struct {
+	provider *sandbox.DockerProvider
+	opts     Options
+}
+
+// New builds a Runtime container manager. An empty Docker host falls back to
+// the platform default, matching the sandbox provider.
+func New(dockerHost, dockerAPIVersion string, opts Options) (*Manager, error) {
+	if !opts.Enabled {
+		return &Manager{opts: opts}, nil
+	}
+	opts.Image = strings.TrimSpace(opts.Image)
+	opts.GatewayAddr = strings.TrimSpace(opts.GatewayAddr)
+	opts.HostWorkspaceRoot = strings.TrimSpace(opts.HostWorkspaceRoot)
+	if opts.Image == "" {
+		return nil, fmt.Errorf("runtimecontainer: image is required")
+	}
+	if opts.GatewayAddr == "" {
+		return nil, fmt.Errorf("runtimecontainer: gateway address is required")
+	}
+	if strings.TrimSpace(opts.Token) == "" {
+		return nil, fmt.Errorf("runtimecontainer: runtime token is required")
+	}
+	if opts.HostWorkspaceRoot == "" {
+		return nil, fmt.Errorf("runtimecontainer: host workspace root is required")
+	}
+	opts.ContainerPrefix = defaultString(opts.ContainerPrefix, "levier-runtime-")
+	opts.InstancePrefix = defaultString(opts.InstancePrefix, "runtime-")
+	opts.User = defaultString(opts.User, DefaultUser)
+	if opts.MemoryBytes <= 0 {
+		opts.MemoryBytes = 512 << 20
+	}
+	if opts.NanoCPUs <= 0 {
+		opts.NanoCPUs = 1_000_000_000
+	}
+	if opts.PIDsLimit <= 0 {
+		opts.PIDsLimit = 256
+	}
+	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{
+		Host:       dockerHost,
+		APIVersion: dockerAPIVersion,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("runtimecontainer: create docker provider: %w", err)
+	}
+	return &Manager{provider: provider, opts: opts}, nil
+}
+
+// Enabled reports whether managed Runtime containers are configured.
+func (m *Manager) Enabled() bool {
+	return m != nil && m.provider != nil && m.opts.Enabled
+}
+
+// Ensure starts the Runtime container if it is not already running. A stopped
+// container is removed and recreated so the workspace bind and revision label
+// are always current.
+func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Status, error) {
+	if !m.Enabled() {
+		return Status{}, ErrDisabled
+	}
+	name := m.containerName(runtime.RuntimeName)
+	if status, err := m.statusByName(ctx, runtime.RuntimeName, name); err == nil {
+		if status.Running {
+			return status, nil
+		}
+		if err := m.provider.Stop(ctx, name); err != nil {
+			return Status{}, fmt.Errorf("runtimecontainer: remove stopped container: %w", err)
+		}
+	} else if !errors.Is(err, sandbox.ErrNotFound) && !errors.Is(err, ErrNotFound) {
+		return Status{}, err
+	}
+
+	hostWorkspace := filepath.Join(m.opts.HostWorkspaceRoot, runtime.RuntimeName, "current")
+	env := m.runtimeEnv(runtime)
+	labels := map[string]string{
+		LabelManaged:  ManagedRuntime,
+		LabelRuntime:  runtime.RuntimeName,
+		LabelRevision: runtime.ActiveRevisionID,
+		LabelRole:     "runtime",
+	}
+	containerID, err := m.provider.LaunchContainer(ctx, sandbox.ContainerSpec{
+		Image:      m.opts.Image,
+		Name:       name,
+		User:       m.opts.User,
+		WorkingDir: WorkspacePath,
+		Entrypoint: []string{"python", filepath.ToSlash(filepath.Join(WorkspacePath, runtime.Entrypoint))},
+		Env:        env,
+		Labels:     labels,
+		Mounts: []sandbox.ContainerMount{{
+			Type:   "bind",
+			Source: hostWorkspace,
+			Target: WorkspacePath,
+		}},
+		MemoryBytes:    m.opts.MemoryBytes,
+		NanoCPUs:       m.opts.NanoCPUs,
+		PIDsLimit:      m.opts.PIDsLimit,
+		ReadonlyRootfs: true,
+		Tmpfs:          map[string]string{"/tmp": "rw,nosuid,nodev,size=256m"},
+		NetworkMode:    m.opts.Network,
+		CapDrop:        []string{"ALL"},
+		SecurityOpt:    []string{"no-new-privileges"},
+		IpcMode:        "none",
+	})
+	if err != nil {
+		return Status{}, fmt.Errorf("runtimecontainer: start %s: %w", runtime.RuntimeName, err)
+	}
+	return Status{
+		RuntimeName: runtime.RuntimeName,
+		ContainerID: containerID,
+		State:       string(sandbox.StatusRunning),
+		Running:     true,
+		Revision:    runtime.ActiveRevisionID,
+	}, nil
+}
+
+// Stop force-removes the Runtime container.
+func (m *Manager) Stop(ctx context.Context, runtimeName string) error {
+	if !m.Enabled() {
+		return ErrDisabled
+	}
+	if err := m.provider.Stop(ctx, m.containerName(runtimeName)); err != nil {
+		return fmt.Errorf("runtimecontainer: stop %s: %w", runtimeName, err)
+	}
+	return nil
+}
+
+// Restart stops and starts the Runtime container.
+func (m *Manager) Restart(ctx context.Context, runtime runtimestore.Runtime) (Status, error) {
+	if !m.Enabled() {
+		return Status{}, ErrDisabled
+	}
+	if err := m.Stop(ctx, runtime.RuntimeName); err != nil && !errors.Is(err, sandbox.ErrNotFound) {
+		return Status{}, err
+	}
+	return m.Ensure(ctx, runtime)
+}
+
+// Status inspects the Runtime's managed container.
+func (m *Manager) Status(ctx context.Context, runtimeName string) (Status, error) {
+	if !m.Enabled() {
+		return Status{}, ErrDisabled
+	}
+	return m.statusByName(ctx, runtimeName, m.containerName(runtimeName))
+}
+
+// Logs returns the tail of the Runtime container's stdout/stderr.
+func (m *Manager) Logs(ctx context.Context, runtimeName string, tail int) (string, error) {
+	if !m.Enabled() {
+		return "", ErrDisabled
+	}
+	logs, err := m.provider.ContainerLogs(ctx, m.containerName(runtimeName), tail)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "no such container") {
+			return "", ErrNotFound
+		}
+		return "", fmt.Errorf("runtimecontainer: logs %s: %w", runtimeName, err)
+	}
+	return logs, nil
+}
+
+func (m *Manager) statusByName(ctx context.Context, runtimeName, name string) (Status, error) {
+	instance, err := m.provider.Inspect(ctx, name)
+	if errors.Is(err, sandbox.ErrNotFound) {
+		return Status{}, ErrNotFound
+	}
+	if err != nil {
+		return Status{}, fmt.Errorf("runtimecontainer: inspect %s: %w", runtimeName, err)
+	}
+	return Status{
+		RuntimeName: runtimeName,
+		ContainerID: instance.ID,
+		State:       string(instance.Status),
+		Running:     instance.Status == sandbox.StatusRunning,
+	}, nil
+}
+
+func (m *Manager) runtimeEnv(runtime runtimestore.Runtime) map[string]string {
+	maxRuns := runtime.MaxConcurrentRuns
+	if maxRuns <= 0 {
+		maxRuns = 4
+	}
+	env := map[string]string{
+		"LEVIER_MIDDLEWARE_ADDRESS":          m.opts.GatewayAddr,
+		"LEVIER_RUNTIME_NAME":                runtime.RuntimeName,
+		"LEVIER_RUNTIME_INSTANCE_ID":         m.opts.InstancePrefix + runtime.RuntimeName,
+		"LEVIER_RUNTIME_TOKEN":               m.opts.Token,
+		"LEVIER_RUNTIME_TYPE":                "normal",
+		"LEVIER_RUNTIME_MAX_CONCURRENT_RUNS": fmt.Sprintf("%d", maxRuns),
+		"PYTHONUNBUFFERED":                   "1",
+		"PYTHONDONTWRITEBYTECODE":            "1",
+		"HOME":                               "/tmp",
+	}
+	if labels := encodeLabels(runtime.Labels); labels != "" {
+		env["LEVIER_RUNTIME_LABELS"] = labels
+	}
+	return env
+}
+
+func (m *Manager) containerName(runtimeName string) string {
+	return m.opts.ContainerPrefix + runtimeName
+}
+
+func encodeLabels(labels map[string]string) string {
+	if len(labels) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(labels))
+	for key := range labels {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+"="+labels[key])
+	}
+	return strings.Join(parts, ",")
+}
+
+func defaultString(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}

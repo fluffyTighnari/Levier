@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/fluffyTighnari/levier/internal/ops/assistant"
+	"github.com/fluffyTighnari/levier/internal/ops/runtimecontainer"
 	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
 )
@@ -243,5 +244,105 @@ func TestRuntimeAPI(t *testing.T) {
 	resp.Body.Close()
 	if _, err := manager.ReadFile("demo", "runtime.py"); err == nil {
 		t.Fatal("workspace still readable after delete")
+	}
+}
+
+type fakeRuntimeContainerManager struct {
+	status  runtimecontainer.Status
+	logs    string
+	ensured int
+	stopped int
+}
+
+func (f *fakeRuntimeContainerManager) Enabled() bool { return true }
+
+func (f *fakeRuntimeContainerManager) Ensure(context.Context, runtimestore.Runtime) (runtimecontainer.Status, error) {
+	f.ensured++
+	return f.status, nil
+}
+
+func (f *fakeRuntimeContainerManager) Stop(context.Context, string) error {
+	f.stopped++
+	return nil
+}
+
+func (f *fakeRuntimeContainerManager) Restart(context.Context, runtimestore.Runtime) (runtimecontainer.Status, error) {
+	return f.status, nil
+}
+
+func (f *fakeRuntimeContainerManager) Status(context.Context, string) (runtimecontainer.Status, error) {
+	return f.status, nil
+}
+
+func (f *fakeRuntimeContainerManager) Logs(context.Context, string, int) (string, error) {
+	return f.logs, nil
+}
+
+func TestRuntimeContainerAPI(t *testing.T) {
+	manager, err := workspace.New(t.TempDir(), workspace.Options{})
+	if err != nil {
+		t.Fatalf("workspace.New() error = %v", err)
+	}
+	runtimes := newFakeCanonicalRuntimeStore()
+	revisions := &fakeRevisionStore{}
+	containers := &fakeRuntimeContainerManager{
+		status: runtimecontainer.Status{
+			RuntimeName: "demo", ContainerID: "container-1", State: "running", Running: true, Revision: "rev-1",
+		},
+		logs: "runtime started\n",
+	}
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
+		AdminToken:        "admin-token",
+		Workspace:         manager,
+		Revisions:         revisions,
+		Runtimes:          runtimes,
+		RuntimeContainers: containers,
+	})
+	httpServer := httptest.NewServer(server.Handler())
+	defer httpServer.Close()
+
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/runtimes", "admin-token",
+		[]byte(`{"name":"demo"}`))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create status = %d", resp.StatusCode)
+	}
+	var created runtimestore.Runtime
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode created: %v", err)
+	}
+	resp.Body.Close()
+	if created.ExecutionKind != runtimestore.ExecutionContainer || containers.ensured != 1 {
+		t.Fatalf("created = %+v, ensured = %d", created, containers.ensured)
+	}
+
+	resp = request(t, http.MethodGet, httpServer.URL+"/admin/runtimes/demo/container", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status code = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/demo/container/restart", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("restart status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodGet, httpServer.URL+"/admin/runtimes/demo/container/logs", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("logs status = %d", resp.StatusCode)
+	}
+	var logs map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&logs); err != nil {
+		t.Fatalf("decode logs: %v", err)
+	}
+	resp.Body.Close()
+	if logs["logs"] != "runtime started\n" {
+		t.Fatalf("logs = %+v", logs)
+	}
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/demo/container/stop", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("stop status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if containers.stopped != 1 {
+		t.Fatalf("stopped = %d", containers.stopped)
 	}
 }

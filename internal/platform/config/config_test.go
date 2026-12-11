@@ -151,29 +151,38 @@ func TestApplyEnv(t *testing.T) {
 	cfg := Default()
 	cfg.Database.URL = "postgres://localhost/middleware"
 	env := map[string]string{
-		"LEVIER_HTTP_ADDR":                 ":28080",
-		"LEVIER_WORKFLOW_WORKERS":          "9",
-		"LEVIER_WORKFLOW_LEASE_TTL":        "45s",
-		"LEVIER_WORKFLOW_MAX_ATTEMPTS":     "7",
-		"LEVIER_WORKFLOW_REAP_INTERVAL":    "15s",
-		"LEVIER_WORKFLOW_REAP_LIMIT":       "25",
-		"LEVIER_WORKFLOW_RECOVERY_DELAY":   "12s",
-		"LEVIER_WORKFLOW_EVENT_BUFFER":     "128",
-		"LEVIER_RETENTION_ENABLED":         "true",
-		"LEVIER_RETENTION_RUN_DAYS":        "14",
-		"LEVIER_RETENTION_SESSION_DAYS":    "3",
-		"LEVIER_RETENTION_BATCH_SIZE":      "250",
-		"LEVIER_LOG_LEVEL":                 "warn",
-		"LEVIER_HTTP_ALLOW_LEGACY_BEARER":  "true",
-		"LEVIER_MCP_RUNTIME_ADDR":          "tcp://127.0.0.1:19091",
-		"LEVIER_MCP_TIMEOUT":               "7s",
-		"LEVIER_RUNNER_TOKEN":              "runner-secret",
-		"LEVIER_RUNNER_LEASE_TTL":          "45s",
-		"LEVIER_WORKSPACE_ROOT":            "/srv/levier",
-		"LEVIER_WORKSPACE_MAX_FILE_BYTES":  "1024",
-		"LEVIER_WORKSPACE_MAX_TOTAL_BYTES": "4096",
-		"LEVIER_WORKSPACE_MAX_FILES":       "12",
-		"LEVIER_WORKSPACE_MAX_DEPTH":       "5",
+		"LEVIER_HTTP_ADDR":                             ":28080",
+		"LEVIER_WORKFLOW_WORKERS":                      "9",
+		"LEVIER_WORKFLOW_LEASE_TTL":                    "45s",
+		"LEVIER_WORKFLOW_MAX_ATTEMPTS":                 "7",
+		"LEVIER_WORKFLOW_REAP_INTERVAL":                "15s",
+		"LEVIER_WORKFLOW_REAP_LIMIT":                   "25",
+		"LEVIER_WORKFLOW_RECOVERY_DELAY":               "12s",
+		"LEVIER_WORKFLOW_EVENT_BUFFER":                 "128",
+		"LEVIER_RETENTION_ENABLED":                     "true",
+		"LEVIER_RETENTION_RUN_DAYS":                    "14",
+		"LEVIER_RETENTION_SESSION_DAYS":                "3",
+		"LEVIER_RETENTION_BATCH_SIZE":                  "250",
+		"LEVIER_LOG_LEVEL":                             "warn",
+		"LEVIER_HTTP_ALLOW_LEGACY_BEARER":              "true",
+		"LEVIER_MCP_RUNTIME_ADDR":                      "tcp://127.0.0.1:19091",
+		"LEVIER_MCP_TIMEOUT":                           "7s",
+		"LEVIER_RUNNER_TOKEN":                          "runner-secret",
+		"LEVIER_RUNNER_LEASE_TTL":                      "45s",
+		"LEVIER_WORKSPACE_ROOT":                        "/srv/levier",
+		"LEVIER_WORKSPACE_MAX_FILE_BYTES":              "1024",
+		"LEVIER_WORKSPACE_MAX_TOTAL_BYTES":             "4096",
+		"LEVIER_WORKSPACE_MAX_FILES":                   "12",
+		"LEVIER_WORKSPACE_MAX_DEPTH":                   "5",
+		"LEVIER_RUNTIME_CONTAINER_ENABLED":             "true",
+		"LEVIER_RUNTIME_CONTAINER_IMAGE":               "levier-runtime:test",
+		"LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR":        "levier:9090",
+		"LEVIER_RUNTIME_CONTAINER_TOKEN":               "runtime-token",
+		"LEVIER_RUNTIME_CONTAINER_NETWORK":             "levier_default",
+		"LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT": "D:/workspaces",
+		"LEVIER_RUNTIME_CONTAINER_MEMORY_BYTES":        "268435456",
+		"LEVIER_RUNTIME_CONTAINER_NANO_CPUS":           "500000000",
+		"LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT":          "128",
 	}
 
 	if err := ApplyEnv(&cfg, func(key string) (string, bool) {
@@ -217,6 +226,13 @@ func TestApplyEnv(t *testing.T) {
 	if cfg.Workspace.Root != "/srv/levier" || cfg.Workspace.MaxFileBytes != 1024 ||
 		cfg.Workspace.MaxTotalBytes != 4096 || cfg.Workspace.MaxFiles != 12 || cfg.Workspace.MaxDepth != 5 {
 		t.Fatalf("Workspace = %+v", cfg.Workspace)
+	}
+	if !cfg.Runtime.Enabled || cfg.Runtime.Image != "levier-runtime:test" ||
+		cfg.Runtime.GatewayAddr != "levier:9090" || cfg.Runtime.Token != "runtime-token" ||
+		cfg.Runtime.Network != "levier_default" || cfg.Runtime.HostWorkspaceRoot != "D:/workspaces" ||
+		cfg.Runtime.MemoryBytes != 268435456 || cfg.Runtime.NanoCPUs != 500000000 ||
+		cfg.Runtime.PIDsLimit != 128 {
+		t.Fatalf("Runtime = %+v", cfg.Runtime)
 	}
 	if !cfg.HTTP.AllowLegacyBearer {
 		t.Fatal("AllowLegacyBearer was not applied")

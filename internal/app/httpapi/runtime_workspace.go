@@ -393,11 +393,11 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 	}
 	runtimeName := strings.TrimSpace(r.PathValue("name"))
 	revisionID := strings.TrimSpace(r.PathValue("revision_id"))
-	if canonical, ok := s.editableRuntime(w, r, runtimeName); ok {
-		runtimeName = canonical.RuntimeName
-	} else {
+	runtime, ok := s.editableRuntime(w, r, runtimeName)
+	if !ok {
 		return
 	}
+	runtimeName = runtime.RuntimeName
 	if err := workspace.ValidateRuntimeName(runtimeName); err != nil {
 		writeErrorCode(w, errs.CodeBadRequest, "invalid runtime name", false)
 		return
@@ -413,10 +413,19 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 	}
 
 	restart := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("restart")), "true")
+	var containerManager RuntimeContainerManager
+	containerRestart := false
+	if restart {
+		if containers, ok := s.runtimeContainer(); ok && containers.Enabled() &&
+			runtime.ExecutionKind == runtimestore.ExecutionContainer {
+			containerManager = containers
+			containerRestart = true
+		}
+	}
 	manager, workspaceReady := s.workspaceManager()
 	var process *runnerstore.ManagedProcess
 	warning := ""
-	if restart {
+	if restart && !containerRestart {
 		if !workspaceReady {
 			writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
 			return
@@ -465,6 +474,16 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 			return
 		}
 	}
+	containerID := ""
+	if containerRestart {
+		runtime.ActiveRevisionID = revisionID
+		status, err := containerManager.Restart(r.Context(), runtime)
+		if err != nil {
+			writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+			return
+		}
+		containerID = status.ContainerID
+	}
 	if restart && process != nil {
 		updated, err := s.cfg.Runners.SetRestartRequest(r.Context(), process.RunnerID, process.Name, revisionID, revision.SourceHash)
 		if err != nil {
@@ -485,6 +504,7 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 		"restart", restart,
 		"runner_id", processRunnerID(process),
 		"process", processName(process),
+		"container_id", containerID,
 		"actor_ip", actorIP,
 		"actor_nickname", actorNickname,
 		"request_id", r.Header.Get("X-Request-ID"),

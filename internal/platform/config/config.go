@@ -37,7 +37,28 @@ type Config struct {
 	MCP           MCPConfig       `yaml:"mcp"`
 	Runner        RunnerConfig    `yaml:"runner"`
 	Workspace     WorkspaceConfig `yaml:"workspace"`
+	Runtime       RuntimeConfig   `yaml:"runtime"`
 	Log           LogConfig       `yaml:"log"`
+}
+
+// RuntimeConfig configures long-lived containers managed by the control plane.
+// The workspace remains the source of truth; the container only runs a revision
+// of it.
+type RuntimeConfig struct {
+	Enabled           bool   `yaml:"enabled"`
+	Image             string `yaml:"image"`
+	GatewayAddr       string `yaml:"gateway_addr"`
+	Token             string `yaml:"token"`
+	DockerHost        string `yaml:"docker_host"`
+	DockerAPIVersion  string `yaml:"docker_api_version"`
+	Network           string `yaml:"network"`
+	HostWorkspaceRoot string `yaml:"host_workspace_root"`
+	ContainerPrefix   string `yaml:"container_prefix"`
+	InstancePrefix    string `yaml:"instance_prefix"`
+	User              string `yaml:"user"`
+	MemoryBytes       int64  `yaml:"memory_bytes"`
+	NanoCPUs          int64  `yaml:"nano_cpus"`
+	PIDsLimit         int64  `yaml:"pids_limit"`
 }
 
 // WorkspaceConfig configures the on-disk Runtime editing workspace.
@@ -271,6 +292,15 @@ func Default() Config {
 			MaxFiles:      2000,
 			MaxDepth:      16,
 		},
+		Runtime: RuntimeConfig{
+			Image:           "levier-runtime:dev",
+			ContainerPrefix: "levier-runtime-",
+			InstancePrefix:  "runtime-",
+			User:            "65534:65534",
+			MemoryBytes:     512 << 20,
+			NanoCPUs:        1_000_000_000,
+			PIDsLimit:       256,
+		},
 		Log: LogConfig{
 			Level:  "info",
 			Format: "json",
@@ -489,6 +519,28 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		return err
 	}
 	if err := intOverride(lookup, "LEVIER_WORKSPACE_MAX_DEPTH", &cfg.Workspace.MaxDepth); err != nil {
+		return err
+	}
+	if err := boolOverride(lookup, "LEVIER_RUNTIME_CONTAINER_ENABLED", &cfg.Runtime.Enabled); err != nil {
+		return err
+	}
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_IMAGE", &cfg.Runtime.Image)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR", &cfg.Runtime.GatewayAddr)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_TOKEN", &cfg.Runtime.Token)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_DOCKER_HOST", &cfg.Runtime.DockerHost)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_DOCKER_API_VERSION", &cfg.Runtime.DockerAPIVersion)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_NETWORK", &cfg.Runtime.Network)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT", &cfg.Runtime.HostWorkspaceRoot)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_PREFIX", &cfg.Runtime.ContainerPrefix)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_INSTANCE_PREFIX", &cfg.Runtime.InstancePrefix)
+	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_USER", &cfg.Runtime.User)
+	if err := int64Override(lookup, "LEVIER_RUNTIME_CONTAINER_MEMORY_BYTES", &cfg.Runtime.MemoryBytes); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_RUNTIME_CONTAINER_NANO_CPUS", &cfg.Runtime.NanoCPUs); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT", &cfg.Runtime.PIDsLimit); err != nil {
 		return err
 	}
 	return nil
@@ -794,6 +846,26 @@ func (c Config) Validate() error {
 	}
 	if c.Workspace.MaxDepth <= 0 || c.Workspace.MaxDepth > 64 {
 		problems = append(problems, "workspace.max_depth must be between 1 and 64")
+	}
+	if c.Runtime.MemoryBytes < 0 || c.Runtime.NanoCPUs < 0 || c.Runtime.PIDsLimit < 0 {
+		problems = append(problems, "runtime resource limits must not be negative")
+	}
+	if c.Runtime.Enabled {
+		if strings.TrimSpace(c.Runtime.Image) == "" {
+			problems = append(problems, "runtime.image is required when runtime containers are enabled")
+		}
+		if strings.TrimSpace(c.Runtime.GatewayAddr) == "" {
+			problems = append(problems, "runtime.gateway_addr is required when runtime containers are enabled")
+		}
+		if strings.TrimSpace(c.Runtime.Token) == "" {
+			problems = append(problems, "runtime.token is required when runtime containers are enabled")
+		}
+		if strings.TrimSpace(c.Runtime.Network) == "" {
+			problems = append(problems, "runtime.network is required when runtime containers are enabled")
+		}
+		if strings.TrimSpace(c.Runtime.HostWorkspaceRoot) == "" {
+			problems = append(problems, "runtime.host_workspace_root is required when runtime containers are enabled")
+		}
 	}
 	switch strings.ToLower(c.Log.Level) {
 	case "debug", "info", "warn", "error":

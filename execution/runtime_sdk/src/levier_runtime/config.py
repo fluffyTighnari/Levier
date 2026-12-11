@@ -294,6 +294,8 @@ def _string(
 
 def _positive_int(section: dict[str, Any], name: str, default: int) -> int:
     value = section.get(name.rsplit(".", 1)[-1], default)
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ConfigError(f"{name} must be a positive integer")
     return value
@@ -370,7 +372,13 @@ def _parse_labels(value: str) -> dict[str, str]:
 def _set(data: dict[str, Any], section: str, key: str, value: str | None) -> None:
     if value is None:
         return
-    _section(data, section, required=True)[key] = value
+    target = data.get(section)
+    if target is None:
+        target = {}
+        data[section] = target
+    if not isinstance(target, dict):
+        raise ConfigError(f"{section} must be a mapping")
+    target[key] = value
 
 
 def _set_sandbox(data: dict[str, Any], key: str, value: str | None) -> None:
