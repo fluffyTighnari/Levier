@@ -483,6 +483,18 @@ python -m venv --system-site-packages .venv
 Runtime 容器优先使用 `.venv/bin/python`；如果 venv 无法 import `levier_runtime`，会自动回退
 系统 Python。Docker socket proxy 需要 `EXEC=1`，仅用于 workspace 容器终端。
 
+**容器状态与 Reconcile**
+
+- 迁移 `0038_runtime_containers.sql` 持久化每个 Runtime/workspace 容器的
+  `desired_state`、`container_id`、`revision_id`、`actual_state`。
+- 控制面启动时立即 reconcile，之后每 30 秒执行一次：
+  - desired running 且容器缺失：按 active revision 重建；
+  - desired stopped：移除容器；
+  - 容器 revision 与 active revision 不一致：重建；
+  - Runtime 已删除或不存在于 canonical 表：清理容器和状态行；
+  - 未知 `levier.managed=runtime` 容器：清理。
+- 多控制面部署需要额外 leader election，当前实现假设单控制面实例。
+
 ---
 
 ## 6. Counter Agent 配置

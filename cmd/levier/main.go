@@ -583,10 +583,18 @@ func runServer(args []string) {
 		NanoCPUs:             cfg.Runtime.NanoCPUs,
 		PIDsLimit:            cfg.Runtime.PIDsLimit,
 		Revisions:            registry,
+		State:                runtimeStore,
+		Runtimes:             runtimeStore,
+		Logger:               logger,
 	})
 	if err != nil {
 		logger.Error("initialize runtime container manager failed", "err", err)
 		os.Exit(1)
+	}
+	if runtimeContainers.Enabled() {
+		reconcileCtx, cancelReconcile := context.WithCancel(context.Background())
+		defer cancelReconcile()
+		go runtimeContainers.RunReconciler(reconcileCtx, 30*time.Second, logger)
 	}
 	importCtx, cancelImport := context.WithTimeout(context.Background(), 30*time.Second)
 	if err := runtimeimport.MigrateLegacyProjects(importCtx, pool, workspaceManager, runtimeStore, registry, logger); err != nil {

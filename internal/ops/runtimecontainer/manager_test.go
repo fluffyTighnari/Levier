@@ -138,6 +138,84 @@ func TestEnsureRequiresActiveRevision(t *testing.T) {
 	}
 }
 
+type fakeStateStore struct {
+	states  []runtimestore.ContainerState
+	deleted []string
+}
+
+func (f *fakeStateStore) SetContainerState(_ context.Context, state runtimestore.ContainerState) error {
+	for index := range f.states {
+		if f.states[index].RuntimeName == state.RuntimeName && f.states[index].Role == state.Role {
+			f.states[index] = state
+			return nil
+		}
+	}
+	f.states = append(f.states, state)
+	return nil
+}
+
+func (f *fakeStateStore) ListContainerStates(context.Context) ([]runtimestore.ContainerState, error) {
+	return append([]runtimestore.ContainerState(nil), f.states...), nil
+}
+
+func (f *fakeStateStore) DeleteContainerState(_ context.Context, runtimeName, role string) error {
+	f.deleted = append(f.deleted, runtimeName+"|"+role)
+	return nil
+}
+
+type fakeRuntimeLister struct {
+	runtimes []runtimestore.Runtime
+}
+
+func (f fakeRuntimeLister) GetRuntime(_ context.Context, name string) (runtimestore.Runtime, error) {
+	for _, runtime := range f.runtimes {
+		if strings.EqualFold(runtime.RuntimeName, name) {
+			return runtime, nil
+		}
+	}
+	return runtimestore.Runtime{}, runtimestore.ErrRuntimeNotFound
+}
+
+func (f fakeRuntimeLister) ListRuntimes(context.Context) ([]runtimestore.Runtime, error) {
+	return f.runtimes, nil
+}
+
+func TestReconcileRemovesOrphanContainers(t *testing.T) {
+	deleted := make([]string, 0)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/containers/json"):
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`[{"Id":"orphan-1","Labels":{"levier.managed":"runtime","levier.runtime":"ghost","levier.role":"runtime"},"State":"running","Created":0}]`))
+		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/containers/orphan-1"):
+			deleted = append(deleted, "orphan-1")
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	manager, err := New(server.URL, "v1.44", Options{
+		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:9090",
+		Token: "runtime-token", Network: "levier_default",
+		HostWorkspaceRoot: "host/workspaces", HostRevisionRoot: "host/revisions",
+		Revisions: fakeRevisionResolver{},
+		State:     &fakeStateStore{},
+		Runtimes:  fakeRuntimeLister{},
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if err := manager.Reconcile(context.Background()); err != nil {
+		t.Fatalf("Reconcile() error = %v", err)
+	}
+	if len(deleted) != 1 || deleted[0] != "orphan-1" {
+		t.Fatalf("deleted = %v", deleted)
+	}
+}
+
 func TestManagerDisabled(t *testing.T) {
 	manager, err := New("", "", Options{Enabled: false})
 	if err != nil {

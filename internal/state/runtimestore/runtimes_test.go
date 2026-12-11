@@ -85,6 +85,55 @@ func TestObservedAndAdoptRuntime(t *testing.T) {
 	}
 }
 
+func TestContainerStateLifecycle(t *testing.T) {
+	store := New(testPool(t))
+	ctx := context.Background()
+	if _, err := store.CreateRuntime(ctx, CreateRuntimeInput{Name: "demo"}); err != nil {
+		t.Fatalf("CreateRuntime() error = %v", err)
+	}
+	if err := store.SetContainerState(ctx, ContainerState{
+		RuntimeName: "demo", Role: "runtime", DesiredState: "running",
+		ContainerID: "container-1", RevisionID: "rev-1", ActualState: "running",
+	}); err != nil {
+		t.Fatalf("SetContainerState() error = %v", err)
+	}
+	if err := store.SetContainerState(ctx, ContainerState{
+		RuntimeName: "demo", Role: "workspace", DesiredState: "stopped", ActualState: "stopped",
+	}); err != nil {
+		t.Fatalf("SetContainerState(workspace) error = %v", err)
+	}
+	states, err := store.ListContainerStates(ctx)
+	if err != nil || len(states) != 2 {
+		t.Fatalf("ListContainerStates() = %+v, %v", states, err)
+	}
+	if states[0].RuntimeName != "demo" || states[0].Role != "runtime" || states[0].DesiredState != "running" {
+		t.Fatalf("states = %+v", states)
+	}
+	if err := store.SetContainerState(ctx, ContainerState{
+		RuntimeName: "demo", Role: "runtime", DesiredState: "stopped", ActualState: "stopped",
+	}); err != nil {
+		t.Fatalf("update state error = %v", err)
+	}
+	states, _ = store.ListContainerStates(ctx)
+	if states[0].DesiredState != "stopped" || states[0].ContainerID != "" {
+		t.Fatalf("updated state = %+v", states[0])
+	}
+	if err := store.DeleteContainerState(ctx, "demo", "workspace"); err != nil {
+		t.Fatalf("DeleteContainerState() error = %v", err)
+	}
+	states, _ = store.ListContainerStates(ctx)
+	if len(states) != 1 {
+		t.Fatalf("states after delete = %+v", states)
+	}
+	if err := store.DeleteRuntime(ctx, "demo"); err != nil {
+		t.Fatalf("DeleteRuntime() error = %v", err)
+	}
+	states, _ = store.ListContainerStates(ctx)
+	if len(states) != 0 {
+		t.Fatalf("states after runtime delete = %+v", states)
+	}
+}
+
 func TestRuntimeIdentityLifecycle(t *testing.T) {
 	store := New(testPool(t))
 	ctx := context.Background()

@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile 已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -939,7 +939,51 @@ workspace，任意 Runtime（包括内置 echo/react）可以克隆成新的托�
 - 接入不会自动复制外部 Runtime 的源码；它只是把已有 workspace 绑定为可编辑。
 - 内置 Runtime 没有源码快照，克隆会生成模板而不是原样复制。
 - 外部宿主路径 adoption 尚未支持；后续需要受控的 workspace agent 或挂载路径配置。
-- 孤儿容器 reconcile 仍在后续。
+
+#### M6.10 容器状态与 Reconcile（2026-12-11）
+
+**结果**：Runtime/workspace 容器的期望状态持久化；控制面启动和周期 sweep 会重建缺失容器、
+停止已标记 stopped 的容器，并清理不在 canonical Runtime 中的孤儿容器。
+
+**改动**
+
+- 迁移 `0038_runtime_containers.sql`：
+  - `runtime_name + role` 主键，`role` 为 `runtime` / `workspace`。
+  - `desired_state`：`running` / `stopped`。
+  - `container_id`、`revision_id`、`actual_state`、`last_error`、`updated_at`。
+  - Runtime 删除时级联删除。
+- `runtimecontainer.Manager`：
+  - `Ensure` / `Stop` / `EnsureWorkspace` / `StopWorkspace` 同步 desired/actual state。
+  - `Ensure` 检查运行中容器的 `levier.revision` 标签；revision 不匹配时自动重建。
+  - `Reconcile`：
+    1. 读取 `runtime_containers` 和 canonical Runtimes；
+    2. 对缺失状态行的现有容器按当前状态“收养”；
+    3. 删除 Runtime 已不存在的容器和状态行；
+    4. 按 desired_state 重建/停止 runtime 和 workspace 容器；
+    5. 清理未知 label / 未知 Runtime 的孤儿容器。
+  - `RunReconciler` 启动时立即执行一次，之后每 30 秒执行。
+- `cmd/levier/main.go` 启动 reconcile goroutine；HTTP 关闭时取消。
+- Docker client：
+  - `Inspect` 返回容器 labels。
+  - `ListByLabel` 支持按任意 managed label 列出容器。
+
+**验证**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- Docker 实测：
+  - 创建 `reconcile-demo` 后 `runtime_containers` 记录
+    `desired_state=running`、`actual_state=running`。
+  - `docker rm -f` 删除 Runtime 容器后，30 秒内自动重建并恢复 daemon online/healthy。
+  - 手动创建一个 `levier.runtime=ghost-runtime` 的孤儿容器，30 秒内被清理。
+  - `POST /container/stop` 后 desired_state 变为 stopped，reconcile 不会重启。
+  - 删除 Runtime 后状态行级联删除。
+  - 原有 echo smoke：PASS。
+
+**限制**
+
+- 状态收敛是单控制面进程内的 goroutine；多控制面需要租约或 leader election。
+- Workspace 容器目前没有空闲回收；终端打开后保持运行直到删除 Runtime。
+- 没有独立的容器日志持久化；日志仍按需从 Docker 读取。
 
 ---
 

@@ -28,6 +28,7 @@ const (
 type Instance struct {
 	ID     string
 	Status Status
+	Labels map[string]string
 }
 
 // Running reports whether the container is alive.

@@ -371,6 +371,9 @@ func (p *DockerProvider) Inspect(ctx context.Context, id string) (Instance, erro
 			Status  string `json:"Status"`
 			Running bool   `json:"Running"`
 		} `json:"State"`
+		Config struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"Config"`
 	}
 	if err := json.Unmarshal(body, &inspected); err != nil {
 		return Instance{}, fmt.Errorf("docker: decode inspect response: %w", err)
@@ -383,7 +386,7 @@ func (p *DockerProvider) Inspect(ctx context.Context, id string) (Instance, erro
 	if inspected.State.Running || inspected.State.Status == string(StatusRunning) {
 		status = StatusRunning
 	}
-	return Instance{ID: instanceID, Status: status}, nil
+	return Instance{ID: instanceID, Status: status, Labels: inspected.Config.Labels}, nil
 }
 
 // removeBestEffort is cleanup on a failed launch. It uses a short detached

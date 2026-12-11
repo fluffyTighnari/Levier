@@ -13,10 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/fluffyTighnari/levier/internal/runtime/sandbox"
 	"github.com/fluffyTighnari/levier/internal/state/register"
@@ -26,6 +28,19 @@ import (
 // RevisionResolver resolves the source hash for one active revision.
 type RevisionResolver interface {
 	GetRuntimeRevision(ctx context.Context, runtimeName, revisionID string) (register.RuntimeRevision, error)
+}
+
+// StateStore persists desired container state for reconciliation.
+type StateStore interface {
+	SetContainerState(ctx context.Context, state runtimestore.ContainerState) error
+	ListContainerStates(ctx context.Context) ([]runtimestore.ContainerState, error)
+	DeleteContainerState(ctx context.Context, runtimeName, role string) error
+}
+
+// RuntimeLister is the canonical Runtime read subset used by reconcile.
+type RuntimeLister interface {
+	GetRuntime(ctx context.Context, name string) (runtimestore.Runtime, error)
+	ListRuntimes(ctx context.Context) ([]runtimestore.Runtime, error)
 }
 
 const (
@@ -70,6 +85,9 @@ type Options struct {
 	NanoCPUs             int64
 	PIDsLimit            int64
 	Revisions            RevisionResolver
+	State                StateStore
+	Runtimes             RuntimeLister
+	Logger               *slog.Logger
 }
 
 // TerminalSession is one interactive shell attached to a workspace container.
@@ -169,11 +187,12 @@ func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Sta
 	}
 	name := m.containerName(runtime.RuntimeName)
 	if status, err := m.statusByName(ctx, runtime.RuntimeName, name); err == nil {
-		if status.Running {
+		if status.Running && status.Revision == runtime.ActiveRevisionID {
+			m.setState(ctx, runtime.RuntimeName, "runtime", "running", status.ContainerID, runtime.ActiveRevisionID, "running", "")
 			return status, nil
 		}
 		if err := m.provider.Stop(ctx, name); err != nil {
-			return Status{}, fmt.Errorf("runtimecontainer: remove stopped container: %w", err)
+			return Status{}, fmt.Errorf("runtimecontainer: remove stale container: %w", err)
 		}
 	} else if !errors.Is(err, sandbox.ErrNotFound) && !errors.Is(err, ErrNotFound) {
 		return Status{}, err
@@ -220,6 +239,7 @@ func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Sta
 	if err != nil {
 		return Status{}, fmt.Errorf("runtimecontainer: start %s: %w", runtime.RuntimeName, err)
 	}
+	m.setState(ctx, runtime.RuntimeName, "runtime", "running", containerID, runtime.ActiveRevisionID, "running", "")
 	return Status{
 		RuntimeName: runtime.RuntimeName,
 		ContainerID: containerID,
@@ -245,6 +265,7 @@ func (m *Manager) Stop(ctx context.Context, runtimeName string) error {
 	if err := m.provider.Stop(ctx, m.containerName(runtimeName)); err != nil {
 		return fmt.Errorf("runtimecontainer: stop %s: %w", runtimeName, err)
 	}
+	m.setState(ctx, runtimeName, "runtime", "stopped", "", "", "stopped", "")
 	return nil
 }
 
@@ -257,6 +278,7 @@ func (m *Manager) EnsureWorkspace(ctx context.Context, runtime runtimestore.Runt
 	name := m.workspaceContainerName(runtime.RuntimeName)
 	if status, err := m.statusByName(ctx, runtime.RuntimeName, name); err == nil {
 		if status.Running {
+			m.setState(ctx, runtime.RuntimeName, "workspace", "running", status.ContainerID, runtime.ActiveRevisionID, "running", "")
 			return status, nil
 		}
 		if err := m.provider.Stop(ctx, name); err != nil {
@@ -298,6 +320,7 @@ func (m *Manager) EnsureWorkspace(ctx context.Context, runtime runtimestore.Runt
 	if err != nil {
 		return Status{}, fmt.Errorf("runtimecontainer: start workspace %s: %w", runtime.RuntimeName, err)
 	}
+	m.setState(ctx, runtime.RuntimeName, "workspace", "running", containerID, runtime.ActiveRevisionID, "running", "")
 	return Status{
 		RuntimeName: runtime.RuntimeName,
 		ContainerID: containerID,
@@ -331,11 +354,149 @@ func (m *Manager) StopWorkspace(ctx context.Context, runtimeName string) error {
 	if err := m.provider.Stop(ctx, m.workspaceContainerName(runtimeName)); err != nil {
 		return fmt.Errorf("runtimecontainer: stop workspace %s: %w", runtimeName, err)
 	}
+	m.setState(ctx, runtimeName, "workspace", "stopped", "", "", "stopped", "")
 	return nil
 }
 
 func (m *Manager) workspaceContainerName(runtimeName string) string {
 	return m.opts.ContainerPrefix + "workspace-" + runtimeName
+}
+
+// Reconcile compares persisted desired state, canonical Runtimes, and Docker
+// labels. It recreates missing containers, removes orphans, and stops rows
+// whose Runtime no longer exists.
+func (m *Manager) Reconcile(ctx context.Context) error {
+	if !m.Enabled() || m.opts.State == nil || m.opts.Runtimes == nil {
+		return nil
+	}
+	states, err := m.opts.State.ListContainerStates(ctx)
+	if err != nil {
+		return err
+	}
+	allRuntimes, err := m.opts.Runtimes.ListRuntimes(ctx)
+	if err != nil {
+		return err
+	}
+	runtimeMap := make(map[string]runtimestore.Runtime)
+	for _, runtime := range allRuntimes {
+		if runtime.ExecutionKind == runtimestore.ExecutionContainer {
+			runtimeMap[strings.ToLower(runtime.RuntimeName)] = runtime
+		}
+	}
+	key := func(name, role string) string {
+		return strings.ToLower(name) + "|" + role
+	}
+	stateMap := make(map[string]runtimestore.ContainerState, len(states))
+	for _, state := range states {
+		stateMap[key(state.RuntimeName, state.Role)] = state
+	}
+
+	containers, err := m.provider.ListByLabel(ctx, LabelManaged, ManagedRuntime)
+	if err != nil {
+		return fmt.Errorf("runtimecontainer: list managed containers: %w", err)
+	}
+	for _, container := range containers {
+		name := strings.ToLower(strings.TrimSpace(container.Labels[LabelRuntime]))
+		role := strings.TrimSpace(container.Labels[LabelRole])
+		if name == "" || (role != "runtime" && role != "workspace") {
+			_ = m.provider.Stop(ctx, container.ID)
+			continue
+		}
+		if _, ok := runtimeMap[name]; !ok {
+			_ = m.provider.Stop(ctx, container.ID)
+			continue
+		}
+		if _, ok := stateMap[key(name, role)]; !ok {
+			desired := "stopped"
+			if container.Status == sandbox.StatusRunning {
+				desired = "running"
+			}
+			state := runtimestore.ContainerState{
+				RuntimeName: name, Role: role, DesiredState: desired,
+				ContainerID: container.ID, RevisionID: container.Labels[LabelRevision],
+				ActualState: string(container.Status),
+			}
+			if err := m.opts.State.SetContainerState(ctx, state); err == nil {
+				stateMap[key(name, role)] = state
+			}
+		}
+	}
+
+	for _, state := range states {
+		if _, ok := runtimeMap[strings.ToLower(state.RuntimeName)]; ok {
+			continue
+		}
+		_ = m.provider.Stop(ctx, m.containerName(state.RuntimeName))
+		_ = m.provider.Stop(ctx, m.workspaceContainerName(state.RuntimeName))
+		_ = m.opts.State.DeleteContainerState(ctx, state.RuntimeName, state.Role)
+	}
+
+	var firstErr error
+	for name, runtime := range runtimeMap {
+		runtimeState, hasRuntime := stateMap[key(name, "runtime")]
+		if hasRuntime {
+			if runtimeState.DesiredState == "running" {
+				if _, err := m.Ensure(ctx, runtime); err != nil && firstErr == nil {
+					firstErr = err
+				}
+			} else {
+				_ = m.Stop(ctx, runtime.RuntimeName)
+			}
+		}
+		workspaceState, hasWorkspace := stateMap[key(name, "workspace")]
+		if hasWorkspace {
+			if workspaceState.DesiredState == "running" {
+				if _, err := m.EnsureWorkspace(ctx, runtime); err != nil && firstErr == nil {
+					firstErr = err
+				}
+			} else {
+				_ = m.StopWorkspace(ctx, runtime.RuntimeName)
+			}
+		}
+	}
+	return firstErr
+}
+
+// RunReconciler runs Reconcile immediately and then on an interval until ctx is
+// cancelled.
+func (m *Manager) RunReconciler(ctx context.Context, interval time.Duration, logger *slog.Logger) {
+	if !m.Enabled() || m.opts.State == nil || m.opts.Runtimes == nil {
+		return
+	}
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	reconcile := func() {
+		if err := m.Reconcile(ctx); err != nil && logger != nil {
+			logger.Warn("runtime container reconcile failed", "err", err)
+		}
+	}
+	reconcile()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			reconcile()
+		}
+	}
+}
+
+func (m *Manager) setState(ctx context.Context, runtimeName, role, desired, containerID, revisionID, actual, lastError string) {
+	if m.opts.State == nil {
+		return
+	}
+	err := m.opts.State.SetContainerState(ctx, runtimestore.ContainerState{
+		RuntimeName: runtimeName, Role: role, DesiredState: desired,
+		ContainerID: containerID, RevisionID: revisionID,
+		ActualState: actual, LastError: lastError,
+	})
+	if err != nil && m.opts.Logger != nil {
+		m.opts.Logger.Warn("persist runtime container state failed",
+			"runtime", runtimeName, "role", role, "err", err)
+	}
 }
 
 func runtimeEntrypoint(entrypoint string) string {
@@ -395,6 +556,7 @@ func (m *Manager) statusByName(ctx context.Context, runtimeName, name string) (S
 		ContainerID: instance.ID,
 		State:       string(instance.Status),
 		Running:     instance.Status == sandbox.StatusRunning,
+		Revision:    instance.Labels[LabelRevision],
 	}, nil
 }
 

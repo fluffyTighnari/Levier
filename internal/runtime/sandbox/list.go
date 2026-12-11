@@ -21,8 +21,13 @@ import (
 // restart, so the engine, not process memory, is the source of truth for what
 // still exists.
 func (p *DockerProvider) ListManaged(ctx context.Context) ([]ManagedContainer, error) {
+	return p.ListByLabel(ctx, LabelManaged, ManagedSandbox)
+}
+
+// ListByLabel lists every container carrying one exact label value.
+func (p *DockerProvider) ListByLabel(ctx context.Context, key, value string) ([]ManagedContainer, error) {
 	filter, err := json.Marshal(map[string][]string{
-		"label": {LabelManaged + "=" + ManagedSandbox},
+		"label": {key + "=" + value},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("docker: encode container filter: %w", err)
