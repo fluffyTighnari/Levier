@@ -145,6 +145,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/pairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List App/Runtime routing pairs */
+        get: operations["listAdminRuntimePairs"];
+        put?: never;
+        /** Add or update one App/Runtime routing pair */
+        post: operations["upsertAdminRuntimePair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pairs/{pair_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete one App/Runtime routing pair */
+        delete: operations["deleteAdminRuntimePair"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pairs/{pair_id}/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Probe one App/Runtime pair */
+        post: operations["probeAdminRuntimePair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/app-bindings": {
         parameters: {
             query?: never;
@@ -1900,6 +1952,27 @@ export interface components {
         AdminAppBindingRequest: {
             runtime_name: string;
         };
+        AdminRuntimePair: {
+            pair_id: string;
+            app_id: string;
+            app_name: string;
+            tenant_id: string;
+            runtime_name: string;
+            weight: number;
+            enabled: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminRuntimePairListResponse: {
+            pairs: components["schemas"]["AdminRuntimePair"][];
+        };
+        AdminRuntimePairUpsertRequest: {
+            app_id: string;
+            runtime_name: string;
+            weight?: number;
+        };
         AdminAppBindingView: {
             app_id: string;
             app_name: string;
@@ -2282,6 +2355,102 @@ export interface operations {
                     "application/json": {
                         deleted: boolean;
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminRuntimePairs: {
+        parameters: {
+            query?: {
+                app_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Routing pairs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimePairListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    upsertAdminRuntimePair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimePairUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved pair */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimePair"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAdminRuntimePair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pair_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    probeAdminRuntimePair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pair_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Probe result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbeResponse"];
                 };
             };
             default: components["responses"]["Error"];

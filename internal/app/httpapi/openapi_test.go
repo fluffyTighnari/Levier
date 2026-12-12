@@ -42,6 +42,9 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/apps/{app_id}/rotate-key": {"post"},
 		"/admin/apps/{app_id}/binding":    {"delete", "get", "put"},
 		"/admin/app-bindings":             {"get"},
+		"/admin/pairs":                    {"get", "post"},
+		"/admin/pairs/{pair_id}":          {"delete"},
+		"/admin/pairs/{pair_id}/probe":    {"post"},
 		"/admin/runs":                     {"get"},
 		"/admin/runs/{run_id}":            {"get"},
 		"/admin/runs/{run_id}/timeline":   {"get"},
@@ -161,7 +164,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs"} {
 		properties(schema)
 	}
 }

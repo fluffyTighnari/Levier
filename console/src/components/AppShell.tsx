@@ -6,8 +6,10 @@ import {
   DnsOutlined,
   ExtensionOutlined,
   HistoryOutlined,
+  HubOutlined,
   Menu as MenuIcon,
-  TerminalOutlined
+  TerminalOutlined,
+  TuneOutlined
 } from "@mui/icons-material";
 import {
   AppBar,
@@ -41,6 +43,8 @@ const NAV_ITEMS = [
   { to: "/runs", label: "Runs", icon: <HistoryOutlined /> },
   { to: "/apps", label: "Apps", icon: <AppsOutlined /> },
   { to: "/runtimes", label: "Runtimes", icon: <DnsOutlined /> },
+  { to: "/pairs", label: "Pairs", icon: <HubOutlined /> },
+  { to: "/models", label: "Models", icon: <TuneOutlined /> },
   { to: "/runners", label: "Runners", icon: <TerminalOutlined /> },
   { to: "/mcp", label: "MCP", icon: <ExtensionOutlined /> },
   { to: "/logs", label: "Logs", icon: <ArticleOutlined /> }

@@ -345,6 +345,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
 	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)
 	s.mux.HandleFunc("GET /admin/app-bindings", s.handleAdminListAppBindings)
+	s.mux.HandleFunc("GET /admin/pairs", s.handleAdminListRuntimePairs)
+	s.mux.HandleFunc("POST /admin/pairs", s.handleAdminUpsertRuntimePair)
+	s.mux.HandleFunc("DELETE /admin/pairs/{pair_id}", s.handleAdminDeleteRuntimePair)
+	s.mux.HandleFunc("POST /admin/pairs/{pair_id}/probe", s.handleAdminProbeRuntimePair)
 	s.mux.HandleFunc("POST "+APIPrefix+"/apps", s.handleUpdateApp)
 	s.mux.HandleFunc("GET "+APIPrefix+"/apps/{app_id}", s.handleGetApp)
 	if !s.cfg.DisableWS {

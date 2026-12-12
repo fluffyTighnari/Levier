@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs 已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -1066,7 +1066,49 @@ bind mount。导入后源码进入 managed workspace，继续使用 revision、�
 
 ---
 
-### M7 AI 辅助
+### M6.13 GUI 配置面与连接面（Models / Pairs）
+
+**结果**：GUI 新增 Models 页面和 Pairs 页面。Pair 成为可编辑的 App↔Runtime 路由对象；
+默认绑定继续作为 fallback，Run 没有显式 runtime 时会优先从健康、有容量的 pair 中选择。
+
+**改动**
+
+- 迁移 `0040_app_runtime_pairs.sql`：
+  - `app_runtime_pairs(pair_id, app_id, tenant_id, runtime_name, weight, enabled, ...)`。
+  - `UNIQUE(app_id, runtime_name)`。
+- `register.Registry`：
+  - `UpsertAppRuntimePair` / `ListAppRuntimePairs` / `GetAppRuntimePair` / `DeleteAppRuntimePair`。
+- Admin API：
+  - `GET/POST /admin/pairs`
+  - `DELETE /admin/pairs/{pair_id}`
+  - `POST /admin/pairs/{pair_id}/probe`
+- Run 路由：
+  - 显式 `runtime_name` 优先；
+  - 否则如果 App 有启用且健康的 pair，按 weight + 可用容量选择；
+  - 没有可用 pair 时回退 `app_bindings` 默认绑定。
+- Console：
+  - 新增 Models 页面：provider 列表、创建/编辑、secret、检查、默认标记。
+  - 新增 Pairs 页面：连接矩阵、候选路由表、添加 pair、删除、Probe。
+  - 导航新增 Pairs 和 Models。
+
+**验证**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- 前端 typecheck、Pairs/Models 页面用例、构建通过。
+- Docker 实测：
+  - 为 `counter-agent` 创建到 `echo1` 的 pair（weight=3）；
+  - Pair probe 返回 `ok=true`；
+  - 不传 `runtime_name` 提交 Run，路由到 `echo1` 并 completed；
+  - 删除 pair 后列表清空。
+- 浏览器实测 Pairs 矩阵、Models 列表无 console error。
+
+**限制**
+
+- 当前 Pair 页面是矩阵/表格，不是拖拽图。
+- Pair test-run 尚未实现；目前用 Probe 检查连接。
+- App 在线注册向导、Metrics/Trace 页面尚未实现。
+
+---
 
 **结果**：失败 Run 可以“解释”；Runtime 编辑器可以“生成待确认的改动”。
 

@@ -4,8 +4,10 @@ import AppShell from "./components/AppShell";
 import AppsPage from "./pages/AppsPage";
 import LogsPage from "./pages/LogsPage";
 import McpPage from "./pages/McpPage";
+import ModelsPage from "./pages/ModelsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import OverviewPage from "./pages/OverviewPage";
+import PairsPage from "./pages/PairsPage";
 import RunDetailPage from "./pages/RunDetailPage";
 import RunnersPage from "./pages/RunnersPage";
 import RunsPage from "./pages/RunsPage";
@@ -22,6 +24,8 @@ export default function App() {
         <Route path="apps" element={<AppsPage />} />
         <Route path="runtimes" element={<RuntimesPage />} />
         <Route path="runtimes/:runtimeName" element={<RuntimeWorkspacePage />} />
+        <Route path="pairs" element={<PairsPage />} />
+        <Route path="models" element={<ModelsPage />} />
         <Route path="runners" element={<RunnersPage />} />
         <Route path="mcp" element={<McpPage />} />
         <Route path="logs" element={<LogsPage />} />

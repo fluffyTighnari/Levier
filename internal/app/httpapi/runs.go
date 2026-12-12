@@ -263,6 +263,15 @@ func (s *Server) resolveAppRuntime(ctx context.Context, appID string) (string, e
 	if s.apps == nil {
 		return "", nil
 	}
+	if pairStore, ok := s.apps.(RuntimePairStore); ok {
+		pairs, err := pairStore.ListAppRuntimePairs(ctx, appID)
+		if err != nil {
+			return "", err
+		}
+		if selected := s.selectPairRuntime(pairs); selected != "" {
+			return selected, nil
+		}
+	}
 	bindings, ok := s.apps.(AppBindingGetter)
 	if !ok {
 		return "", nil
@@ -275,6 +284,46 @@ func (s *Server) resolveAppRuntime(ctx context.Context, appID string) (string, e
 		return "", err
 	}
 	return strings.TrimSpace(binding.RuntimeName), nil
+}
+
+// selectPairRuntime picks a healthy, non-full candidate by weight and capacity.
+// It intentionally returns empty when no pair is currently serviceable so the
+// default binding remains the fallback.
+func (s *Server) selectPairRuntime(pairs []register.AppRuntimePair) string {
+	if len(pairs) == 0 || s.cfg.Daemons == nil {
+		return ""
+	}
+	available := make(map[string]int)
+	healthy := make(map[string]bool)
+	for _, daemon := range s.cfg.Daemons.List() {
+		name := strings.TrimSpace(daemon.RuntimeName)
+		if name == "" {
+			continue
+		}
+		slots := int(daemon.MaxConcurrentRuns) - int(daemon.RunningCount) - int(daemon.Reserved)
+		available[name] += slots
+		if daemon.Healthy {
+			healthy[name] = true
+		}
+	}
+	bestName := ""
+	bestWeight := -1
+	bestSlots := -1
+	for _, pair := range pairs {
+		if !pair.Enabled {
+			continue
+		}
+		name := strings.TrimSpace(pair.RuntimeName)
+		if name == "" || !healthy[name] || available[name] <= 0 {
+			continue
+		}
+		if pair.Weight > bestWeight || (pair.Weight == bestWeight && available[name] > bestSlots) {
+			bestName = name
+			bestWeight = pair.Weight
+			bestSlots = available[name]
+		}
+	}
+	return bestName
 }
 
 func (s *Server) tenantForApp(ctx context.Context, appID string) string {
