@@ -368,6 +368,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List local and global tool definitions */
+        get: operations["listAdminTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/logs": {
         parameters: {
             query?: never;
@@ -1594,6 +1611,31 @@ export interface components {
         };
         AdminLogListResponse: {
             logs: components["schemas"]["LogEntry"][];
+        };
+        AdminToolView: {
+            tool_id: string;
+            /** @enum {string} */
+            scope: "local" | "global";
+            app_id?: string;
+            app_name?: string;
+            name: string;
+            description: string;
+            schema: {
+                [key: string]: unknown;
+            };
+            executor_ref?: string;
+            timeout_ms: number;
+            acl?: string[];
+            /** @enum {string} */
+            approval: "auto" | "human";
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminToolListResponse: {
+            tools: components["schemas"]["AdminToolView"][];
         };
         AdminAuditEntry: {
             id: string;
@@ -2867,6 +2909,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminTaskListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminTools: {
+        parameters: {
+            query?: {
+                scope?: "local" | "global";
+                app_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tool catalog without executable configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminToolListResponse"];
                 };
             };
             default: components["responses"]["Error"];

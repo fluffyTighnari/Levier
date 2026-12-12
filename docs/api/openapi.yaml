@@ -595,6 +595,31 @@ paths:
                 $ref: '#/components/schemas/AdminTaskListResponse'
         default:
           $ref: '#/components/responses/Error'
+  /admin/tools:
+    get:
+      summary: List local and global tool definitions
+      operationId: listAdminTools
+      security:
+        - adminToken: []
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [local, global]
+        - name: app_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tool catalog without executable configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminToolListResponse'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/logs:
     get:
       summary: Read the bounded platform log ring
@@ -2672,6 +2697,53 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LogEntry'
+    AdminToolView:
+      type: object
+      required: [tool_id, scope, name, description, schema, timeout_ms, approval, version, created_at, updated_at]
+      properties:
+        tool_id:
+          type: string
+        scope:
+          type: string
+          enum: [local, global]
+        app_id:
+          type: string
+        app_name:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        schema:
+          type: object
+          additionalProperties: true
+        executor_ref:
+          type: string
+        timeout_ms:
+          type: integer
+        acl:
+          type: array
+          items:
+            type: string
+        approval:
+          type: string
+          enum: [auto, human]
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AdminToolListResponse:
+      type: object
+      required: [tools]
+      properties:
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminToolView'
     AdminAuditEntry:
       type: object
       required: [id, at, action]

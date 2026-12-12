@@ -8,6 +8,7 @@ import McpPage from "./pages/McpPage";
 import MetricsPage from "./pages/MetricsPage";
 import TracesPage from "./pages/TracesPage";
 import ModelsPage from "./pages/ModelsPage";
+import ToolsPage from "./pages/ToolsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import OverviewPage from "./pages/OverviewPage";
 import PairsPage from "./pages/PairsPage";
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="runtimes/:runtimeName" element={<RuntimeWorkspacePage />} />
         <Route path="pairs" element={<PairsPage />} />
         <Route path="models" element={<ModelsPage />} />
+        <Route path="tools" element={<ToolsPage />} />
         <Route path="runners" element={<RunnersPage />} />
         <Route path="mcp" element={<McpPage />} />
         <Route path="observability" element={<MetricsPage />} />

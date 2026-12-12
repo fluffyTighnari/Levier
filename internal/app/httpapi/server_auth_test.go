@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/id"
@@ -27,6 +28,7 @@ type fakeApps struct {
 	mcp     map[string]register.MCPServerInput
 	mcpRefs map[string]int
 	appRuns map[string]bool
+	tools   []register.ToolInfo
 }
 
 func newFakeApps() *fakeApps {
@@ -425,6 +427,20 @@ func (f *fakeApps) ListMCPServers(_ context.Context) ([]register.MCPServerInfo, 
 	return servers, nil
 }
 
+func (f *fakeApps) ListTools(_ context.Context, scope, appID string) ([]register.ToolInfo, error) {
+	tools := make([]register.ToolInfo, 0, len(f.tools))
+	for _, tool := range f.tools {
+		if scope != "" && tool.Scope != scope {
+			continue
+		}
+		if appID != "" && tool.AppID != appID {
+			continue
+		}
+		tools = append(tools, tool)
+	}
+	return tools, nil
+}
+
 func (f *fakeApps) GetMCPServer(_ context.Context, name string) (register.MCPServerDetail, error) {
 	input, ok := f.mcp[name]
 	if !ok {
@@ -502,6 +518,47 @@ func TestAdminAppStatusAndDelete(t *testing.T) {
 	if _, ok := apps.apps[created.App.AppID]; ok {
 		t.Fatal("app was not deleted")
 	}
+}
+
+func TestAdminToolsList(t *testing.T) {
+	_, _, apps, server := newAppTestServer(t)
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	apps.tools = []register.ToolInfo{
+		{
+			ToolID: "tool-1", Scope: "local", AppID: "app-1", AppName: "app-one",
+			Name: "local_tool", Description: "local", SchemaJSON: `{"type":"object"}`,
+			TimeoutMS: 1000, Approval: "auto", Version: 2, CreatedAt: now, UpdatedAt: now,
+		},
+		{
+			ToolID: "tool-2", Scope: "global", Name: "global_tool",
+			SchemaJSON: `{"type":"object"}`, ExecutorRef: "http",
+			TimeoutMS: 2000, Approval: "human", Version: 1, CreatedAt: now, UpdatedAt: now,
+		},
+	}
+
+	resp := request(t, http.MethodGet,
+		server.URL+"/admin/tools?scope=local&app_id=app-1", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var body AdminToolListResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode tools: %v", err)
+	}
+	resp.Body.Close()
+	if len(body.Tools) != 1 || body.Tools[0].Name != "local_tool" ||
+		body.Tools[0].AppName != "app-one" || body.Tools[0].Version != 2 {
+		t.Fatalf("tools = %+v", body.Tools)
+	}
+	if string(body.Tools[0].Schema) != `{"type":"object"}` {
+		t.Fatalf("schema = %s", body.Tools[0].Schema)
+	}
+
+	resp = request(t, http.MethodGet, server.URL+"/admin/tools?scope=bad", "admin-token", nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad scope status = %d, want 400", resp.StatusCode)
+	}
+	resp.Body.Close()
 }
 
 func TestAdminMCPCatalogLifecycle(t *testing.T) {

@@ -297,6 +297,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/daemons", s.handleAdminListDaemons)
 	s.mux.HandleFunc("GET /admin/tasks", s.handleAdminListTasks)
 	s.mux.HandleFunc("GET /admin/logs", s.handleAdminLogs)
+	s.mux.HandleFunc("GET /admin/tools", s.handleAdminListTools)
 	s.mux.HandleFunc("GET /admin/audit", s.handleAdminAudit)
 	s.mux.HandleFunc("POST /admin/assistant/explain", s.handleAdminExplainRun)
 	s.mux.HandleFunc("POST /admin/mcp", s.handleAdminUpsertMCP)

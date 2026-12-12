@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   AppsOutlined,
   ArticleOutlined,
+  BuildOutlined,
   DashboardOutlined,
   DnsOutlined,
   ExtensionOutlined,
@@ -48,6 +49,7 @@ const NAV_ITEMS = [
   { to: "/runtimes", label: "Runtimes", icon: <DnsOutlined /> },
   { to: "/pairs", label: "Pairs", icon: <HubOutlined /> },
   { to: "/models", label: "Models", icon: <TuneOutlined /> },
+  { to: "/tools", label: "Tools", icon: <BuildOutlined /> },
   { to: "/runners", label: "Runners", icon: <TerminalOutlined /> },
   { to: "/mcp", label: "MCP", icon: <ExtensionOutlined /> },
   { to: "/observability", label: "Metrics", icon: <InsightsOutlined /> },

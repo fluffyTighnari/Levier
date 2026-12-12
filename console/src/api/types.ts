@@ -62,6 +62,8 @@ export type LogEntry = components["schemas"]["LogEntry"];
 export type AdminLogListResponse = components["schemas"]["AdminLogListResponse"];
 export type AdminAuditEntry = components["schemas"]["AdminAuditEntry"];
 export type AdminAuditListResponse = components["schemas"]["AdminAuditListResponse"];
+export type AdminToolView = components["schemas"]["AdminToolView"];
+export type AdminToolListResponse = components["schemas"]["AdminToolListResponse"];
 export type MetaDocument = components["schemas"]["MetaDocument"];
 export type ErrorEnvelope = components["schemas"]["ErrorResponse"];
 

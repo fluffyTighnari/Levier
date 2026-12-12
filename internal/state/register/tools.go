@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -67,6 +68,75 @@ type ToolMaterial struct {
 	ACL         []string
 	// Approval is the normalized "auto" or "human" policy.
 	Approval string
+}
+
+// ToolInfo is one admin-visible tool definition without executable config.
+type ToolInfo struct {
+	ToolID      string    `json:"tool_id"`
+	Scope       string    `json:"scope"`
+	AppID       string    `json:"app_id,omitempty"`
+	AppName     string    `json:"app_name,omitempty"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	SchemaJSON  string    `json:"schema_json"`
+	ExecutorRef string    `json:"executor_ref,omitempty"`
+	TimeoutMS   int       `json:"timeout_ms"`
+	ACL         []string  `json:"acl,omitempty"`
+	Approval    string    `json:"approval"`
+	Version     int       `json:"version"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// ListTools returns local and/or global tools for the admin catalog.
+func (r *Registry) ListTools(ctx context.Context, scope, appID string) ([]ToolInfo, error) {
+	if r == nil || r.pool == nil {
+		return nil, fmt.Errorf("register: postgres pool is nil")
+	}
+	scope = strings.ToLower(strings.TrimSpace(scope))
+	if scope != "" && scope != "local" && scope != "global" {
+		return nil, fmt.Errorf("register: tool scope must be local or global")
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT t.tool_id, t.scope, COALESCE(t.app_id, ''), COALESCE(a.name, ''),
+		       t.name, t.description, t.schema_json, COALESCE(t.executor_ref, ''),
+		       t.timeout_ms, t.acl_json, t.approval, t.version, t.created_at, t.updated_at
+		FROM tool_defs t
+		LEFT JOIN apps a ON a.app_id = t.app_id
+		WHERE ($1 = '' OR t.scope = $1)
+		  AND ($2 = '' OR t.app_id = $2)
+		ORDER BY t.scope, COALESCE(a.name, ''), t.name
+	`, scope, strings.TrimSpace(appID))
+	if err != nil {
+		return nil, fmt.Errorf("register: list tools: %w", err)
+	}
+	defer rows.Close()
+	tools := make([]ToolInfo, 0)
+	for rows.Next() {
+		var tool ToolInfo
+		var acl []byte
+		if err := rows.Scan(
+			&tool.ToolID, &tool.Scope, &tool.AppID, &tool.AppName,
+			&tool.Name, &tool.Description, &tool.SchemaJSON, &tool.ExecutorRef,
+			&tool.TimeoutMS, &acl, &tool.Approval, &tool.Version,
+			&tool.CreatedAt, &tool.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("register: scan tool: %w", err)
+		}
+		if len(acl) > 0 {
+			if err := json.Unmarshal(acl, &tool.ACL); err != nil {
+				return nil, fmt.Errorf("register: decode tool acl: %w", err)
+			}
+		}
+		if tool.ACL == nil {
+			tool.ACL = []string{}
+		}
+		tools = append(tools, tool)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("register: iterate tools: %w", err)
+	}
+	return tools, nil
 }
 
 // ReplaceLocalTools replaces all local tools for an App.

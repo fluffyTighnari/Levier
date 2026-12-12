@@ -55,6 +55,7 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/daemons":                  {"get"},
 		"/admin/tasks":                    {"get"},
 		"/admin/logs":                     {"get"},
+		"/admin/tools":                    {"get"},
 		"/admin/audit":                    {"get"},
 		"/admin/assistant/explain":        {"post"},
 		"/admin/mcp":                      {"get", "post"},
@@ -168,7 +169,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPServerDetailView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAuditEntry", "AdminAuditListResponse", "ExplainRunRequest", "ExplainRunResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeUpdateRequest", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs", "AdminAppStatusRequest"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPServerDetailView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminToolView", "AdminToolListResponse", "AdminAuditEntry", "AdminAuditListResponse", "ExplainRunRequest", "ExplainRunResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeUpdateRequest", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs", "AdminAppStatusRequest"} {
 		properties(schema)
 	}
 }

@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环、M6.17 AI 解释与审计日志已实现（2026-12-12）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环、M6.17 AI 解释与审计日志、M6.18 Tools 目录已实现（2026-12-13）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -1262,6 +1262,45 @@ bind mount。导入后源码进入 managed workspace，继续使用 revision、�
   详细原因保留在控制面日志。
 - 审计写入失败不会阻塞主操作，只记录 WARN。
 - Audit 页面当前按最新 N 条展示，没有游标分页。
+
+---
+
+### M6.18 Tools 目录
+
+**结果**：Console 新增 Tools 页面，可以查看 App 本地工具和全局工具目录，包括 schema、
+超时、版本、审批策略和 App 归属。
+
+**改动**
+
+- `register.Registry.ListTools`：返回 local/global 工具，关联 App 名称，
+  不返回 executable config。
+- `GET /admin/tools`：
+  - `scope=local|global`；
+  - `app_id=` 过滤；
+  - 返回 `tool_id, scope, app, name, description, schema, timeout_ms,
+    executor_ref, acl, approval, version, created_at, updated_at`。
+- Console：
+  - 新增 Tools 页面和导航；
+  - 默认显示 Local 工具，可切换 Global/全部；
+  - 按 App 过滤、按名称/说明搜索；
+  - schema 可展开查看；
+  - 显示“需人工批准”标记。
+
+**验证**
+
+- `go test ./internal/state/register -run TestListTools` 通过。
+- `go test ./internal/app/httpapi -run TestAdminToolsList` 通过。
+- 前端 typecheck、Tools 页面用例、build 通过。
+- Docker 实测：
+  - `counter-agent` 的 3 个本地工具正常显示；
+  - 全局工具 `ping_service` 显示“需人工批准”；
+  - schema 展开正常；无 console error。
+
+**限制**
+
+- Tools 页面只读；本地工具仍由 App WebSocket hello 或 App API 写入。
+- 全局工具的 executor/config/ACL 编辑界面尚未提供。
+- `config_json` 不返回给浏览器，避免执行配置泄露。
 
 ---
 
