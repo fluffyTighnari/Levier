@@ -171,6 +171,10 @@ func (f fakeRuntimeAssistant) SuggestRuntime(context.Context, string, string) (a
 	return f.suggestion, f.err
 }
 
+func (f fakeRuntimeAssistant) ExplainRun(context.Context, assistant.ExplainInput) (assistant.Explanation, error) {
+	return assistant.Explanation{}, f.err
+}
+
 func defaultTestString(value, fallback string) string {
 	if strings.TrimSpace(value) == "" {
 		return fallback

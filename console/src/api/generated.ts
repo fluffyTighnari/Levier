@@ -385,6 +385,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List durable operator audit entries */
+        get: operations["listAdminAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/assistant/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explain a failed Run with the default model provider */
+        post: operations["explainAdminRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp": {
         parameters: {
             query?: never;
@@ -1560,6 +1594,34 @@ export interface components {
         };
         AdminLogListResponse: {
             logs: components["schemas"]["LogEntry"][];
+        };
+        AdminAuditEntry: {
+            id: string;
+            /** Format: date-time */
+            at: string;
+            actor_ip?: string;
+            actor_nickname?: string;
+            action: string;
+            target_type?: string;
+            target_id?: string;
+            request_id?: string;
+            detail?: {
+                [key: string]: unknown;
+            };
+        };
+        AdminAuditListResponse: {
+            entries: components["schemas"]["AdminAuditEntry"][];
+        };
+        ExplainRunRequest: {
+            run_id: string;
+        };
+        ExplainRunResponse: {
+            explanation: string;
+            likely_cause: string;
+            next_steps: string[];
+            citations: string[];
+            provider?: string;
+            model?: string;
         };
         MCPServerUpsertRequest: {
             name: string;
@@ -2832,6 +2894,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminLogListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminAudit: {
+        parameters: {
+            query?: {
+                action?: string;
+                target_type?: string;
+                target_id?: string;
+                actor?: string;
+                /** @description RFC3339 timestamp or Unix milliseconds. */
+                since?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit entries newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAuditListResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    explainAdminRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplainRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Structured failure explanation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplainRunResponse"];
                 };
             };
             default: components["responses"]["Error"];

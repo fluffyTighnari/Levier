@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环已实现（2026-12-12）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环、M6.17 AI 解释与审计日志已实现（2026-12-12）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -1215,6 +1215,53 @@ bind mount。导入后源码进入 managed workspace，继续使用 revision、�
 - App 删除不是软删除；有 Run 历史时只能禁用，避免丢失审计和 Run 关联。
 - MCP 配置会返回给已认证管理员用于编辑；配置中应使用 secret 占位符，不存放裸密钥。
 - Runtime labels 目前是简单 `key=value` 文本，不是键值编辑器。
+
+---
+
+### M6.17 AI 解释失败 Run 与审计日志
+
+**结果**：失败 Run 可以用默认模型生成结构化解释；高危管理操作写入持久化审计表，
+并可在 Audit 页面按动作、目标、操作者过滤。
+
+**改动**
+
+- AI 解释：
+  - `POST /admin/assistant/explain`：输入 `run_id`，聚合 Run 元数据、事件、
+    工具调用和平台日志。
+  - `assistant.ExplainRun` 使用默认模型 provider，提示词要求严格 JSON：
+    `explanation`、`likely_cause`、`next_steps[]`、`citations[]`。
+  - 事件 payload、工具错误和日志属性先做脱敏（api_key/token/secret/password/
+    authorization），再进入提示词。
+  - Run 详情页在 `failed`/`timeout` 时显示“AI 解释”按钮，结果只读展示。
+- 审计：
+  - 迁移 `0041_audit_log.sql`：`audit_log` 表记录动作、目标、操作者、
+    来源 IP、request_id 和 detail JSON。
+  - `internal/state/auditstore` 提供 `Append` / `List`。
+  - `logAdminAction` 同时写进程日志和审计表；已覆盖 App、Binding、Pair、
+    Runtime、Revision、Model Provider、MCP、Run cancel/resume、进程启停等操作。
+  - `GET /admin/audit` 支持 action/target_type/target_id/actor/since/limit 过滤。
+  - Console 新增 Audit 页面和导航。
+
+**验证**
+
+- Go：`go build ./...`、`go vet ./...`、全量 `go test ./...` 通过。
+- 前端：typecheck、67 个用例、build 通过。
+- 单元测试：
+  - `assistant.ExplainRun` 覆盖 JSON 解析、文本降级和脱敏；
+  - HTTP explain 成功/未配置路径；
+  - audit store 写入/过滤；
+  - `logAdminAction` 的 actor、target、request_id 和 detail。
+- 浏览器实测：
+  - App 创建/禁用后，Audit 页面出现 `app.create`、`app.status`；
+  - 失败 Run 的 AI 解释对话框能展示后端错误；
+  - 当前 DeepSeek 账户余额不足，真实 provider 返回 402，API 映射为 502。
+
+**限制**
+
+- AI 解释依赖默认模型 provider 的可用额度和网络；失败时只返回通用错误，
+  详细原因保留在控制面日志。
+- 审计写入失败不会阻塞主操作，只记录 WARN。
+- Audit 页面当前按最新 N 条展示，没有游标分页。
 
 ---
 

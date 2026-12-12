@@ -120,6 +120,7 @@ func (s *Server) handleAdminUpsertAppBinding(w http.ResponseWriter, r *http.Requ
 			runtimeName,
 		)
 	}
+	s.logAdminAction(r, "app.binding.upsert", "app_id", binding.AppID, "runtime", runtimeName)
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -142,6 +143,7 @@ func (s *Server) handleAdminDeleteAppBinding(w http.ResponseWriter, r *http.Requ
 		writeErrorCode(w, errs.CodeInternal, "delete app binding failed", true)
 		return
 	}
+	s.logAdminAction(r, "app.binding.delete", "app_id", r.PathValue("app_id"))
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 

@@ -5,6 +5,7 @@ import {
   DashboardOutlined,
   DnsOutlined,
   ExtensionOutlined,
+  FactCheckOutlined,
   HistoryOutlined,
   HubOutlined,
   InsightsOutlined,
@@ -51,7 +52,8 @@ const NAV_ITEMS = [
   { to: "/mcp", label: "MCP", icon: <ExtensionOutlined /> },
   { to: "/observability", label: "Metrics", icon: <InsightsOutlined /> },
   { to: "/traces", label: "Traces", icon: <TimelineOutlined /> },
-  { to: "/logs", label: "Logs", icon: <ArticleOutlined /> }
+  { to: "/logs", label: "Logs", icon: <ArticleOutlined /> },
+  { to: "/audit", label: "Audit", icon: <FactCheckOutlined /> }
 ];
 
 function ControlPlaneStatus() {

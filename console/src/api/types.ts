@@ -60,6 +60,8 @@ export type AdminToolInvocationView = components["schemas"]["AdminToolInvocation
 export type AdminTimelineResponse = components["schemas"]["AdminTimelineResponse"];
 export type LogEntry = components["schemas"]["LogEntry"];
 export type AdminLogListResponse = components["schemas"]["AdminLogListResponse"];
+export type AdminAuditEntry = components["schemas"]["AdminAuditEntry"];
+export type AdminAuditListResponse = components["schemas"]["AdminAuditListResponse"];
 export type MetaDocument = components["schemas"]["MetaDocument"];
 export type ErrorEnvelope = components["schemas"]["ErrorResponse"];
 

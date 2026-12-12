@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import {
   ArrowBack,
+  AutoAwesomeOutlined,
   InboxOutlined,
   Refresh as RefreshIcon,
   TimelineOutlined
@@ -11,6 +12,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -54,8 +56,7 @@ function MetaItem({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function InputView({ value }: { value: unknown }) {
-  if (value === undefined || value === null) {
+function InputView({ value }: { value: unknown }) {  if (value === undefined || value === null) {
     return null;
   }
   if (!Array.isArray(value)) {
@@ -92,6 +93,15 @@ function InputView({ value }: { value: unknown }) {
   );
 }
 
+type RunExplanation = {
+  explanation: string;
+  likely_cause: string;
+  next_steps: string[];
+  citations: string[];
+  provider?: string;
+  model?: string;
+};
+
 export default function RunDetailPage() {
   const { runId } = useParams<{ runId: string }>();
   const navigate = useNavigate();
@@ -100,6 +110,10 @@ export default function RunDetailPage() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [toast, setToast] = useState<{ severity: "success" | "error"; message: string } | null>(null);
+  const [explainOpen, setExplainOpen] = useState(false);
+  const [explainLoading, setExplainLoading] = useState(false);
+  const [explainError, setExplainError] = useState<string | null>(null);
+  const [explainResult, setExplainResult] = useState<RunExplanation | null>(null);
 
   const timeline = useApi<AdminTimelineResponse>(
     (signal) =>
@@ -170,6 +184,23 @@ export default function RunDetailPage() {
       return false;
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const explainRun = async () => {
+    setExplainOpen(true);
+    setExplainLoading(true);
+    setExplainError(null);
+    setExplainResult(null);
+    try {
+      const result = await postJSON<RunExplanation>("/admin/assistant/explain", {
+        run_id: runId
+      });
+      setExplainResult(result);
+    } catch (error) {
+      setExplainError(error instanceof Error ? error.message : "AI 解释失败");
+    } finally {
+      setExplainLoading(false);
     }
   };
 
@@ -254,6 +285,17 @@ export default function RunDetailPage() {
         }
         actions={
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            {status === "failed" || status === "timeout" ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AutoAwesomeOutlined />}
+                onClick={() => void explainRun()}
+                disabled={explainLoading}
+              >
+                {explainLoading ? "分析中…" : "AI 解释"}
+              </Button>
+            ) : null}
             {canResume ? (
               <Button variant="outlined" size="small" onClick={resumeRun} disabled={actionBusy}>
                 恢复 Run
@@ -454,6 +496,72 @@ export default function RunDetailPage() {
           </Button>
           <Button variant="contained" color="error" onClick={cancelRun} disabled={actionBusy}>
             {actionBusy ? "提交中…" : "确认取消"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={explainOpen} onClose={() => setExplainOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>AI 解释 · {runId}</DialogTitle>
+        <DialogContent>
+          {explainLoading ? (
+            <Stack spacing={2} sx={{ py: 2, alignItems: "center" }}>
+              <CircularProgress size={28} />
+              <Typography variant="body2" color="text.secondary">
+                正在读取事件、工具调用和日志并生成解释…
+              </Typography>
+            </Stack>
+          ) : explainError ? (
+            <Alert severity="error" sx={{ mt: 1 }}>{explainError}</Alert>
+          ) : explainResult ? (
+            <Stack spacing={2} sx={{ mt: 1 }}>
+              <Box>
+                <Typography variant="overline" color="text.secondary">可能原因</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                  {explainResult.likely_cause || "模型未给出明确原因"}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="overline" color="text.secondary">解释</Typography>
+                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+                  {explainResult.explanation || "模型未返回解释"}
+                </Typography>
+              </Box>
+              {explainResult.next_steps.length > 0 ? (
+                <Box>
+                  <Typography variant="overline" color="text.secondary">下一步</Typography>
+                  <Box component="ol" sx={{ m: 0, pl: 2.5 }}>
+                    {explainResult.next_steps.map((step, index) => (
+                      <Typography component="li" variant="body2" key={`${step}-${index}`} sx={{ mb: 0.5 }}>
+                        {step}
+                      </Typography>
+                    ))}
+                  </Box>
+                </Box>
+              ) : null}
+              {explainResult.citations.length > 0 ? (
+                <Box>
+                  <Typography variant="overline" color="text.secondary">引用</Typography>
+                  <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", mt: 0.5 }}>
+                    {explainResult.citations.map((citation, index) => (
+                      <Chip key={`${citation}-${index}`} size="small" variant="outlined" label={citation} />
+                    ))}
+                  </Stack>
+                </Box>
+              ) : null}
+              <Typography variant="caption" color="text.secondary">
+                {explainResult.provider ? `${explainResult.provider} / ${explainResult.model ?? "default"}` : ""}
+              </Typography>
+            </Stack>
+          ) : null}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setExplainOpen(false)}>关闭</Button>
+          <Button
+            variant="outlined"
+            onClick={() => void explainRun()}
+            disabled={explainLoading}
+          >
+            {explainLoading ? "分析中…" : "重新解释"}
           </Button>
         </DialogActions>
       </Dialog>

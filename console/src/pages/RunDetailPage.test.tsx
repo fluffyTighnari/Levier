@@ -46,6 +46,39 @@ describe("RunDetailPage", () => {
     expect(screen.getByText("RUN_STATUS")).toBeInTheDocument();
   });
 
+  it("explains a failed run with the assistant", async () => {
+    const failedTimeline = {
+      ...timelineFixture,
+      events: [],
+      tool_invocations: [],
+      run: { ...timelineFixture.run, status: "failed" }
+    };
+    const fetchMock = installFetch({
+      [timelinePath]: () => jsonResponse(failedTimeline),
+      "/admin/assistant/explain": () =>
+        jsonResponse({
+          explanation: "The tool exceeded its timeout.",
+          likely_cause: "slow tool",
+          next_steps: ["raise tool_timeout_ms"],
+          citations: ["event:TOOL_ERROR/timeout"],
+          provider: "openai",
+          model: "test-model"
+        })
+    });
+    renderWithRouter(<RunDetailPage />, { path, route });
+
+    await userEvent.click(await screen.findByRole("button", { name: "AI 解释" }));
+    expect(await screen.findByText("slow tool")).toBeInTheDocument();
+    expect(screen.getByText("raise tool_timeout_ms")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/assistant/explain",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ run_id: "run_demo_0001" })
+      })
+    );
+  });
+
   it("confirms before cancelling a running run", async () => {
     const runningTimeline = {
       ...timelineFixture,

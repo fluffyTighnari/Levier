@@ -24,15 +24,16 @@ import (
 )
 
 type fakeStore struct {
-	run           runstore.Run
-	runs          map[string]runstore.Run
-	idempotency   map[string]runstore.Run
-	events        []runstore.Event
-	sessions      map[string]runstore.Session
-	sessionEvents []runstore.Event
-	lastAfterA    int32
-	lastAfterS    int64
-	lastLimit     int
+	run             runstore.Run
+	runs            map[string]runstore.Run
+	idempotency     map[string]runstore.Run
+	events          []runstore.Event
+	toolInvocations []runstore.ToolInvocation
+	sessions        map[string]runstore.Session
+	sessionEvents   []runstore.Event
+	lastAfterA      int32
+	lastAfterS      int64
+	lastLimit       int
 }
 
 func newFakeStore() *fakeStore {
@@ -80,6 +81,14 @@ func (f *fakeStore) ListEvents(_ context.Context, _ string, afterAttempt int32, 
 			result = append(result, event)
 		}
 	}
+	if limit > 0 && len(result) > limit {
+		result = result[:limit]
+	}
+	return result, nil
+}
+
+func (f *fakeStore) ListToolInvocations(_ context.Context, _ string, limit int) ([]runstore.ToolInvocation, error) {
+	result := append([]runstore.ToolInvocation(nil), f.toolInvocations...)
 	if limit > 0 && len(result) > limit {
 		result = result[:limit]
 	}

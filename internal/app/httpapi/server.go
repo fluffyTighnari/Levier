@@ -170,6 +170,7 @@ type Config struct {
 	Meta                 selfdesc.Document
 	Status               StatusProvider
 	Logs                 LogSource
+	Audit                AuditStore
 	Probes               ProbeRunner
 	MCPCheck             MCPChecker
 	Runners              RunnerStore
@@ -296,6 +297,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/daemons", s.handleAdminListDaemons)
 	s.mux.HandleFunc("GET /admin/tasks", s.handleAdminListTasks)
 	s.mux.HandleFunc("GET /admin/logs", s.handleAdminLogs)
+	s.mux.HandleFunc("GET /admin/audit", s.handleAdminAudit)
+	s.mux.HandleFunc("POST /admin/assistant/explain", s.handleAdminExplainRun)
 	s.mux.HandleFunc("POST /admin/mcp", s.handleAdminUpsertMCP)
 	s.mux.HandleFunc("GET /admin/mcp", s.handleAdminListMCP)
 	s.mux.HandleFunc("GET /admin/mcp/{name}", s.handleAdminGetMCP)

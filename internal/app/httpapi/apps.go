@@ -67,6 +67,9 @@ func (s *Server) handleAdminCreateApp(w http.ResponseWriter, r *http.Request) {
 	if created && !s.applyAppCatalog(w, r, app.AppID, request) {
 		return
 	}
+	if created {
+		s.logAdminAction(r, "app.create", "app_id", app.AppID, "name", app.Name, "tenant_id", app.TenantID)
+	}
 	setResponseTenant(w, app.TenantID)
 	status := http.StatusOK
 	if created {
@@ -224,6 +227,7 @@ func (s *Server) handleAdminRotateKey(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, errs.CodeInternal, "rotate app key failed", true)
 		return
 	}
+	s.logAdminAction(r, "app.rotate_key", "app_id", r.PathValue("app_id"))
 	writeJSON(w, http.StatusOK, map[string]string{"api_key": key})
 }
 

@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router-dom";
 
 import AppShell from "./components/AppShell";
 import AppsPage from "./pages/AppsPage";
+import AuditPage from "./pages/AuditPage";
 import LogsPage from "./pages/LogsPage";
 import McpPage from "./pages/McpPage";
 import MetricsPage from "./pages/MetricsPage";
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="observability" element={<MetricsPage />} />
         <Route path="traces" element={<TracesPage />} />
         <Route path="logs" element={<LogsPage />} />
+        <Route path="audit" element={<AuditPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

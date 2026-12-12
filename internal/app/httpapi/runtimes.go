@@ -10,9 +10,11 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pmezard/go-difflib/difflib"
 
@@ -22,13 +24,16 @@ import (
 	"github.com/fluffyTighnari/levier/internal/ops/runtimeproject"
 	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
+	"github.com/fluffyTighnari/levier/internal/state/auditstore"
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
 )
 
-// RuntimeAssistant generates a complete runtime file proposal.
+// RuntimeAssistant generates a complete runtime file proposal and explains
+// failed Runs with the default model provider.
 type RuntimeAssistant interface {
 	SuggestRuntime(ctx context.Context, instruction, current string) (assistant.Suggestion, error)
+	ExplainRun(ctx context.Context, input assistant.ExplainInput) (assistant.Explanation, error)
 }
 
 // RuntimeContainerManager owns long-lived containers for workspace Runtimes.
@@ -901,11 +906,60 @@ func (s *Server) copyRuntimeWorkspace(manager *workspace.Manager, source runtime
 }
 
 func (s *Server) logAdminAction(r *http.Request, action string, attrs ...any) {
+	requestID := requestIDFromContext(r.Context())
+	if requestID == "" {
+		requestID = r.Header.Get("X-Request-ID")
+	}
 	args := make([]any, 0, len(attrs)+4)
 	args = append(args, "action", action)
 	args = append(args, attrs...)
-	args = append(args, "request_id", r.Header.Get("X-Request-ID"))
+	args = append(args, "request_id", requestID)
 	s.log.Info("admin action", args...)
+	if s.cfg.Audit == nil {
+		return
+	}
+	detail := make(map[string]any, len(attrs)/2+1)
+	for index := 0; index+1 < len(attrs); index += 2 {
+		detail[fmt.Sprint(attrs[index])] = attrs[index+1]
+	}
+	detail["request_id"] = requestID
+	targetType, targetID := auditTarget(attrs)
+	actorIP, actorNickname := s.bindingActor(r)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := s.cfg.Audit.Append(ctx, auditstore.Entry{
+		ActorIP: actorIP, ActorNickname: actorNickname,
+		Action: action, TargetType: targetType, TargetID: targetID,
+		RequestID: requestID, Detail: detail,
+	}); err != nil {
+		s.log.Warn("append audit log failed", "action", action, "err", err)
+	}
+}
+
+func auditTarget(attrs []any) (string, string) {
+	values := make(map[string]string, len(attrs)/2)
+	for index := 0; index+1 < len(attrs); index += 2 {
+		values[fmt.Sprint(attrs[index])] = fmt.Sprint(attrs[index+1])
+	}
+	for _, candidate := range []struct {
+		key        string
+		targetType string
+	}{
+		{"pair_id", "runtime_pair"},
+		{"run_id", "run"},
+		{"mcp_name", "mcp"},
+		{"revision_id", "runtime_revision"},
+		{"runtime", "runtime"},
+		{"app_id", "app"},
+		{"process", "managed_process"},
+		{"provider", "model_provider"},
+		{"name", "object"},
+	} {
+		if value := strings.TrimSpace(values[candidate.key]); value != "" {
+			return candidate.targetType, value
+		}
+	}
+	return "", ""
 }
 
 func (s *Server) runtimeNameInUse(ctx context.Context, name string) bool {

@@ -49,6 +49,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/runtime/gateway/executor"
 	"github.com/fluffyTighnari/levier/internal/runtime/internalapi"
 	"github.com/fluffyTighnari/levier/internal/runtime/runtimegateway"
+	"github.com/fluffyTighnari/levier/internal/state/auditstore"
 	"github.com/fluffyTighnari/levier/internal/state/cluster"
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
@@ -628,6 +629,7 @@ func runServer(args []string) {
 		}),
 		Status:             statusService,
 		Logs:               logRing,
+		Audit:              auditstore.New(pool),
 		AppHub:             appHub,
 		Daemons:            hub,
 		Presence:           &presence,

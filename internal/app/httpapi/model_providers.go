@@ -205,6 +205,8 @@ func (s *Server) handleAdminUpsertModelProvider(w http.ResponseWriter, r *http.R
 		writeModelProviderError(w, err)
 		return
 	}
+	s.logAdminAction(r, "model_provider.upsert", "provider", provider.Name,
+		"adapter", provider.Adapter, "default", provider.Default)
 	writeJSON(w, http.StatusOK, modelProviderView(provider))
 }
 
@@ -231,6 +233,7 @@ func (s *Server) handleAdminPutModelProviderSecret(w http.ResponseWriter, r *htt
 		writeModelProviderError(w, err)
 		return
 	}
+	s.logAdminAction(r, "model_provider.secret", "provider", provider.Name)
 	writeJSON(w, http.StatusOK, modelProviderView(provider))
 }
 
@@ -248,6 +251,7 @@ func (s *Server) handleAdminDeleteModelProvider(w http.ResponseWriter, r *http.R
 		writeModelProviderError(w, err)
 		return
 	}
+	s.logAdminAction(r, "model_provider.delete", "provider", r.PathValue("name"))
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 

@@ -632,6 +632,71 @@ paths:
                 $ref: '#/components/schemas/AdminLogListResponse'
         default:
           $ref: '#/components/responses/Error'
+  /admin/audit:
+    get:
+      summary: List durable operator audit entries
+      operationId: listAdminAudit
+      security:
+        - adminToken: []
+      parameters:
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: target_type
+          in: query
+          schema:
+            type: string
+        - name: target_id
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          description: RFC3339 timestamp or Unix milliseconds.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Audit entries newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAuditListResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/assistant/explain:
+    post:
+      summary: Explain a failed Run with the default model provider
+      operationId: explainAdminRun
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExplainRunRequest'
+      responses:
+        "200":
+          description: Structured failure explanation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExplainRunResponse'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/mcp:
     get:
       summary: List MCP server definitions without config bodies or secrets
@@ -2607,6 +2672,64 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LogEntry'
+    AdminAuditEntry:
+      type: object
+      required: [id, at, action]
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actor_ip:
+          type: string
+        actor_nickname:
+          type: string
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        request_id:
+          type: string
+        detail:
+          type: object
+          additionalProperties: true
+    AdminAuditListResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditEntry'
+    ExplainRunRequest:
+      type: object
+      required: [run_id]
+      properties:
+        run_id:
+          type: string
+    ExplainRunResponse:
+      type: object
+      required: [explanation, likely_cause, next_steps, citations]
+      properties:
+        explanation:
+          type: string
+        likely_cause:
+          type: string
+        next_steps:
+          type: array
+          items:
+            type: string
+        citations:
+          type: array
+          items:
+            type: string
+        provider:
+          type: string
+        model:
+          type: string
     MCPServerUpsertRequest:
       type: object
       required: [name, transport, config]

@@ -90,6 +90,78 @@ func TestSuggestRuntimeAnthropic(t *testing.T) {
 	}
 }
 
+func TestExplainRunRedactsAndParsesJSON(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		messages := body["messages"].([]any)
+		user := messages[1].(map[string]any)["content"].(string)
+		if strings.Contains(user, "sk-live") {
+			t.Error("prompt leaked a secret")
+		}
+		if !strings.Contains(user, "[REDACTED]") {
+			t.Error("prompt did not contain redaction marker")
+		}
+		if !strings.Contains(user, "TOOL_ERROR") {
+			t.Error("prompt missing event type")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{
+				"message": map[string]any{"content": `{"explanation":"tool timed out","likely_cause":"slow tool","next_steps":["raise timeout"],"citations":["event:TOOL_ERROR/timeout"]}`},
+			}},
+		})
+	}))
+	defer server.Close()
+	client := New(fakeResolver{profile: register.ModelProfile{
+		Provider: "openai", Adapter: "openai_compatible", Model: "test-model",
+		BaseURL: server.URL, APIKey: "secret",
+	}})
+	explanation, err := client.ExplainRun(context.Background(), ExplainInput{
+		RunID: "run-1", AppID: "app-1", RuntimeName: "echo1", Status: "failed",
+		Events: []ExplainEvent{{
+			Type: "TOOL_ERROR", Name: "timeout",
+			Payload: json.RawMessage(`{"api_key":"sk-live","detail":"tool timed out"}`),
+		}},
+		Logs: []ExplainLog{{
+			Level: "error", Message: "request failed token=sk-live",
+			Attrs: map[string]any{"run_id": "run-1", "token": "sk-live"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("ExplainRun() error = %v", err)
+	}
+	if explanation.LikelyCause != "slow tool" || len(explanation.NextSteps) != 1 {
+		t.Fatalf("explanation = %+v", explanation)
+	}
+	if explanation.Provider != "openai" || explanation.Model != "test-model" {
+		t.Fatalf("provider metadata = %+v", explanation)
+	}
+}
+
+func TestExplainRunFallsBackToText(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{
+				"message": map[string]any{"content": "The run failed before dispatch."},
+			}},
+		})
+	}))
+	defer server.Close()
+	client := New(fakeResolver{profile: register.ModelProfile{
+		Provider: "openai", Adapter: "openai_compatible", Model: "test-model",
+		BaseURL: server.URL, APIKey: "secret",
+	}})
+	explanation, err := client.ExplainRun(context.Background(), ExplainInput{RunID: "run-1", Status: "failed"})
+	if err != nil {
+		t.Fatalf("ExplainRun() error = %v", err)
+	}
+	if explanation.Explanation != "The run failed before dispatch." {
+		t.Fatalf("explanation = %+v", explanation)
+	}
+}
+
 func TestSuggestRuntimeNotConfigured(t *testing.T) {
 	client := New(fakeResolver{err: register.ErrModelProviderNotFound})
 	if _, err := client.SuggestRuntime(context.Background(), "goal", "old"); !errors.Is(err, ErrNotConfigured) {

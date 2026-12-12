@@ -34,14 +34,12 @@ func (s *Server) handleAdminProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := s.cfg.Probes.Run(r.Context(), request)
-	s.log.Info("admin action",
-		"action", "probe",
+	s.logAdminAction(r, "probe",
 		"app_id", result.AppID,
 		"runtime_name", result.RuntimeName,
 		"runtime_source", result.RuntimeSource,
 		"ok", result.OK,
 		"duration_ms", result.DurationMS,
-		"request_id", r.Header.Get("X-Request-ID"),
 	)
 	writeJSON(w, http.StatusOK, result)
 }
@@ -72,13 +70,11 @@ func (s *Server) handleAdminMCPCheck(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, errs.CodeInternal, "MCP check failed", true)
 		return
 	}
-	s.log.Info("admin action",
-		"action", "mcp.check",
+	s.logAdminAction(r, "mcp.check",
 		"mcp_name", name,
 		"reachable", result.Reachable,
 		"tools", len(result.Tools),
 		"duration_ms", result.DurationMS,
-		"request_id", r.Header.Get("X-Request-ID"),
 	)
 	writeJSON(w, http.StatusOK, result)
 }

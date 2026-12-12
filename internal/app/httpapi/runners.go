@@ -315,11 +315,9 @@ func (s *Server) handleAdminManagedProcessAction(w http.ResponseWriter, r *http.
 	if !online {
 		response.Warning = "runner is offline; the desired state will be applied when it heartbeats again"
 	}
-	s.log.Info("admin action",
-		"action", "managed_process."+desired,
+	s.logAdminAction(r, "managed_process."+desired,
 		"runner_id", runnerID,
 		"process", name,
-		"request_id", r.Header.Get("X-Request-ID"),
 	)
 	writeJSON(w, http.StatusOK, response)
 }

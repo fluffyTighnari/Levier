@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
-	"github.com/fluffyTighnari/levier/internal/platform/observe"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 	"github.com/fluffyTighnari/levier/internal/state/workflow"
 )
@@ -194,16 +193,14 @@ func (s *Server) handleAdminCancelRun(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, errs.CodeInternal, "cancel run failed", true)
 		return
 	}
-	s.log.Info("admin action",
-		"action", "run.cancel",
+	s.logAdminAction(r, "run.cancel",
 		"run_id", run.RunID,
 		"app_id", run.AppID,
-		observe.FieldTenantID, run.TenantID,
+		"tenant_id", run.TenantID,
 		"assigned_daemon_id", run.AssignedDaemonID,
 		"reason", reason,
 		"previous_status", run.Status,
 		"result_status", cancelled.Status,
-		"request_id", r.Header.Get("X-Request-ID"),
 	)
 	writeJSON(w, http.StatusOK, CancelRunResponse{
 		RunID:  cancelled.RunID,
@@ -246,14 +243,12 @@ func (s *Server) handleAdminResumeRun(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, errs.CodeInternal, "resume run failed", true)
 		return
 	}
-	s.log.Info("admin action",
-		"action", "run.resume",
+	s.logAdminAction(r, "run.resume",
 		"run_id", run.RunID,
 		"app_id", run.AppID,
-		observe.FieldTenantID, run.TenantID,
+		"tenant_id", run.TenantID,
 		"previous_status", run.Status,
 		"result_status", resumed.Status,
-		"request_id", r.Header.Get("X-Request-ID"),
 	)
 	writeJSON(w, http.StatusOK, ResumeRunResponse{
 		RunID:     resumed.RunID,

@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +35,52 @@ type Suggestion struct {
 	Content  string
 	Provider string
 	Model    string
+}
+
+// ExplainEvent is one run event supplied to the failure explainer.
+type ExplainEvent struct {
+	Type    string
+	Name    string
+	Payload json.RawMessage
+}
+
+// ExplainTool is one tool invocation supplied to the failure explainer.
+type ExplainTool struct {
+	Name   string
+	Status string
+	Error  json.RawMessage
+}
+
+// ExplainLog is one platform log entry supplied to the failure explainer.
+type ExplainLog struct {
+	Level   string
+	Message string
+	Attrs   map[string]any
+}
+
+// ExplainInput is the bounded evidence bundle for one Run.
+type ExplainInput struct {
+	RunID       string
+	AppID       string
+	TenantID    string
+	RuntimeName string
+	Status      string
+	Attempt     int
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Events      []ExplainEvent
+	Tools       []ExplainTool
+	Logs        []ExplainLog
+}
+
+// Explanation is the structured failure analysis shown to the operator.
+type Explanation struct {
+	Explanation string   `json:"explanation"`
+	LikelyCause string   `json:"likely_cause"`
+	NextSteps   []string `json:"next_steps"`
+	Citations   []string `json:"citations"`
+	Provider    string   `json:"provider,omitempty"`
+	Model       string   `json:"model,omitempty"`
 }
 
 // Client calls an OpenAI-compatible or Anthropic chat API.
@@ -66,14 +113,8 @@ func (c *Client) SuggestRuntime(ctx context.Context, instruction, current string
 	if current == "" {
 		current = "# The project is empty.\n"
 	}
-	profile, err := c.resolver.ResolveDefaultModelProfile(ctx, nil)
-	if errors.Is(err, register.ErrModelProviderNotFound) {
-		return Suggestion{}, ErrNotConfigured
-	}
+	profile, err := c.resolveDefaultProfile(ctx)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "secret is not configured") {
-			return Suggestion{}, ErrNotConfigured
-		}
 		return Suggestion{}, err
 	}
 	content, err := c.complete(ctx, profile, systemPrompt, userPrompt(instruction, current))
@@ -88,6 +129,43 @@ func (c *Client) SuggestRuntime(ctx context.Context, instruction, current string
 		content += "\n"
 	}
 	return Suggestion{Content: content, Provider: profile.Provider, Model: profile.Model}, nil
+}
+
+func (c *Client) resolveDefaultProfile(ctx context.Context) (register.ModelProfile, error) {
+	if c == nil || c.resolver == nil {
+		return register.ModelProfile{}, ErrNotConfigured
+	}
+	profile, err := c.resolver.ResolveDefaultModelProfile(ctx, nil)
+	if errors.Is(err, register.ErrModelProviderNotFound) {
+		return register.ModelProfile{}, ErrNotConfigured
+	}
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "secret is not configured") {
+			return register.ModelProfile{}, ErrNotConfigured
+		}
+		return register.ModelProfile{}, err
+	}
+	return profile, nil
+}
+
+// ExplainRun asks the default model to explain a failed Run from bounded
+// events, tool errors, and platform logs. Evidence is redacted first.
+func (c *Client) ExplainRun(ctx context.Context, input ExplainInput) (Explanation, error) {
+	if strings.TrimSpace(input.RunID) == "" {
+		return Explanation{}, fmt.Errorf("assistant: run_id is required")
+	}
+	profile, err := c.resolveDefaultProfile(ctx)
+	if err != nil {
+		return Explanation{}, err
+	}
+	content, err := c.complete(ctx, profile, explainSystemPrompt, explainUserPrompt(input))
+	if err != nil {
+		return Explanation{}, err
+	}
+	explanation := parseExplanation(content)
+	explanation.Provider = profile.Provider
+	explanation.Model = profile.Model
+	return explanation, nil
 }
 
 func (c *Client) complete(ctx context.Context, profile register.ModelProfile, system, user string) (string, error) {
@@ -218,6 +296,154 @@ func stripFence(value string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+var sensitiveAssignment = regexp.MustCompile(`(?i)(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*[^\s,;]+`)
+
+func sensitiveKey(key string) bool {
+	lower := strings.ToLower(key)
+	for _, token := range []string{"api_key", "apikey", "token", "secret", "password", "authorization"} {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	return false
+}
+
+func redactText(value string) string {
+	return sensitiveAssignment.ReplaceAllString(value, "$1=[REDACTED]")
+}
+
+func redactJSON(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return truncate(redactText(string(raw)), 2000)
+	}
+	encoded, err := json.Marshal(redactValue(value))
+	if err != nil {
+		return truncate(redactText(string(raw)), 2000)
+	}
+	return truncate(string(encoded), 2000)
+}
+
+func redactValue(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, item := range typed {
+			if sensitiveKey(key) {
+				typed[key] = "[REDACTED]"
+				continue
+			}
+			typed[key] = redactValue(item)
+		}
+		return typed
+	case []any:
+		for index, item := range typed {
+			typed[index] = redactValue(item)
+		}
+		return typed
+	case string:
+		return redactText(typed)
+	default:
+		return value
+	}
+}
+
+func truncate(value string, limit int) string {
+	if len(value) <= limit {
+		return value
+	}
+	return value[:limit] + "…"
+}
+
+func explainUserPrompt(input ExplainInput) string {
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "Run: %s\nApp: %s\nTenant: %s\nRuntime: %s\nStatus: %s\nAttempt: %d\nCreated: %s\nUpdated: %s\n",
+		input.RunID, input.AppID, input.TenantID, input.RuntimeName,
+		input.Status, input.Attempt, input.CreatedAt.Format(time.RFC3339),
+		input.UpdatedAt.Format(time.RFC3339))
+	builder.WriteString("\nEvents (oldest first):\n")
+	if len(input.Events) == 0 {
+		builder.WriteString("(none)\n")
+	}
+	for index, event := range input.Events {
+		if index >= 80 {
+			builder.WriteString("(truncated)\n")
+			break
+		}
+		fmt.Fprintf(&builder, "%d. %s/%s %s\n", index+1, event.Type, event.Name, redactJSON(event.Payload))
+	}
+	builder.WriteString("\nTool invocations:\n")
+	if len(input.Tools) == 0 {
+		builder.WriteString("(none)\n")
+	}
+	for index, tool := range input.Tools {
+		if index >= 40 {
+			builder.WriteString("(truncated)\n")
+			break
+		}
+		fmt.Fprintf(&builder, "%d. %s status=%s error=%s\n", index+1, tool.Name, tool.Status, redactJSON(tool.Error))
+	}
+	builder.WriteString("\nPlatform logs:\n")
+	if len(input.Logs) == 0 {
+		builder.WriteString("(none)\n")
+	}
+	for index, entry := range input.Logs {
+		if index >= 80 {
+			builder.WriteString("(truncated)\n")
+			break
+		}
+		fmt.Fprintf(&builder, "%d. [%s] %s %s\n", index+1, entry.Level,
+			truncate(redactText(entry.Message), 1200), redactJSON(mustJSON(entry.Attrs)))
+	}
+	builder.WriteString("\nReturn the strict JSON object now.")
+	return builder.String()
+}
+
+func mustJSON(value any) []byte {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil
+	}
+	return encoded
+}
+
+func parseExplanation(content string) Explanation {
+	cleaned := strings.TrimSpace(stripFence(content))
+	start := strings.Index(cleaned, "{")
+	end := strings.LastIndex(cleaned, "}")
+	if start >= 0 && end > start {
+		var explanation Explanation
+		if err := json.Unmarshal([]byte(cleaned[start:end+1]), &explanation); err == nil {
+			if explanation.NextSteps == nil {
+				explanation.NextSteps = []string{}
+			}
+			if explanation.Citations == nil {
+				explanation.Citations = []string{}
+			}
+			return explanation
+		}
+	}
+	return Explanation{
+		Explanation: cleaned,
+		NextSteps:   []string{},
+		Citations:   []string{},
+	}
+}
+
+const explainSystemPrompt = `You are a senior Levier operator explaining a failed Run.
+Use only the supplied run metadata, events, tool invocations, and platform logs.
+Return one strict JSON object with this exact shape:
+{"explanation":"...","likely_cause":"...","next_steps":["..."],"citations":["event:TYPE/NAME","log:message"]}
+Rules:
+- No markdown fences and no prose outside JSON.
+- State uncertainty instead of inventing facts.
+- Citations must reference supplied events, tools, or logs.
+- Never repeat secrets; the evidence is already redacted.
+- Keep explanation under 300 words and at most 6 next steps.
+`
 
 const systemPrompt = `You are a senior Levier runtime engineer.
 Rewrite the complete runtime.py file for the user's goal.

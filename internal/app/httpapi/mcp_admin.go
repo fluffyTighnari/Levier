@@ -122,6 +122,8 @@ func (s *Server) handleAdminUpsertMCP(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, errs.CodeBadMCP, err.Error(), false)
 		return
 	}
+	s.logAdminAction(r, "mcp.upsert", "mcp_name", strings.TrimSpace(request.Name),
+		"transport", request.Transport)
 	servers, err := registry.ListMCPServers(r.Context())
 	if err != nil {
 		writeErrorCode(w, errs.CodeInternal, "list MCP servers failed", true)
@@ -203,6 +205,7 @@ func (s *Server) handleAdminDeleteMCP(w http.ResponseWriter, r *http.Request) {
 	err := registry.DeleteMCPServer(r.Context(), r.PathValue("name"), force)
 	switch {
 	case err == nil:
+		s.logAdminAction(r, "mcp.delete", "mcp_name", r.PathValue("name"), "force", force)
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": r.PathValue("name")})
 	case errors.Is(err, register.ErrMCPServerNotFound):
 		writeErrorCode(w, errs.CodeMCPNotFound, "MCP server not found", false)

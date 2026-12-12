@@ -496,8 +496,7 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 	if restart {
 		logAction += "_restart"
 	}
-	s.log.Info("admin action",
-		"action", logAction,
+	s.logAdminAction(r, logAction,
 		"runtime", runtimeName,
 		"revision_id", revisionID,
 		"previous_revision_id", previous,
@@ -505,9 +504,6 @@ func (s *Server) handleAdminRuntimeRevisionActivation(w http.ResponseWriter, r *
 		"runner_id", processRunnerID(process),
 		"process", processName(process),
 		"container_id", containerID,
-		"actor_ip", actorIP,
-		"actor_nickname", actorNickname,
-		"request_id", r.Header.Get("X-Request-ID"),
 	)
 	view := runtimeRevisionView(active)
 	s.fillRevisionApproval(&view, active.RevisionID)
