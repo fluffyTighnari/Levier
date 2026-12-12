@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -104,5 +104,35 @@ describe("AppsPage", () => {
       expect.stringContaining("/admin/probes"),
       expect.objectContaining({ method: "POST" })
     );
+  });
+
+  it("registers an app and shows the one-time API key", async () => {
+    const fetchMock = installRoutes({
+      "/admin/apps": (_url, init) =>
+        init?.method === "POST"
+          ? jsonResponse(
+              {
+                app: { ...appsFixture.apps[0], app_id: "app_new", name: "new-app" },
+                api_key: "secret-key-once"
+              },
+              201
+            )
+          : jsonResponse(appsFixture)
+    });
+    renderWithRouter(<AppsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "注册 App" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("App 名称"), "new-app");
+    await userEvent.click(within(dialog).getByRole("button", { name: "注册" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/apps",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "new-app", multiagent: false })
+      })
+    );
+    expect(await screen.findByText("secret-key-once")).toBeInTheDocument();
   });
 });

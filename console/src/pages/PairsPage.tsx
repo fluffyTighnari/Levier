@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import {
   AddOutlined,
   DeleteOutlineOutlined,
   HubOutlined,
   NetworkCheckOutlined,
+  PlayArrowOutlined,
   Refresh as RefreshIcon
 } from "@mui/icons-material";
 import {
@@ -79,6 +81,12 @@ export default function PairsPage() {
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeResult, setProbeResult] = useState<ProbeResponse | null>(null);
+  const [runPair, setRunPair] = useState<AdminRuntimePair | null>(null);
+  const [runInput, setRunInput] = useState("pair connectivity test");
+  const [runID, setRunID] = useState("");
+  const [runStatus, setRunStatus] = useState("");
+  const [runError, setRunError] = useState<string | null>(null);
+  const [runBusy, setRunBusy] = useState(false);
 
   const appList = apps.data?.apps ?? [];
   const runtimeList = runtimes.data?.runtimes ?? [];
@@ -92,6 +100,60 @@ export default function PairsPage() {
     }
   }
   const notConfigured = pairs.error instanceof ApiError && pairs.error.status === 501;
+
+  useEffect(() => {
+    if (!runID) {
+      return;
+    }
+    let cancelled = false;
+    const terminal = new Set(["completed", "failed", "cancelled", "timeout"]);
+    const poll = async () => {
+      try {
+        const detail = await getJSON<{ status: string }>(`/api/v1/runs/${encodeURIComponent(runID)}`);
+        if (cancelled) {
+          return;
+        }
+        setRunStatus(detail.status);
+        if (terminal.has(detail.status)) {
+          setRunBusy(false);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setRunError(error instanceof Error ? error.message : "读取 Run 状态失败");
+          setRunBusy(false);
+        }
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [runID]);
+
+  const startPairRun = async () => {
+    if (!runPair) {
+      return;
+    }
+    setRunBusy(true);
+    setRunError(null);
+    setRunStatus("queued");
+    setRunID("");
+    try {
+      const created = await postJSON<{ run_id: string; status: string }>("/api/v1/runs", {
+        app_id: runPair.app_id,
+        runtime_name: runPair.runtime_name,
+        input: [{ role: "user", content: runInput.trim() || "pair connectivity test" }],
+        timeouts: { run_ms: 30000, tool_ms: 5000 }
+      });
+      setRunID(created.run_id);
+      setRunStatus(created.status);
+    } catch (error) {
+      setRunError(error instanceof Error ? error.message : "提交测试 Run 失败");
+      setRunBusy(false);
+    }
+  };
 
   const addPair = async () => {
     if (!addApp || !addRuntime) {
@@ -206,9 +268,9 @@ export default function PairsPage() {
     {
       id: "actions",
       label: "操作",
-      width: 140,
+      width: 260,
       render: (pair) => (
-        <Stack direction="row" spacing={0.5}>
+        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Button
             size="small"
             variant="outlined"
@@ -217,6 +279,21 @@ export default function PairsPage() {
             onClick={() => void probe(pair)}
           >
             检查
+          </Button>
+          <Button
+            size="small"
+            variant="text"
+            startIcon={<PlayArrowOutlined />}
+            onClick={() => {
+              setRunPair(pair);
+              setRunInput("pair connectivity test");
+              setRunID("");
+              setRunStatus("");
+              setRunError(null);
+              setRunBusy(false);
+            }}
+          >
+            测试
           </Button>
           <Tooltip title="删除 pair">
             <span>
@@ -437,6 +514,53 @@ export default function PairsPage() {
           <Button onClick={() => setAddOpen(false)}>取消</Button>
           <Button variant="contained" disabled={saving} onClick={() => void addPair()}>
             {saving ? "保存中…" : "添加"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(runPair)} onClose={() => setRunPair(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          测试 Pair · {runPair?.app_name} → {runPair?.runtime_name}
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="测试输入"
+              multiline
+              minRows={3}
+              value={runInput}
+              onChange={(event) => setRunInput(event.target.value)}
+              disabled={runBusy}
+            />
+            {runStatus ? (
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Chip
+                  size="small"
+                  color={
+                    runStatus === "completed"
+                      ? "success"
+                      : runStatus === "failed" || runStatus === "timeout"
+                        ? "error"
+                        : "default"
+                  }
+                  label={runStatus}
+                />
+                {runID ? (
+                  <Button component={RouterLink} to={`/runs/${encodeURIComponent(runID)}`} size="small">
+                    查看 Run
+                  </Button>
+                ) : null}
+              </Stack>
+            ) : null}
+            {runError ? <Alert severity="error">{runError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRunPair(null)}>关闭</Button>
+          <Button variant="contained" disabled={runBusy} onClick={() => void startPairRun()}>
+            {runBusy ? "运行中…" : "提交测试 Run"}
           </Button>
         </DialogActions>
       </Dialog>

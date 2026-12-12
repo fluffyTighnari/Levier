@@ -1088,7 +1088,8 @@ bind mount。导入后源码进入 managed workspace，继续使用 revision、�
   - 没有可用 pair 时回退 `app_bindings` 默认绑定。
 - Console：
   - 新增 Models 页面：provider 列表、创建/编辑、secret、检查、默认标记。
-  - 新增 Pairs 页面：连接矩阵、候选路由表、添加 pair、删除、Probe。
+  - 新增 Pairs 页面：连接矩阵、候选路由表、添加 pair、删除、Probe、测试 Run。
+  - Apps 页面新增“注册 App”向导，创建后一次性展示 App ID 和 API key。
   - 导航新增 Pairs 和 Models。
 
 **验证**
@@ -1099,16 +1100,20 @@ bind mount。导入后源码进入 managed workspace，继续使用 revision、�
   - 为 `counter-agent` 创建到 `echo1` 的 pair（weight=3）；
   - Pair probe 返回 `ok=true`；
   - 不传 `runtime_name` 提交 Run，路由到 `echo1` 并 completed；
+  - Pairs 页面“测试”提交 Run，状态 completed 并显示 Run 链接；
+  - Apps 页面注册 App 后一次性显示 API key；
   - 删除 pair 后列表清空。
-- 浏览器实测 Pairs 矩阵、Models 列表无 console error。
+- 浏览器实测 Pairs 矩阵、Models 列表、Pair 测试 Run、App 注册对话框无 console error。
 
 **限制**
 
 - 当前 Pair 页面是矩阵/表格，不是拖拽图。
-- Pair test-run 尚未实现；目前用 Probe 检查连接。
-- App 在线注册向导、Metrics/Trace 页面尚未实现。
+- Metrics/Trace 页面、Local Tools 页面尚未实现。
+- App 注册向导只生成凭据，不负责启动外部 App。
 
 ---
+
+### M7 AI 辅助
 
 **结果**：失败 Run 可以“解释”；Runtime 编辑器可以“生成待确认的改动”。
 

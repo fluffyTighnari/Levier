@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  AddOutlined,
   AppsOutlined,
   Refresh as RefreshIcon,
   Search as SearchIcon
@@ -9,8 +10,14 @@ import {
   Avatar,
   Box,
   Button,
+  Checkbox,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   FormControl,
+  FormControlLabel,
   InputAdornment,
   MenuItem,
   Select,
@@ -53,6 +60,12 @@ export default function AppsPage() {
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeResult, setProbeResult] = useState<ProbeResponse | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createMultiagent, setCreateMultiagent] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [credentials, setCredentials] = useState<{ app: AppView; apiKey: string } | null>(null);
 
   const apps = useApi<AppListResponse>((signal) => getJSON("/admin/apps", signal), [], {
     intervalMs: 15000
@@ -107,6 +120,31 @@ export default function AppsPage() {
       });
     } finally {
       setSavingApp("");
+    }
+  };
+
+  const createApp = async () => {
+    const name = createName.trim();
+    if (!name) {
+      setCreateError("请输入 App 名称。");
+      return;
+    }
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const created = await postJSON<{ app: AppView; api_key: string }>("/admin/apps", {
+        name,
+        multiagent: createMultiagent
+      });
+      setCreateOpen(false);
+      setCreateName("");
+      setCreateMultiagent(false);
+      setCredentials({ app: created.app, apiKey: created.api_key });
+      apps.reload();
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : "注册 App 失败");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -272,19 +310,34 @@ export default function AppsPage() {
         title="Apps"
         description="已注册的 App。默认 Runtime 决定未显式指定 runtime_name 的 Run 落到哪个 Runtime。"
         actions={
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<RefreshIcon />}
-            onClick={() => {
-              apps.reload();
-              bindings.reload();
-              daemons.reload();
-            }}
-            disabled={apps.loading}
-          >
-            刷新
-          </Button>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<AddOutlined />}
+              onClick={() => {
+                setCreateName("");
+                setCreateMultiagent(false);
+                setCreateError(null);
+                setCreateOpen(true);
+              }}
+            >
+              注册 App
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<RefreshIcon />}
+              onClick={() => {
+                apps.reload();
+                bindings.reload();
+                daemons.reload();
+              }}
+              disabled={apps.loading}
+            >
+              刷新
+            </Button>
+          </Stack>
         }
       />
 
@@ -363,6 +416,66 @@ export default function AppsPage() {
           <BindingGraph apps={filtered} bindings={bindingRows} />
         </Panel>
       ) : null}
+
+      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>注册 App</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="App 名称"
+              value={createName}
+              onChange={(event) => setCreateName(event.target.value)}
+              error={Boolean(createError)}
+              helperText={createError ?? "注册后会返回一次 API key，请立即保存。"}
+            />
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={createMultiagent}
+                  onChange={(event) => setCreateMultiagent(event.target.checked)}
+                />
+              }
+              label="Multi-agent"
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCreateOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={creating} onClick={() => void createApp()}>
+            {creating ? "注册中…" : "注册"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(credentials)} onClose={() => setCredentials(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>App 凭据 · 只显示一次</DialogTitle>
+        <DialogContent>
+          {credentials ? (
+            <Stack spacing={2} sx={{ mt: 1 }}>
+              <Alert severity="warning">
+                API key 不会再次显示。请立即写入 App 的凭据文件或 secret 管理。
+              </Alert>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Typography variant="body2" sx={{ minWidth: 80 }}>App ID</Typography>
+                <Typography variant="body2" className="mono">{credentials.app.app_id}</Typography>
+                <CopyButton value={credentials.app.app_id} label="复制 App ID" />
+              </Stack>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Typography variant="body2" sx={{ minWidth: 80 }}>API Key</Typography>
+                <Typography variant="body2" className="mono" sx={{ wordBreak: "break-all" }}>
+                  {credentials.apiKey}
+                </Typography>
+                <CopyButton value={credentials.apiKey} label="复制 API key" />
+              </Stack>
+            </Stack>
+          ) : null}
+        </DialogContent>
+        <DialogActions>
+          <Button variant="contained" onClick={() => setCredentials(null)}>我已保存</Button>
+        </DialogActions>
+      </Dialog>
 
       <ProbeDialog
         open={probeOpen}
