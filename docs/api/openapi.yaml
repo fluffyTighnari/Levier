@@ -1307,6 +1307,27 @@ paths:
                 $ref: '#/components/schemas/Runtime'
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtimes/import:
+    post:
+      summary: Import an allowlisted host directory into a managed workspace
+      operationId: importAdminRuntime
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeImportRequest'
+      responses:
+        "201":
+          description: Imported Runtime and copy counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimeImportResponse'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runtimes/adopt:
     post:
       summary: Adopt an observed Runtime into an editable managed workspace
@@ -3093,6 +3114,28 @@ components:
         description:
           type: string
           maxLength: 500
+    AdminRuntimeImportRequest:
+      type: object
+      required: [name, source_path]
+      properties:
+        name:
+          type: string
+        source_path:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+    AdminRuntimeImportResponse:
+      type: object
+      required: [runtime, imported_files, skipped_files]
+      properties:
+        runtime:
+          $ref: '#/components/schemas/Runtime'
+        imported_files:
+          type: integer
+        skipped_files:
+          type: integer
     AdminRuntimeAdoptRequest:
       type: object
       required: [name]

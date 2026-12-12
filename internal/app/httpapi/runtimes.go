@@ -18,6 +18,7 @@ import (
 
 	"github.com/fluffyTighnari/levier/internal/ops/assistant"
 	"github.com/fluffyTighnari/levier/internal/ops/runtimecontainer"
+	"github.com/fluffyTighnari/levier/internal/ops/runtimeimport"
 	"github.com/fluffyTighnari/levier/internal/ops/runtimeproject"
 	"github.com/fluffyTighnari/levier/internal/ops/workspace"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
@@ -95,6 +96,21 @@ type AdminRuntimeCloneRequest struct {
 	NewName     string `json:"new_name"`
 	DisplayName string `json:"display_name,omitempty"`
 	Description string `json:"description,omitempty"`
+}
+
+// AdminRuntimeImportRequest imports an allowlisted host directory.
+type AdminRuntimeImportRequest struct {
+	Name        string `json:"name"`
+	SourcePath  string `json:"source_path"`
+	DisplayName string `json:"display_name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// AdminRuntimeImportResponse reports the imported Runtime and copy counts.
+type AdminRuntimeImportResponse struct {
+	Runtime       runtimestore.Runtime `json:"runtime"`
+	ImportedFiles int                  `json:"imported_files"`
+	SkippedFiles  int                  `json:"skipped_files"`
 }
 
 func (s *Server) runtimeStore() (RuntimeStore, bool) {
@@ -459,6 +475,107 @@ func (s *Server) handleAdminRuntimeClone(w http.ResponseWriter, r *http.Request)
 	}
 	s.logAdminAction(r, "runtime.clone", "runtime", created.RuntimeName, "source", source.RuntimeName)
 	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) handleAdminRuntimeImport(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	manager, ok := s.workspaceManager()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
+		return
+	}
+	revisions, ok := s.revisionStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime revisions are not configured", false)
+		return
+	}
+	var request AdminRuntimeImportRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	request.Name = strings.ToLower(strings.TrimSpace(request.Name))
+	request.SourcePath = strings.TrimSpace(request.SourcePath)
+	source, err := runtimeimport.ResolveSource(request.SourcePath, s.cfg.RuntimeImportRoots)
+	if errors.Is(err, runtimeimport.ErrImportDisabled) {
+		writeErrorCode(w, errs.CodeNotImplemented, "host path import is not configured", false)
+		return
+	}
+	if err != nil {
+		writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
+		return
+	}
+	if s.runtimeNameInUse(r.Context(), request.Name) {
+		writeErrorCode(w, errs.CodeRuntimeExists, "a runtime with this name already exists", false)
+		return
+	}
+	executionKind := runtimestore.ExecutionRunner
+	if containers, ok := s.runtimeContainer(); ok && containers.Enabled() {
+		executionKind = runtimestore.ExecutionContainer
+	}
+	created, err := store.CreateRuntime(r.Context(), runtimestore.CreateRuntimeInput{
+		Name:          request.Name,
+		DisplayName:   request.DisplayName,
+		Description:   request.Description,
+		SourceKind:    runtimestore.SourceManaged,
+		ExecutionKind: executionKind,
+		WorkspaceKind: runtimestore.WorkspaceManagedRoot,
+	})
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	cleanup := func() {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+	}
+	if err := manager.EnsureWorkspace(created.RuntimeName); err != nil {
+		cleanup()
+		writeWorkspaceError(w, err)
+		return
+	}
+	summary, err := runtimeimport.ImportDirectory(source, created.RuntimeName, manager)
+	if err != nil {
+		cleanup()
+		if errors.Is(err, runtimeimport.ErrNoImportableFiles) {
+			writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
+			return
+		}
+		writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
+		return
+	}
+	actorIP, actorNickname := s.bindingActor(r)
+	if err := s.ensureInitialRevision(r.Context(), created, manager, revisions, "Imported from "+request.SourcePath, revisionActor(actorIP, actorNickname)); err != nil {
+		cleanup()
+		writeErrorCode(w, errs.CodeInternal, "create imported runtime revision failed", true)
+		return
+	}
+	created, err = store.GetRuntime(r.Context(), created.RuntimeName)
+	if err != nil {
+		cleanup()
+		writeRuntimeError(w, err)
+		return
+	}
+	if containers, ok := s.runtimeContainer(); ok && containers.Enabled() && created.ExecutionKind == runtimestore.ExecutionContainer {
+		if _, err := containers.Ensure(r.Context(), created); err != nil {
+			cleanup()
+			writeErrorCode(w, errs.CodeRuntimeContainerFailed, err.Error(), true)
+			return
+		}
+	}
+	s.logAdminAction(r, "runtime.import", "runtime", created.RuntimeName, "source", request.SourcePath,
+		"imported_files", summary.ImportedFiles, "skipped_files", summary.SkippedFiles)
+	writeJSON(w, http.StatusCreated, AdminRuntimeImportResponse{
+		Runtime:       created,
+		ImportedFiles: summary.ImportedFiles,
+		SkippedFiles:  summary.SkippedFiles,
+	})
 }
 
 func (s *Server) handleAdminRuntimeAssist(w http.ResponseWriter, r *http.Request) {

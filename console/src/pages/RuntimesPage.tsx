@@ -6,6 +6,7 @@ import {
   DeleteOutlineOutlined,
   DnsOutlined,
   EditOutlined,
+  FileUploadOutlined,
   FolderOpenOutlined,
   LinkOutlined,
   MemoryOutlined,
@@ -100,6 +101,12 @@ export default function RuntimesPage() {
   const [cloneDescription, setCloneDescription] = useState("");
   const [cloneError, setCloneError] = useState<string | null>(null);
   const [cloning, setCloning] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importName, setImportName] = useState("");
+  const [importSource, setImportSource] = useState("");
+  const [importDescription, setImportDescription] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const bindings = useApi<AdminAppBindingListResponse>(
     (signal) => getJSON("/admin/app-bindings", signal),
     [],
@@ -233,6 +240,33 @@ export default function RuntimesPage() {
       setCloneError(error instanceof Error ? error.message : "克隆 Runtime 失败");
     } finally {
       setCloning(false);
+    }
+  };
+
+  const importRuntime = async () => {
+    const name = importName.trim();
+    const source = importSource.trim();
+    if (!name || !source) {
+      setImportError("请输入 Runtime 名称和源路径。");
+      return;
+    }
+    setImporting(true);
+    setImportError(null);
+    try {
+      await postJSON("/admin/runtimes/import", {
+        name,
+        source_path: source,
+        description: importDescription.trim()
+      });
+      setImportOpen(false);
+      setImportName("");
+      setImportSource("");
+      setImportDescription("");
+      runtimes.reload();
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "导入 Runtime 失败");
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -499,6 +533,20 @@ export default function RuntimesPage() {
             <Button
               variant="outlined"
               size="small"
+              startIcon={<FileUploadOutlined />}
+              onClick={() => {
+                setImportName("");
+                setImportSource("");
+                setImportDescription("");
+                setImportError(null);
+                setImportOpen(true);
+              }}
+            >
+              导入 Runtime
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
               startIcon={<RefreshIcon />}
               onClick={() => {
                 daemons.reload();
@@ -743,6 +791,46 @@ export default function RuntimesPage() {
           <Button onClick={() => setCreateOpen(false)}>取消</Button>
           <Button variant="contained" disabled={creating} onClick={() => void createRuntime()}>
             {creating ? "创建中…" : "创建"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={importOpen} onClose={() => setImportOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>从宿主路径导入 Runtime</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="Runtime 名称"
+              placeholder="my-runtime"
+              value={importName}
+              onChange={(event) => setImportName(event.target.value)}
+              helperText="名称会成为新的 managed Runtime。"
+            />
+            <TextField
+              fullWidth
+              label="源路径"
+              placeholder="/data/imports/my-runtime"
+              value={importSource}
+              onChange={(event) => setImportSource(event.target.value)}
+              helperText="必须位于管理员配置的 import_roots 下；Compose 默认挂载 /data/imports。"
+            />
+            <TextField
+              fullWidth
+              label="说明（可选）"
+              multiline
+              minRows={2}
+              value={importDescription}
+              onChange={(event) => setImportDescription(event.target.value)}
+            />
+            {importError ? <Alert severity="error">{importError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImportOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={importing} onClick={() => void importRuntime()}>
+            {importing ? "导入中…" : "导入"}
           </Button>
         </DialogActions>
       </Dialog>

@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -1025,6 +1025,44 @@ workspace，任意 Runtime（包括内置 echo/react）可以克隆成新的托�
 - 空闲回收粒度是 reconcile interval（30 秒）。
 - Workspace 容器停止后再次打开终端会重新创建。
 - 多控制面仍需要 leader election。
+
+#### M6.12 受控宿主路径导入（2026-12-11）
+
+**结果**：管理员可以把 allowlist 宿主目录导入为新的 managed Runtime，而不是做实时
+bind mount。导入后源码进入 managed workspace，继续使用 revision、终端和容器流程。
+
+**改动**
+
+- 配置：
+  - `runtime.import_roots` / `LEVIER_RUNTIME_CONTAINER_IMPORT_ROOTS`。
+  - Compose 把 `./data/imports` 只读挂载到 `/data/imports`，并默认作为导入根。
+- 新增 `POST /admin/runtimes/import`：
+  - `source_path` 必须位于 allowlist 根下，且不能是根目录本身；
+  - 复制 UTF-8 文本文件到 `data/workspaces/<name>/current`；
+  - 跳过隐藏文件、`.git`、`.venv`、`node_modules` 等生成目录、符号链接和二进制文件；
+  - 创建 canonical Runtime、初始 revision；容器执行开启时启动容器；
+  - 返回 `{runtime, imported_files, skipped_files}`。
+- Console Runtimes 页新增“导入 Runtime”对话框。
+- `workspace.IsIgnoredName` 统一导入时的忽略规则。
+
+**验证**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- 单元测试：
+  - allowlist 内通过、根目录/外部路径拒绝；
+  - 文本文件复制、`.git`/二进制跳过。
+- HTTP 测试：
+  - 201 导入并创建 active revision；
+  - 未配置导入根时返回 501；
+  - 外部路径返回 400。
+- 前端 typecheck、11 个 Runtimes 页用例通过。
+- 原有 echo smoke：PASS。
+
+**限制**
+
+- 导入是快照复制，不会持续同步外部目录；需要重新导入或后续显式 sync。
+- 非 UTF-8/二进制文件会跳过，超大文件/总量仍受 workspace 限制。
+- 宿主路径实时 bind mount 仍不支持，也不建议作为默认模式。
 
 ---
 

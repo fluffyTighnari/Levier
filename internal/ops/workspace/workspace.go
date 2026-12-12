@@ -499,6 +499,17 @@ func ValidateRuntimeName(name string) error {
 	return nil
 }
 
+// IsIgnoredName reports whether a source directory or file name should be
+// skipped when importing a host tree into a managed workspace.
+func IsIgnoredName(name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.HasPrefix(name, ".") {
+		return true
+	}
+	_, blocked := blockedDirs[strings.ToLower(name)]
+	return blocked
+}
+
 // NormalizePath validates a slash-separated workspace-relative path.
 func NormalizePath(raw string) (string, error) {
 	if raw != strings.TrimSpace(raw) {

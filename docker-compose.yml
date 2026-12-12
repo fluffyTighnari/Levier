@@ -61,6 +61,7 @@ services:
       LEVIER_RUNTIME_CONTAINER_NETWORK: levier-mvp_default
       LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT: ${LEVIER_RUNTIME_HOST_WORKSPACE_ROOT:-${PWD}/data/workspaces}
       LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT: ${LEVIER_RUNTIME_HOST_REVISION_ROOT:-${PWD}/data/revisions}
+      LEVIER_RUNTIME_CONTAINER_IMPORT_ROOTS: /data/imports
       LEVIER_SECRET_DEEPSEEK_API_KEY: ${LEVIER_SECRET_DEEPSEEK_API_KEY:-${DEEPSEEK_API_KEY:-}}
       LEVIER_SECRET_OPENAI_API_KEY: ${LEVIER_SECRET_OPENAI_API_KEY:-}
       LEVIER_SECRET_ANTHROPIC_API_KEY: ${LEVIER_SECRET_ANTHROPIC_API_KEY:-}
@@ -76,6 +77,9 @@ services:
       - ./data/workspaces:/data/workspaces
       - ./data/revisions:/data/revisions
       - ./data/approvals:/data/approvals
+      # Host-path import source roots. Read-only; the console copies files into
+      # the managed workspace before starting a Runtime.
+      - ./data/imports:/data/imports:ro
     # The Admin API stays on loopback. LAN clients use the console service
     # below, which injects the credential server-side.
     ports:

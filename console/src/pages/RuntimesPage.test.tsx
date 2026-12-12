@@ -200,4 +200,40 @@ describe("RuntimesPage", () => {
       })
     );
   });
+
+  it("imports an allowlisted host directory", async () => {
+    const fetchMock = installFetch(
+      withRuntimes({
+        "/admin/daemons": () => jsonResponse({ daemons: [] }),
+        "/admin/runtimes/import": () =>
+          jsonResponse(
+            {
+              runtime: { ...demoRuntime, runtime_name: "imported" },
+              imported_files: 2,
+              skipped_files: 1
+            },
+            201
+          )
+      })
+    );
+    renderWithRouter(<RuntimesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "导入 Runtime" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Runtime 名称"), "imported");
+    await userEvent.type(within(dialog).getByLabelText("源路径"), "/data/imports/repo");
+    await userEvent.click(within(dialog).getByRole("button", { name: "导入" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtimes/import",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          name: "imported",
+          source_path: "/data/imports/repo",
+          description: ""
+        })
+      })
+    );
+  });
 });

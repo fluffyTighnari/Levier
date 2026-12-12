@@ -799,6 +799,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtimes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import an allowlisted host directory into a managed workspace */
+        post: operations["importAdminRuntime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runtimes/adopt": {
         parameters: {
             query?: never;
@@ -1818,6 +1835,17 @@ export interface components {
             name: string;
             display_name?: string;
             description?: string;
+        };
+        AdminRuntimeImportRequest: {
+            name: string;
+            source_path: string;
+            display_name?: string;
+            description?: string;
+        };
+        AdminRuntimeImportResponse: {
+            runtime: components["schemas"]["Runtime"];
+            imported_files: number;
+            skipped_files: number;
         };
         AdminRuntimeAdoptRequest: {
             name: string;
@@ -3323,6 +3351,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Runtime"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    importAdminRuntime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Imported Runtime and copy counts */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimeImportResponse"];
                 };
             };
             default: components["responses"]["Error"];

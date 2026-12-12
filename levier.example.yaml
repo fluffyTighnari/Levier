@@ -146,6 +146,9 @@ runtime:
   # Absolute path on the Docker host that contains immutable <source_hash>
   # revision snapshots. Compose sets this from data/revisions.
   host_revision_root: ""
+  # Read-only roots allowed for POST /admin/runtimes/import. Empty disables
+  # host-path import. Compose mounts ./data/imports at /data/imports.
+  import_roots: []
   container_prefix: "levier-runtime-"
   instance_prefix: "runtime-"
   user: "65534:65534"

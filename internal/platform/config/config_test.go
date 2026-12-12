@@ -181,6 +181,7 @@ func TestApplyEnv(t *testing.T) {
 		"LEVIER_RUNTIME_CONTAINER_NETWORK":                "levier_default",
 		"LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT":    "D:/workspaces",
 		"LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT":     "D:/revisions",
+		"LEVIER_RUNTIME_CONTAINER_IMPORT_ROOTS":           "D:/imports,/srv/imports",
 		"LEVIER_RUNTIME_CONTAINER_MEMORY_BYTES":           "268435456",
 		"LEVIER_RUNTIME_CONTAINER_NANO_CPUS":              "500000000",
 		"LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT":             "128",
@@ -236,6 +237,8 @@ func TestApplyEnv(t *testing.T) {
 		cfg.Runtime.GatewayAddr != "levier:9090" || cfg.Runtime.Token != "runtime-token" ||
 		cfg.Runtime.Network != "levier_default" || cfg.Runtime.HostWorkspaceRoot != "D:/workspaces" ||
 		cfg.Runtime.HostRevisionRoot != "D:/revisions" ||
+		len(cfg.Runtime.ImportRoots) != 2 || cfg.Runtime.ImportRoots[0] != "D:/imports" ||
+		cfg.Runtime.ImportRoots[1] != "/srv/imports" ||
 		cfg.Runtime.MemoryBytes != 268435456 || cfg.Runtime.NanoCPUs != 500000000 ||
 		cfg.Runtime.PIDsLimit != 128 || cfg.Runtime.WorkspaceMemoryBytes != 536870912 ||
 		cfg.Runtime.WorkspaceNanoCPUs != 250000000 || cfg.Runtime.WorkspacePIDsLimit != 64 ||

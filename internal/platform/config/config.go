@@ -54,6 +54,7 @@ type RuntimeConfig struct {
 	Network              string   `yaml:"network"`
 	HostWorkspaceRoot    string   `yaml:"host_workspace_root"`
 	HostRevisionRoot     string   `yaml:"host_revision_root"`
+	ImportRoots          []string `yaml:"import_roots"`
 	ContainerPrefix      string   `yaml:"container_prefix"`
 	InstancePrefix       string   `yaml:"instance_prefix"`
 	User                 string   `yaml:"user"`
@@ -541,6 +542,9 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_NETWORK", &cfg.Runtime.Network)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT", &cfg.Runtime.HostWorkspaceRoot)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT", &cfg.Runtime.HostRevisionRoot)
+	if value, ok := lookupEnv(lookup, "LEVIER_RUNTIME_CONTAINER_IMPORT_ROOTS"); ok {
+		cfg.Runtime.ImportRoots = splitList(value)
+	}
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_PREFIX", &cfg.Runtime.ContainerPrefix)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_INSTANCE_PREFIX", &cfg.Runtime.InstancePrefix)
 	stringOverride(lookup, "LEVIER_RUNTIME_CONTAINER_USER", &cfg.Runtime.User)

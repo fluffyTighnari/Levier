@@ -11,6 +11,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -376,6 +378,81 @@ func TestRuntimeAdoptAndClone(t *testing.T) {
 	if err != nil || !strings.Contains(file.Content, "async def run") {
 		t.Fatalf("cloned file = %+v, %v", file, err)
 	}
+}
+
+func TestRuntimeImportAPI(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "repo")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatalf("mkdir source: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "runtime.py"), []byte("print('imported')\n"), 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+	manager, err := workspace.New(t.TempDir(), workspace.Options{})
+	if err != nil {
+		t.Fatalf("workspace.New() error = %v", err)
+	}
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
+		AdminToken:         "admin-token",
+		Workspace:          manager,
+		Revisions:          &fakeRevisionStore{},
+		Runtimes:           newFakeCanonicalRuntimeStore(),
+		RuntimeImportRoots: []string{root},
+	})
+	httpServer := httptest.NewServer(server.Handler())
+	defer httpServer.Close()
+
+	body, _ := json.Marshal(map[string]string{
+		"name": "imported", "source_path": source, "description": "imported runtime",
+	})
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/import", "admin-token", body)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("import status = %d", resp.StatusCode)
+	}
+	var imported AdminRuntimeImportResponse
+	if err := json.NewDecoder(resp.Body).Decode(&imported); err != nil {
+		t.Fatalf("decode import: %v", err)
+	}
+	resp.Body.Close()
+	if imported.Runtime.RuntimeName != "imported" || imported.Runtime.ActiveRevisionID == "" ||
+		imported.ImportedFiles != 1 || imported.SkippedFiles != 0 {
+		t.Fatalf("imported = %+v", imported)
+	}
+	file, err := manager.ReadFile("imported", "runtime.py")
+	if err != nil || file.Content != "print('imported')\n" {
+		t.Fatalf("imported file = %+v, %v", file, err)
+	}
+
+	outside, _ := json.Marshal(map[string]string{
+		"name": "outside", "source_path": t.TempDir(),
+	})
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/import", "admin-token", outside)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("outside import status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+}
+
+func TestRuntimeImportRequiresRoots(t *testing.T) {
+	manager, err := workspace.New(t.TempDir(), workspace.Options{})
+	if err != nil {
+		t.Fatalf("workspace.New() error = %v", err)
+	}
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
+		AdminToken: "admin-token",
+		Workspace:  manager,
+		Revisions:  &fakeRevisionStore{},
+		Runtimes:   newFakeCanonicalRuntimeStore(),
+	})
+	httpServer := httptest.NewServer(server.Handler())
+	defer httpServer.Close()
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/import", "admin-token",
+		[]byte(`{"name":"demo","source_path":"/tmp/demo"}`))
+	if resp.StatusCode != http.StatusNotImplemented {
+		t.Fatalf("import without roots status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
 }
 
 func TestRuntimeContainerAPI(t *testing.T) {

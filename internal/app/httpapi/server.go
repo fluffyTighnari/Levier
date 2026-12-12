@@ -180,6 +180,7 @@ type Config struct {
 	SandboxTasks         SandboxTaskStore
 	Runtimes             RuntimeStore
 	RuntimeContainers    RuntimeContainerManager
+	RuntimeImportRoots   []string
 	Assistant            RuntimeAssistant
 }
 
@@ -329,6 +330,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/runtimes", s.handleAdminRuntimeList)
 	s.mux.HandleFunc("POST /admin/runtimes", s.handleAdminRuntimeCreate)
 	s.mux.HandleFunc("POST /admin/runtimes/adopt", s.handleAdminRuntimeAdopt)
+	s.mux.HandleFunc("POST /admin/runtimes/import", s.handleAdminRuntimeImport)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}", s.handleAdminRuntimeGet)
 	s.mux.HandleFunc("DELETE /admin/runtimes/{name}", s.handleAdminRuntimeDelete)
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/clone", s.handleAdminRuntimeClone)

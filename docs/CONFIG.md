@@ -444,6 +444,7 @@ data/revisions/<source_hash>/
 | `runtime.network` | `LEVIER_RUNTIME_CONTAINER_NETWORK` | string | 空 | 容器加入的网络 |
 | `runtime.host_workspace_root` | `LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT` | path | 空 | Docker 宿主上的 `data/workspaces` 绝对路径 |
 | `runtime.host_revision_root` | `LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT` | path | 空 | Docker 宿主上的 `data/revisions` 绝对路径 |
+| `runtime.import_roots` | `LEVIER_RUNTIME_CONTAINER_IMPORT_ROOTS` | string list | 空 | 允许导入的宿主目录根；空表示禁用导入 |
 | `runtime.container_prefix` | `LEVIER_RUNTIME_CONTAINER_PREFIX` | string | `levier-runtime-` | 容器名前缀 |
 | `runtime.instance_prefix` | `LEVIER_RUNTIME_CONTAINER_INSTANCE_PREFIX` | string | `runtime-` | daemon instance id 前缀 |
 | `runtime.user` | `LEVIER_RUNTIME_CONTAINER_USER` | string | `65534:65534` | 容器运行用户 |
@@ -501,6 +502,15 @@ Runtime 容器优先使用 `.venv/bin/python`；如果 venv 无法 import `levie
 
 Workspace 容器默认在 30 分钟无终端输入后自动停止（`workspace_idle_timeout`）；
 `runtime_containers.last_used_at` 记录最近活动。Runtime 容器不参与空闲回收。
+
+**宿主路径导入**
+
+`runtime.import_roots` 是只读 allowlist。Console 的“导入 Runtime”只接受这些根目录下的
+子目录，把文本文件复制到 managed workspace，然后创建 canonical Runtime 和初始 revision。
+它不是实时 bind mount；导入后继续使用 workspace/revision/容器流程。
+
+Compose 默认把 `./data/imports` 只读挂载到 `/data/imports`，并把
+`LEVIER_RUNTIME_CONTAINER_IMPORT_ROOTS` 设为 `/data/imports`。
 
 ---
 
