@@ -45,21 +45,25 @@ type Config struct {
 // The workspace remains the source of truth; the container only runs a revision
 // of it.
 type RuntimeConfig struct {
-	Enabled           bool   `yaml:"enabled"`
-	Image             string `yaml:"image"`
-	GatewayAddr       string `yaml:"gateway_addr"`
-	Token             string `yaml:"token"`
-	DockerHost        string `yaml:"docker_host"`
-	DockerAPIVersion  string `yaml:"docker_api_version"`
-	Network           string `yaml:"network"`
-	HostWorkspaceRoot string `yaml:"host_workspace_root"`
-	HostRevisionRoot  string `yaml:"host_revision_root"`
-	ContainerPrefix   string `yaml:"container_prefix"`
-	InstancePrefix    string `yaml:"instance_prefix"`
-	User              string `yaml:"user"`
-	MemoryBytes       int64  `yaml:"memory_bytes"`
-	NanoCPUs          int64  `yaml:"nano_cpus"`
-	PIDsLimit         int64  `yaml:"pids_limit"`
+	Enabled              bool     `yaml:"enabled"`
+	Image                string   `yaml:"image"`
+	GatewayAddr          string   `yaml:"gateway_addr"`
+	Token                string   `yaml:"token"`
+	DockerHost           string   `yaml:"docker_host"`
+	DockerAPIVersion     string   `yaml:"docker_api_version"`
+	Network              string   `yaml:"network"`
+	HostWorkspaceRoot    string   `yaml:"host_workspace_root"`
+	HostRevisionRoot     string   `yaml:"host_revision_root"`
+	ContainerPrefix      string   `yaml:"container_prefix"`
+	InstancePrefix       string   `yaml:"instance_prefix"`
+	User                 string   `yaml:"user"`
+	MemoryBytes          int64    `yaml:"memory_bytes"`
+	NanoCPUs             int64    `yaml:"nano_cpus"`
+	PIDsLimit            int64    `yaml:"pids_limit"`
+	WorkspaceMemoryBytes int64    `yaml:"workspace_memory_bytes"`
+	WorkspaceNanoCPUs    int64    `yaml:"workspace_nano_cpus"`
+	WorkspacePIDsLimit   int64    `yaml:"workspace_pids_limit"`
+	WorkspaceIdleTimeout Duration `yaml:"workspace_idle_timeout"`
 }
 
 // WorkspaceConfig configures the on-disk Runtime editing workspace.
@@ -294,13 +298,17 @@ func Default() Config {
 			MaxDepth:      16,
 		},
 		Runtime: RuntimeConfig{
-			Image:           "levier-runtime:dev",
-			ContainerPrefix: "levier-runtime-",
-			InstancePrefix:  "runtime-",
-			User:            "65534:65534",
-			MemoryBytes:     512 << 20,
-			NanoCPUs:        1_000_000_000,
-			PIDsLimit:       256,
+			Image:                "levier-runtime:dev",
+			ContainerPrefix:      "levier-runtime-",
+			InstancePrefix:       "runtime-",
+			User:                 "65534:65534",
+			MemoryBytes:          512 << 20,
+			NanoCPUs:             1_000_000_000,
+			PIDsLimit:            256,
+			WorkspaceMemoryBytes: 1 << 30,
+			WorkspaceNanoCPUs:    1_000_000_000,
+			WorkspacePIDsLimit:   256,
+			WorkspaceIdleTimeout: Duration(30 * time.Minute),
 		},
 		Log: LogConfig{
 			Level:  "info",
@@ -543,6 +551,18 @@ func ApplyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		return err
 	}
 	if err := int64Override(lookup, "LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT", &cfg.Runtime.PIDsLimit); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_RUNTIME_CONTAINER_WORKSPACE_MEMORY_BYTES", &cfg.Runtime.WorkspaceMemoryBytes); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_RUNTIME_CONTAINER_WORKSPACE_NANO_CPUS", &cfg.Runtime.WorkspaceNanoCPUs); err != nil {
+		return err
+	}
+	if err := int64Override(lookup, "LEVIER_RUNTIME_CONTAINER_WORKSPACE_PIDS_LIMIT", &cfg.Runtime.WorkspacePIDsLimit); err != nil {
+		return err
+	}
+	if err := durationOverride(lookup, "LEVIER_RUNTIME_CONTAINER_WORKSPACE_IDLE_TIMEOUT", &cfg.Runtime.WorkspaceIdleTimeout); err != nil {
 		return err
 	}
 	return nil
@@ -851,6 +871,12 @@ func (c Config) Validate() error {
 	}
 	if c.Runtime.MemoryBytes < 0 || c.Runtime.NanoCPUs < 0 || c.Runtime.PIDsLimit < 0 {
 		problems = append(problems, "runtime resource limits must not be negative")
+	}
+	if c.Runtime.WorkspaceMemoryBytes < 0 || c.Runtime.WorkspaceNanoCPUs < 0 || c.Runtime.WorkspacePIDsLimit < 0 {
+		problems = append(problems, "runtime workspace resource limits must not be negative")
+	}
+	if c.Runtime.WorkspaceIdleTimeout.Std() < 0 {
+		problems = append(problems, "runtime workspace_idle_timeout must not be negative")
 	}
 	if c.Runtime.Enabled {
 		if strings.TrimSpace(c.Runtime.Image) == "" {

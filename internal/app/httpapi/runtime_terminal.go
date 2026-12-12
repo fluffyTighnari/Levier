@@ -104,6 +104,7 @@ func (s *Server) serveRuntimeTerminal(
 		}
 		switch frame.Type {
 		case "input":
+			_ = containers.TouchWorkspace(ctx, runtime.RuntimeName)
 			if _, err := session.Write([]byte(frame.Data)); err != nil {
 				return
 			}

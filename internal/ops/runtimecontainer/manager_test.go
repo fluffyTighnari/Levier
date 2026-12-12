@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runtimestore"
@@ -158,6 +159,10 @@ func (f *fakeStateStore) ListContainerStates(context.Context) ([]runtimestore.Co
 	return append([]runtimestore.ContainerState(nil), f.states...), nil
 }
 
+func (f *fakeStateStore) TouchContainerState(context.Context, string, string) error {
+	return nil
+}
+
 func (f *fakeStateStore) DeleteContainerState(_ context.Context, runtimeName, role string) error {
 	f.deleted = append(f.deleted, runtimeName+"|"+role)
 	return nil
@@ -213,6 +218,52 @@ func TestReconcileRemovesOrphanContainers(t *testing.T) {
 	}
 	if len(deleted) != 1 || deleted[0] != "orphan-1" {
 		t.Fatalf("deleted = %v", deleted)
+	}
+}
+
+func TestReconcileStopsIdleWorkspace(t *testing.T) {
+	deleted := make([]string, 0)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/containers/json"):
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`[]`))
+		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/containers/levier-runtime-workspace-demo"):
+			deleted = append(deleted, "workspace")
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	state := &fakeStateStore{states: []runtimestore.ContainerState{{
+		RuntimeName: "demo", Role: "workspace", DesiredState: "running",
+		ActualState: "running", LastUsedAt: time.Now().Add(-time.Hour),
+	}}}
+	manager, err := New(server.URL, "v1.44", Options{
+		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:9090",
+		Token: "runtime-token", Network: "levier_default",
+		HostWorkspaceRoot: "host/workspaces", HostRevisionRoot: "host/revisions",
+		WorkspaceIdleTimeout: time.Minute,
+		Revisions:            fakeRevisionResolver{},
+		State:                state,
+		Runtimes: fakeRuntimeLister{runtimes: []runtimestore.Runtime{{
+			RuntimeName: "demo", ExecutionKind: runtimestore.ExecutionContainer, ActiveRevisionID: "rev-1",
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if err := manager.Reconcile(context.Background()); err != nil {
+		t.Fatalf("Reconcile() error = %v", err)
+	}
+	if len(deleted) != 1 || deleted[0] != "workspace" {
+		t.Fatalf("deleted = %v", deleted)
+	}
+	if len(state.states) != 1 || state.states[0].DesiredState != "stopped" {
+		t.Fatalf("state = %+v", state.states)
 	}
 }
 

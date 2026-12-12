@@ -450,6 +450,10 @@ data/revisions/<source_hash>/
 | `runtime.memory_bytes` | `LEVIER_RUNTIME_CONTAINER_MEMORY_BYTES` | int64 | 512 MiB | 内存上限 |
 | `runtime.nano_cpus` | `LEVIER_RUNTIME_CONTAINER_NANO_CPUS` | int64 | 1 CPU | CPU 上限 |
 | `runtime.pids_limit` | `LEVIER_RUNTIME_CONTAINER_PIDS_LIMIT` | int64 | 256 | PID 上限 |
+| `runtime.workspace_memory_bytes` | `LEVIER_RUNTIME_CONTAINER_WORKSPACE_MEMORY_BYTES` | int64 | 1 GiB | Workspace 容器内存上限 |
+| `runtime.workspace_nano_cpus` | `LEVIER_RUNTIME_CONTAINER_WORKSPACE_NANO_CPUS` | int64 | 1 CPU | Workspace 容器 CPU 上限 |
+| `runtime.workspace_pids_limit` | `LEVIER_RUNTIME_CONTAINER_WORKSPACE_PIDS_LIMIT` | int64 | 256 | Workspace 容器 PID 上限 |
+| `runtime.workspace_idle_timeout` | `LEVIER_RUNTIME_CONTAINER_WORKSPACE_IDLE_TIMEOUT` | duration | `30m` | Workspace 容器空闲回收；0 关闭 |
 
 Compose 使用 `docker-socket-proxy`，只开放容器、镜像、卷、网络和 POST/DELETE，
 以及 workspace 终端需要的 exec。托管容器挂载：
@@ -494,6 +498,9 @@ Runtime 容器优先使用 `.venv/bin/python`；如果 venv 无法 import `levie
   - Runtime 已删除或不存在于 canonical 表：清理容器和状态行；
   - 未知 `levier.managed=runtime` 容器：清理。
 - 多控制面部署需要额外 leader election，当前实现假设单控制面实例。
+
+Workspace 容器默认在 30 分钟无终端输入后自动停止（`workspace_idle_timeout`）；
+`runtime_containers.last_used_at` 记录最近活动。Runtime 容器不参与空闲回收。
 
 ---
 

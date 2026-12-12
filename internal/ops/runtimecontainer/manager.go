@@ -34,6 +34,7 @@ type RevisionResolver interface {
 type StateStore interface {
 	SetContainerState(ctx context.Context, state runtimestore.ContainerState) error
 	ListContainerStates(ctx context.Context) ([]runtimestore.ContainerState, error)
+	TouchContainerState(ctx context.Context, runtimeName, role string) error
 	DeleteContainerState(ctx context.Context, runtimeName, role string) error
 }
 
@@ -84,6 +85,10 @@ type Options struct {
 	MemoryBytes          int64
 	NanoCPUs             int64
 	PIDsLimit            int64
+	WorkspaceMemoryBytes int64
+	WorkspaceNanoCPUs    int64
+	WorkspacePIDsLimit   int64
+	WorkspaceIdleTimeout time.Duration
 	Revisions            RevisionResolver
 	State                StateStore
 	Runtimes             RuntimeLister
@@ -152,6 +157,15 @@ func New(dockerHost, dockerAPIVersion string, opts Options) (*Manager, error) {
 	}
 	if opts.PIDsLimit <= 0 {
 		opts.PIDsLimit = 256
+	}
+	if opts.WorkspaceMemoryBytes <= 0 {
+		opts.WorkspaceMemoryBytes = 1 << 30
+	}
+	if opts.WorkspaceNanoCPUs <= 0 {
+		opts.WorkspaceNanoCPUs = 1_000_000_000
+	}
+	if opts.WorkspacePIDsLimit <= 0 {
+		opts.WorkspacePIDsLimit = 256
 	}
 	provider, err := sandbox.NewDockerProvider(sandbox.DockerConfig{
 		Host:       dockerHost,
@@ -307,9 +321,9 @@ func (m *Manager) EnsureWorkspace(ctx context.Context, runtime runtimestore.Runt
 		Mounts: []sandbox.ContainerMount{{
 			Type: "bind", Source: hostWorkspace, Target: WorkspacePath,
 		}},
-		MemoryBytes:    m.opts.MemoryBytes,
-		NanoCPUs:       m.opts.NanoCPUs,
-		PIDsLimit:      m.opts.PIDsLimit,
+		MemoryBytes:    m.opts.WorkspaceMemoryBytes,
+		NanoCPUs:       m.opts.WorkspaceNanoCPUs,
+		PIDsLimit:      m.opts.WorkspacePIDsLimit,
 		ReadonlyRootfs: true,
 		Tmpfs:          map[string]string{"/tmp": "rw,nosuid,nodev,size=512m"},
 		NetworkMode:    m.opts.Network,
@@ -335,6 +349,7 @@ func (m *Manager) Terminal(ctx context.Context, runtime runtimestore.Runtime, co
 	if _, err := m.EnsureWorkspace(ctx, runtime); err != nil {
 		return nil, err
 	}
+	_ = m.TouchWorkspace(ctx, runtime.RuntimeName)
 	session, err := m.provider.StartExec(ctx, m.workspaceContainerName(runtime.RuntimeName),
 		[]string{"/bin/sh"}, map[string]string{
 			"HOME": "/tmp",
@@ -344,6 +359,17 @@ func (m *Manager) Terminal(ctx context.Context, runtime runtimestore.Runtime, co
 		return nil, fmt.Errorf("runtimecontainer: terminal %s: %w", runtime.RuntimeName, err)
 	}
 	return session, nil
+}
+
+// TouchWorkspace marks workspace activity, delaying idle reaping.
+func (m *Manager) TouchWorkspace(ctx context.Context, runtimeName string) error {
+	if !m.Enabled() {
+		return ErrDisabled
+	}
+	if m.opts.State == nil {
+		return nil
+	}
+	return m.opts.State.TouchContainerState(ctx, runtimeName, "workspace")
 }
 
 // StopWorkspace force-removes the workspace container.
@@ -446,7 +472,11 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		workspaceState, hasWorkspace := stateMap[key(name, "workspace")]
 		if hasWorkspace {
 			if workspaceState.DesiredState == "running" {
-				if _, err := m.EnsureWorkspace(ctx, runtime); err != nil && firstErr == nil {
+				if m.opts.WorkspaceIdleTimeout > 0 &&
+					!workspaceState.LastUsedAt.IsZero() &&
+					time.Since(workspaceState.LastUsedAt) > m.opts.WorkspaceIdleTimeout {
+					_ = m.StopWorkspace(ctx, runtime.RuntimeName)
+				} else if _, err := m.EnsureWorkspace(ctx, runtime); err != nil && firstErr == nil {
 					firstErr = err
 				}
 			} else {

@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile 已实现（2026-12-11）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额已实现（2026-12-11）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -982,8 +982,49 @@ workspace，任意 Runtime（包括内置 echo/react）可以克隆成新的托�
 **限制**
 
 - 状态收敛是单控制面进程内的 goroutine；多控制面需要租约或 leader election。
-- Workspace 容器目前没有空闲回收；终端打开后保持运行直到删除 Runtime。
 - 没有独立的容器日志持久化；日志仍按需从 Docker 读取。
+
+#### M6.11 Workspace 空闲回收与资源配额（2026-12-11）
+
+**结果**：Workspace 容器在无终端活动一段时间后自动停止；Runtime 与 workspace 容器可以使用
+不同的 CPU/内存/PID 配额。
+
+**改动**
+
+- 迁移 `0039_runtime_container_idle.sql`：
+  - `runtime_containers.last_used_at`。
+  - `(role, last_used_at)` 索引。
+- 状态 API：
+  - `TouchContainerState` 更新 workspace 最近活动时间。
+  - `runtimecontainer.TouchWorkspace` 在终端连接和每次输入时调用。
+- Reconcile：
+  - Workspace `desired_state=running` 且超过 `workspace_idle_timeout` 未使用时，
+    自动 `StopWorkspace`，desired_state 变为 stopped。
+  - Runtime 容器不参与空闲回收。
+- 配置：
+  - `runtime.workspace_memory_bytes` 默认 1 GiB；
+  - `runtime.workspace_nano_cpus` 默认 1 CPU；
+  - `runtime.workspace_pids_limit` 默认 256；
+  - `runtime.workspace_idle_timeout` 默认 30m，0 表示关闭。
+- 对应 `LEVIER_RUNTIME_CONTAINER_WORKSPACE_*` 环境变量。
+
+**验证**
+
+- `go build ./...`、`go test ./...`、`go vet ./...` 通过。
+- 单元测试：reconcile 会将超过空闲阈值的 workspace 状态改为 stopped 并删除容器。
+- Docker 实测：
+  - Runtime 容器内存 512 MiB，workspace 容器内存 1 GiB。
+  - 终端连接/输入后 `last_used_at` 更新。
+  - 手动把 `last_used_at` 改为 2 小时前，30 秒 sweep 后 workspace 容器停止，
+    desired/actual 均为 stopped；Runtime 容器保持 running。
+  - 测试 Runtime 和容器已清理。
+- 原有 echo smoke：PASS。
+
+**限制**
+
+- 空闲回收粒度是 reconcile interval（30 秒）。
+- Workspace 容器停止后再次打开终端会重新创建。
+- 多控制面仍需要 leader election。
 
 ---
 

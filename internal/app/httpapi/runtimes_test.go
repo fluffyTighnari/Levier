@@ -325,6 +325,10 @@ func (f *fakeRuntimeContainerManager) Terminal(context.Context, runtimestore.Run
 	return nil, nil
 }
 
+func (f *fakeRuntimeContainerManager) TouchWorkspace(context.Context, string) error {
+	return nil
+}
+
 func (f *fakeRuntimeContainerManager) StopWorkspace(context.Context, string) error {
 	return nil
 }

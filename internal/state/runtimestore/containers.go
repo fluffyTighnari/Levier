@@ -20,6 +20,7 @@ type ContainerState struct {
 	ActualState  string    `json:"actual_state"`
 	LastError    string    `json:"last_error,omitempty"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	LastUsedAt   time.Time `json:"last_used_at"`
 }
 
 // SetContainerState upserts one managed container's desired state.
@@ -63,7 +64,7 @@ func (s *Store) ListContainerStates(ctx context.Context) ([]ContainerState, erro
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT runtime_name, role, desired_state, container_id, revision_id,
-		       actual_state, last_error, updated_at
+		       actual_state, last_error, updated_at, last_used_at
 		FROM runtime_containers
 		ORDER BY runtime_name, role
 	`)
@@ -77,7 +78,7 @@ func (s *Store) ListContainerStates(ctx context.Context) ([]ContainerState, erro
 		if err := rows.Scan(
 			&state.RuntimeName, &state.Role, &state.DesiredState,
 			&state.ContainerID, &state.RevisionID, &state.ActualState,
-			&state.LastError, &state.UpdatedAt,
+			&state.LastError, &state.UpdatedAt, &state.LastUsedAt,
 		); err != nil {
 			return nil, fmt.Errorf("runtimestore: scan container state: %w", err)
 		}
@@ -87,6 +88,22 @@ func (s *Store) ListContainerStates(ctx context.Context) ([]ContainerState, erro
 		return nil, fmt.Errorf("runtimestore: iterate container states: %w", err)
 	}
 	return states, nil
+}
+
+// TouchContainerState records activity for one managed container.
+func (s *Store) TouchContainerState(ctx context.Context, runtimeName, role string) error {
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("runtimestore: postgres pool is nil")
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE runtime_containers
+		SET last_used_at = now(), updated_at = now()
+		WHERE lower(runtime_name) = lower($1) AND role = $2
+	`, strings.TrimSpace(runtimeName), strings.TrimSpace(role))
+	if err != nil {
+		return fmt.Errorf("runtimestore: touch container state: %w", err)
+	}
+	return nil
 }
 
 // DeleteContainerState removes one managed container's state.

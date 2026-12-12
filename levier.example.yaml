@@ -152,6 +152,10 @@ runtime:
   memory_bytes: 536870912
   nano_cpus: 1000000000
   pids_limit: 256
+  workspace_memory_bytes: 1073741824
+  workspace_nano_cpus: 1000000000
+  workspace_pids_limit: 256
+  workspace_idle_timeout: "30m"
 
 # Offline data maintenance is disabled by default.
 # Enable it only when you are ready to run `levier maintenance prune --yes`.
