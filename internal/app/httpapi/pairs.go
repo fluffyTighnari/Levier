@@ -18,6 +18,7 @@ import (
 // RuntimePairStore is the App/Runtime routing pair subset.
 type RuntimePairStore interface {
 	UpsertAppRuntimePair(ctx context.Context, appID, runtimeName string, weight int) (register.AppRuntimePair, error)
+	UpdateAppRuntimePair(ctx context.Context, pairID string, weight *int, enabled *bool) (register.AppRuntimePair, error)
 	ListAppRuntimePairs(ctx context.Context, appID string) ([]register.AppRuntimePair, error)
 	GetAppRuntimePair(ctx context.Context, pairID string) (register.AppRuntimePair, error)
 	DeleteAppRuntimePair(ctx context.Context, pairID string) error
@@ -33,6 +34,12 @@ type AdminRuntimePairUpsertRequest struct {
 	AppID       string `json:"app_id"`
 	RuntimeName string `json:"runtime_name"`
 	Weight      int    `json:"weight,omitempty"`
+}
+
+// AdminRuntimePairUpdateRequest is PUT /admin/pairs/{pair_id}.
+type AdminRuntimePairUpdateRequest struct {
+	Weight  *int  `json:"weight,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
 }
 
 func (s *Server) pairStore() (RuntimePairStore, bool) {
@@ -79,6 +86,36 @@ func (s *Server) handleAdminUpsertRuntimePair(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.logAdminAction(r, "runtime_pair.upsert", "app_id", pair.AppID, "runtime", pair.RuntimeName)
+	writeJSON(w, http.StatusOK, pair)
+}
+
+func (s *Server) handleAdminUpdateRuntimePair(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.pairStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime pairs are not configured", false)
+		return
+	}
+	var request AdminRuntimePairUpdateRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	pair, err := store.UpdateAppRuntimePair(r.Context(), r.PathValue("pair_id"), request.Weight, request.Enabled)
+	if err != nil {
+		writeRuntimePairError(w, err)
+		return
+	}
+	attrs := []any{"pair_id", pair.PairID, "app_id", pair.AppID, "runtime", pair.RuntimeName}
+	if request.Weight != nil {
+		attrs = append(attrs, "weight", *request.Weight)
+	}
+	if request.Enabled != nil {
+		attrs = append(attrs, "enabled", *request.Enabled)
+	}
+	s.logAdminAction(r, "runtime_pair.update", attrs...)
 	writeJSON(w, http.StatusOK, pair)
 }
 

@@ -347,6 +347,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/app-bindings", s.handleAdminListAppBindings)
 	s.mux.HandleFunc("GET /admin/pairs", s.handleAdminListRuntimePairs)
 	s.mux.HandleFunc("POST /admin/pairs", s.handleAdminUpsertRuntimePair)
+	s.mux.HandleFunc("PUT /admin/pairs/{pair_id}", s.handleAdminUpdateRuntimePair)
 	s.mux.HandleFunc("DELETE /admin/pairs/{pair_id}", s.handleAdminDeleteRuntimePair)
 	s.mux.HandleFunc("POST /admin/pairs/{pair_id}/probe", s.handleAdminProbeRuntimePair)
 	s.mux.HandleFunc("POST "+APIPrefix+"/apps", s.handleUpdateApp)

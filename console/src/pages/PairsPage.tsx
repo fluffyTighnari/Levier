@@ -3,32 +3,37 @@ import { Link as RouterLink } from "react-router-dom";
 import {
   AddOutlined,
   DeleteOutlineOutlined,
+  EditOutlined,
   HubOutlined,
   NetworkCheckOutlined,
   PlayArrowOutlined,
-  Refresh as RefreshIcon
+  Refresh as RefreshIcon,
+  RocketLaunchOutlined
 } from "@mui/icons-material";
 import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
+  FormControlLabel,
   IconButton,
   InputLabel,
   MenuItem,
   Select,
   Stack,
+  Switch,
   TextField,
   Tooltip,
   Typography
 } from "@mui/material";
 
-import { ApiError, deleteJSON, getJSON, postJSON } from "../api/client";
+import { ApiError, deleteJSON, getJSON, postJSON, putJSON } from "../api/client";
 import type {
   AdminAppBindingListResponse,
   AdminDaemonListResponse,
@@ -41,6 +46,7 @@ import type {
 import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components/AsyncState";
 import DataTable, { type Column } from "../components/DataTable";
 import PageHeader from "../components/PageHeader";
+import PairLaunchDialog from "../components/PairLaunchDialog";
 import Panel from "../components/Panel";
 import ProbeDialog from "../components/ProbeDialog";
 import { useApi } from "../hooks/useApi";
@@ -85,8 +91,16 @@ export default function PairsPage() {
   const [runInput, setRunInput] = useState("pair connectivity test");
   const [runID, setRunID] = useState("");
   const [runStatus, setRunStatus] = useState("");
+  const [runRuntime, setRunRuntime] = useState("");
+  const [runViaRoute, setRunViaRoute] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [runBusy, setRunBusy] = useState(false);
+  const [editPair, setEditPair] = useState<AdminRuntimePair | null>(null);
+  const [editWeight, setEditWeight] = useState("1");
+  const [editEnabled, setEditEnabled] = useState(true);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [launchPair, setLaunchPair] = useState<AdminRuntimePair | null>(null);
 
   const appList = apps.data?.apps ?? [];
   const runtimeList = runtimes.data?.runtimes ?? [];
@@ -109,11 +123,16 @@ export default function PairsPage() {
     const terminal = new Set(["completed", "failed", "cancelled", "timeout"]);
     const poll = async () => {
       try {
-        const detail = await getJSON<{ status: string }>(`/api/v1/runs/${encodeURIComponent(runID)}`);
+        const detail = await getJSON<{ status: string; runtime_name?: string }>(
+          `/api/v1/runs/${encodeURIComponent(runID)}`
+        );
         if (cancelled) {
           return;
         }
         setRunStatus(detail.status);
+        if (detail.runtime_name) {
+          setRunRuntime(detail.runtime_name);
+        }
         if (terminal.has(detail.status)) {
           setRunBusy(false);
         }
@@ -140,18 +159,72 @@ export default function PairsPage() {
     setRunError(null);
     setRunStatus("queued");
     setRunID("");
+    setRunRuntime("");
     try {
-      const created = await postJSON<{ run_id: string; status: string }>("/api/v1/runs", {
+      const payload: Record<string, unknown> = {
         app_id: runPair.app_id,
-        runtime_name: runPair.runtime_name,
         input: [{ role: "user", content: runInput.trim() || "pair connectivity test" }],
         timeouts: { run_ms: 30000, tool_ms: 5000 }
-      });
+      };
+      if (!runViaRoute) {
+        payload.runtime_name = runPair.runtime_name;
+      }
+      const created = await postJSON<{ run_id: string; status: string }>("/api/v1/runs", payload);
       setRunID(created.run_id);
       setRunStatus(created.status);
     } catch (error) {
       setRunError(error instanceof Error ? error.message : "提交测试 Run 失败");
       setRunBusy(false);
+    }
+  };
+
+  const openTestRun = (pair: AdminRuntimePair) => {
+    setRunPair(pair);
+    setRunInput("pair connectivity test");
+    setRunID("");
+    setRunStatus("");
+    setRunRuntime("");
+    setRunViaRoute(false);
+    setRunError(null);
+    setRunBusy(false);
+  };
+
+  const openEdit = (pair: AdminRuntimePair) => {
+    setEditPair(pair);
+    setEditWeight(String(pair.weight));
+    setEditEnabled(pair.enabled);
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    if (!editPair) {
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await putJSON<AdminRuntimePair>(`/admin/pairs/${encodeURIComponent(editPair.pair_id)}`, {
+        weight: Math.max(1, Number(editWeight) || 1),
+        enabled: editEnabled
+      });
+      setEditPair(null);
+      pairs.reload();
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : "保存 pair 失败");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const setPairEnabled = async (pair: AdminRuntimePair, enabled: boolean) => {
+    setBusyPair(pair.pair_id);
+    try {
+      await putJSON<AdminRuntimePair>(`/admin/pairs/${encodeURIComponent(pair.pair_id)}`, { enabled });
+      pairs.reload();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "更新 pair 状态失败");
+    } finally {
+      setBusyPair("");
     }
   };
 
@@ -242,9 +315,23 @@ export default function PairsPage() {
       )
     },
     {
+      id: "enabled",
+      label: "启用",
+      width: 72,
+      render: (pair) => (
+        <Switch
+          size="small"
+          checked={pair.enabled}
+          disabled={busyPair === pair.pair_id}
+          onChange={(event) => void setPairEnabled(pair, event.target.checked)}
+          slotProps={{ input: { "aria-label": `启用 pair ${pair.app_name} ${pair.runtime_name}` } }}
+        />
+      )
+    },
+    {
       id: "weight",
       label: "权重",
-      width: 80,
+      width: 70,
       render: (pair) => <span className="mono">{pair.weight}</span>
     },
     {
@@ -268,12 +355,20 @@ export default function PairsPage() {
     {
       id: "actions",
       label: "操作",
-      width: 260,
+      width: 330,
       render: (pair) => (
         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Button
             size="small"
             variant="outlined"
+            startIcon={<RocketLaunchOutlined />}
+            onClick={() => setLaunchPair(pair)}
+          >
+            启动
+          </Button>
+          <Button
+            size="small"
+            variant="text"
             startIcon={<NetworkCheckOutlined />}
             disabled={probeLoading && probePair?.pair_id === pair.pair_id}
             onClick={() => void probe(pair)}
@@ -284,17 +379,19 @@ export default function PairsPage() {
             size="small"
             variant="text"
             startIcon={<PlayArrowOutlined />}
-            onClick={() => {
-              setRunPair(pair);
-              setRunInput("pair connectivity test");
-              setRunID("");
-              setRunStatus("");
-              setRunError(null);
-              setRunBusy(false);
-            }}
+            onClick={() => openTestRun(pair)}
           >
             测试
           </Button>
+          <Tooltip title="编辑权重和启用状态">
+            <IconButton
+              size="small"
+              onClick={() => openEdit(pair)}
+              aria-label={`编辑 pair ${pair.app_name} ${pair.runtime_name}`}
+            >
+              <EditOutlined fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <Tooltip title="删除 pair">
             <span>
               <IconButton
@@ -357,7 +454,7 @@ export default function PairsPage() {
 
       <Panel
         title="连接矩阵"
-        subtitle="点击格子添加/删除候选路由；默认绑定标记为“默认”。"
+        subtitle="点击格子添加/删除候选路由；已停用的格子点击可重新启用。默认绑定标记为“默认”。"
         sx={{ mb: 2 }}
       >
         {notConfigured ? (
@@ -416,14 +513,26 @@ export default function PairsPage() {
                       return (
                         <td key={key} align="center">
                           {pair ? (
-                            <Chip
-                              size="small"
-                              color="primary"
-                              variant={isDefault ? "filled" : "outlined"}
-                              label={isDefault ? "默认 + 候选" : "候选"}
-                              onClick={() => void togglePair(app.app_id, runtime.runtime_name)}
-                              disabled={busyPair === key}
-                            />
+                            <Tooltip title={pair.enabled ? "点击删除候选路由；可在下方停用" : "点击重新启用"}>
+                              <Chip
+                                size="small"
+                                color={pair.enabled ? "primary" : "default"}
+                                variant={isDefault && pair.enabled ? "filled" : "outlined"}
+                                label={
+                                  !pair.enabled
+                                    ? "已停用"
+                                    : isDefault
+                                      ? "默认 + 候选"
+                                      : "候选"
+                                }
+                                onClick={() =>
+                                  pair.enabled
+                                    ? void togglePair(app.app_id, runtime.runtime_name)
+                                    : void setPairEnabled(pair, true)
+                                }
+                                disabled={busyPair === key || busyPair === pair.pair_id}
+                              />
+                            </Tooltip>
                           ) : isDefault ? (
                             <Chip size="small" color="success" label="默认" />
                           ) : (
@@ -462,7 +571,7 @@ export default function PairsPage() {
             rows={pairList}
             getRowKey={(pair) => pair.pair_id}
             ariaLabel="Pair 列表"
-            minWidth={780}
+            minWidth={1060}
           />
         )}
       </Panel>
@@ -534,8 +643,23 @@ export default function PairsPage() {
               onChange={(event) => setRunInput(event.target.value)}
               disabled={runBusy}
             />
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={runViaRoute}
+                  onChange={(event) => setRunViaRoute(event.target.checked)}
+                  disabled={runBusy}
+                />
+              }
+              label="按 Pair 路由选择 Runtime（不指定 runtime_name）"
+            />
+            {runViaRoute ? (
+              <Alert severity="info">
+                控制面会按健康实例、权重和可用容量选择 Runtime，实际目标可能不是当前 Pair。
+              </Alert>
+            ) : null}
             {runStatus ? (
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
                 <Chip
                   size="small"
                   color={
@@ -547,12 +671,20 @@ export default function PairsPage() {
                   }
                   label={runStatus}
                 />
+                {runRuntime ? (
+                  <Chip size="small" variant="outlined" label={`Runtime: ${runRuntime}`} />
+                ) : null}
                 {runID ? (
                   <Button component={RouterLink} to={`/runs/${encodeURIComponent(runID)}`} size="small">
                     查看 Run
                   </Button>
                 ) : null}
               </Stack>
+            ) : null}
+            {runViaRoute && runRuntime && runRuntime !== runPair?.runtime_name ? (
+              <Alert severity="warning">
+                本次路由到了 {runRuntime}，不是当前 Pair 的 {runPair?.runtime_name}。
+              </Alert>
             ) : null}
             {runError ? <Alert severity="error">{runError}</Alert> : null}
           </Stack>
@@ -564,6 +696,61 @@ export default function PairsPage() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Dialog open={Boolean(editPair)} onClose={() => setEditPair(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          编辑 Pair · {editPair?.app_name} → {editPair?.runtime_name}
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              type="number"
+              label="权重"
+              value={editWeight}
+              onChange={(event) => setEditWeight(event.target.value)}
+              slotProps={{ htmlInput: { min: 1 } }}
+              helperText="权重越高越优先；只有高权重 Runtime 没有容量时才使用低权重。"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={editEnabled}
+                  onChange={(event) => setEditEnabled(event.target.checked)}
+                />
+              }
+              label="启用该候选路由"
+            />
+            {editError ? <Alert severity="error">{editError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditPair(null)}>取消</Button>
+          <Button variant="contained" disabled={editSaving} onClick={() => void saveEdit()}>
+            {editSaving ? "保存中…" : "保存"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <PairLaunchDialog
+        open={Boolean(launchPair)}
+        pair={launchPair}
+        runtime={
+          launchPair
+            ? runtimeList.find((runtime) => runtime.runtime_name === launchPair.runtime_name) ?? null
+            : null
+        }
+        onClose={() => {
+          setLaunchPair(null);
+          daemons.reload();
+          pairs.reload();
+        }}
+        onTestRun={(pair) => {
+          setLaunchPair(null);
+          openTestRun(pair);
+        }}
+      />
 
       <ProbeDialog
         open={probeOpen}

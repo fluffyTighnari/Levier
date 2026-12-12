@@ -125,6 +125,43 @@ func (r *Registry) ListAppRuntimePairs(ctx context.Context, appID string) ([]App
 	return pairs, nil
 }
 
+// UpdateAppRuntimePair updates the weight and/or enabled state of one pair.
+// Nil fields are left unchanged.
+func (r *Registry) UpdateAppRuntimePair(ctx context.Context, pairID string, weight *int, enabled *bool) (AppRuntimePair, error) {
+	if r == nil || r.pool == nil {
+		return AppRuntimePair{}, fmt.Errorf("register: postgres pool is nil")
+	}
+	pairID = strings.TrimSpace(pairID)
+	if pairID == "" {
+		return AppRuntimePair{}, ErrAppRuntimePairNotFound
+	}
+	if weight != nil && *weight <= 0 {
+		normalized := 1
+		weight = &normalized
+	}
+	pair, err := scanAppRuntimePair(r.pool.QueryRow(ctx, `
+		WITH updated AS (
+			UPDATE app_runtime_pairs
+			SET weight = COALESCE($2::int, weight),
+			    enabled = COALESCE($3::boolean, enabled),
+			    updated_at = now()
+			WHERE pair_id = $1
+			RETURNING pair_id, app_id, tenant_id, runtime_name, weight, enabled, created_at, updated_at
+		)
+		SELECT u.pair_id, u.app_id, a.name, u.tenant_id, u.runtime_name,
+		       u.weight, u.enabled, u.created_at, u.updated_at
+		FROM updated u
+		JOIN apps a ON a.app_id = u.app_id
+	`, pairID, weight, enabled))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AppRuntimePair{}, ErrAppRuntimePairNotFound
+	}
+	if err != nil {
+		return AppRuntimePair{}, fmt.Errorf("update app runtime pair: %w", err)
+	}
+	return pair, nil
+}
+
 // GetAppRuntimePair returns one pair by id.
 func (r *Registry) GetAppRuntimePair(ctx context.Context, pairID string) (AppRuntimePair, error) {
 	if r == nil || r.pool == nil {

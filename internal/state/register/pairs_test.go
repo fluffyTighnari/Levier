@@ -29,6 +29,20 @@ func TestAppRuntimePairs(t *testing.T) {
 	if err != nil || updated.PairID != pair.PairID || updated.Weight != 5 {
 		t.Fatalf("updated = %+v, %v", updated, err)
 	}
+	weight := 9
+	disabled := false
+	updated, err = registry.UpdateAppRuntimePair(ctx, pair.PairID, &weight, &disabled)
+	if err != nil || updated.Weight != 9 || updated.Enabled {
+		t.Fatalf("UpdateAppRuntimePair() = %+v, %v", updated, err)
+	}
+	enabled := true
+	updated, err = registry.UpdateAppRuntimePair(ctx, pair.PairID, nil, &enabled)
+	if err != nil || updated.Weight != 9 || !updated.Enabled {
+		t.Fatalf("UpdateAppRuntimePair(enable) = %+v, %v", updated, err)
+	}
+	if _, err := registry.UpdateAppRuntimePair(ctx, "missing", &weight, nil); !errors.Is(err, ErrAppRuntimePairNotFound) {
+		t.Fatalf("missing pair update error = %v", err)
+	}
 	second, err := registry.UpsertAppRuntimePair(ctx, app.AppID, "react1", 1)
 	if err != nil {
 		t.Fatalf("UpsertAppRuntimePair(second) error = %v", err)

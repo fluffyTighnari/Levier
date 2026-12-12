@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces 已实现（2026-12-12）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动已实现（2026-12-12）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -1138,6 +1138,44 @@ bind mount。导入后源码进入 managed workspace，继续使用 revision、�
 
 - Traces 页面依赖 Run 的 `trace_id` 过滤；跨服务 span 级链路尚未接入。
 - Local Tools 页面尚未实现。
+
+---
+
+### M6.15 Pair 编辑与一键启动
+
+**结果**：Pair 不再只能添加/删除；可以编辑权重、启用/停用，并且能从 Pair 页一键启动
+容器 Runtime、等待 daemon 健康、执行 Probe，再提交测试 Run。
+
+**改动**
+
+- `PUT /admin/pairs/{pair_id}`：
+  - 部分更新 `weight`、`enabled`。
+  - 未传字段保持不变。
+- `register.Registry` 新增 `UpdateAppRuntimePair`。
+- Console Pairs 页面：
+  - Pair 列表新增启用开关和编辑对话框。
+  - 停用的 Pair 在连接矩阵中显示为“已停用”，路由自动跳过。
+  - 新增“启动”流程：
+    1. 容器 Runtime 调用 `POST /admin/runtimes/{name}/container/start`；
+    2. 轮询容器状态直到 running；
+    3. 轮询 daemon 直到健康且有可用容量；
+    4. 调用 Pair Probe；
+    5. Probe 通过后可直接打开测试 Run。
+  - 测试 Run 新增“按 Pair 路由选择 Runtime”模式：不传 `runtime_name`，
+    由控制面按权重和容量选择，并显示实际落到的 Runtime。
+- 当前权重语义仍是“高权重优先，没容量才使用低权重”，不是按比例分流。
+
+**验证**
+
+- `go test ./internal/state/register -run TestAppRuntimePairs` 通过。
+- `go test ./internal/app/httpapi -run TestRuntimePairAPI` 通过。
+- 前端 typecheck 和 Pairs 页面用例通过。
+- 浏览器实测待 Docker 部署后执行。
+
+**限制**
+
+- 非容器 Runtime 的“启动”只做健康等待和 Probe，不启动 Runner 进程。
+- Probe 通过不代表模型一定能返回结果；实际执行仍以测试 Run 为准。
 
 ---
 

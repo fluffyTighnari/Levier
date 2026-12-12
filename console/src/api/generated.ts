@@ -171,7 +171,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Update one App/Runtime routing pair */
+        put: operations["updateAdminRuntimePair"];
         post?: never;
         /** Delete one App/Runtime routing pair */
         delete: operations["deleteAdminRuntimePair"];
@@ -1973,6 +1974,10 @@ export interface components {
             runtime_name: string;
             weight?: number;
         };
+        AdminRuntimePairUpdateRequest: {
+            weight?: number;
+            enabled?: boolean;
+        };
         AdminAppBindingView: {
             app_id: string;
             app_name: string;
@@ -2397,6 +2402,33 @@ export interface operations {
         };
         responses: {
             /** @description Saved pair */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuntimePair"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateAdminRuntimePair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pair_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimePairUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated pair */
             200: {
                 headers: {
                     [name: string]: unknown;

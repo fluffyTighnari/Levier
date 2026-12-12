@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fluffyTighnari/levier/internal/ops/probe"
+	"github.com/fluffyTighnari/levier/internal/runtime/connection"
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 )
@@ -53,6 +54,23 @@ func (f *fakePairRegistry) UpsertAppRuntimePair(_ context.Context, appID, runtim
 	}
 	f.pairs = append(f.pairs, pair)
 	return pair, nil
+}
+
+func (f *fakePairRegistry) UpdateAppRuntimePair(_ context.Context, pairID string, weight *int, enabled *bool) (register.AppRuntimePair, error) {
+	for index := range f.pairs {
+		if f.pairs[index].PairID != pairID {
+			continue
+		}
+		if weight != nil {
+			f.pairs[index].Weight = *weight
+		}
+		if enabled != nil {
+			f.pairs[index].Enabled = *enabled
+		}
+		f.pairs[index].UpdatedAt = time.Now().UTC()
+		return f.pairs[index], nil
+	}
+	return register.AppRuntimePair{}, register.ErrAppRuntimePairNotFound
 }
 
 func (f *fakePairRegistry) ListAppRuntimePairs(context.Context, string) ([]register.AppRuntimePair, error) {
@@ -102,6 +120,33 @@ func TestRuntimePairAPI(t *testing.T) {
 		t.Fatalf("pair = %+v", pair)
 	}
 
+	resp = request(t, http.MethodPut, httpServer.URL+"/admin/pairs/"+pair.PairID, "admin-token",
+		[]byte(`{"weight":7,"enabled":false}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update pair status = %d", resp.StatusCode)
+	}
+	var updated register.AppRuntimePair
+	if err := json.NewDecoder(resp.Body).Decode(&updated); err != nil {
+		t.Fatalf("decode updated pair: %v", err)
+	}
+	resp.Body.Close()
+	if updated.Weight != 7 || updated.Enabled {
+		t.Fatalf("updated pair = %+v", updated)
+	}
+
+	resp = request(t, http.MethodPut, httpServer.URL+"/admin/pairs/"+pair.PairID, "admin-token",
+		[]byte(`{"enabled":true}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("enable pair status = %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&updated); err != nil {
+		t.Fatalf("decode re-enabled pair: %v", err)
+	}
+	resp.Body.Close()
+	if updated.Weight != 7 || !updated.Enabled {
+		t.Fatalf("re-enabled pair = %+v", updated)
+	}
+
 	resp = request(t, http.MethodGet, httpServer.URL+"/admin/pairs", "admin-token", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("list pair status = %d", resp.StatusCode)
@@ -114,6 +159,16 @@ func TestRuntimePairAPI(t *testing.T) {
 	if len(list.Pairs) != 1 {
 		t.Fatalf("pairs = %+v", list.Pairs)
 	}
+	if list.Pairs[0].Weight != 7 || !list.Pairs[0].Enabled {
+		t.Fatalf("listed pair = %+v", list.Pairs[0])
+	}
+
+	resp = request(t, http.MethodPut, httpServer.URL+"/admin/pairs/missing", "admin-token",
+		[]byte(`{"weight":3}`))
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing pair update status = %d, want 404", resp.StatusCode)
+	}
+	resp.Body.Close()
 
 	resp = request(t, http.MethodPost, httpServer.URL+"/admin/pairs/"+pair.PairID+"/probe", "admin-token", nil)
 	if resp.StatusCode != http.StatusOK {
@@ -136,4 +191,32 @@ func TestRuntimePairAPI(t *testing.T) {
 
 func probeResponseForPair() probe.Response {
 	return probe.Response{OK: true, AppID: "app-1", RuntimeName: "echo1"}
+}
+
+func TestSelectPairRuntimeSkipsDisabledAndUsesWeight(t *testing.T) {
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
+		AdminToken: "admin-token",
+		Daemons: &fakeDaemonSource{daemons: []connection.DaemonInfo{
+			{RuntimeName: "echo1", Healthy: true, MaxConcurrentRuns: 4, RunningCount: 1},
+			{RuntimeName: "react1", Healthy: true, MaxConcurrentRuns: 8, RunningCount: 1},
+		}},
+	}, &fakePairRegistry{})
+
+	pairs := []register.AppRuntimePair{
+		{RuntimeName: "echo1", Weight: 5, Enabled: false},
+		{RuntimeName: "react1", Weight: 1, Enabled: true},
+	}
+	if got := server.selectPairRuntime(pairs); got != "react1" {
+		t.Fatalf("disabled pair selected %q, want react1", got)
+	}
+
+	pairs[0].Enabled = true
+	if got := server.selectPairRuntime(pairs); got != "echo1" {
+		t.Fatalf("weighted pair selected %q, want echo1", got)
+	}
+
+	pairs[0].Weight = 1
+	if got := server.selectPairRuntime(pairs); got != "react1" {
+		t.Fatalf("capacity tie-break selected %q, want react1", got)
+	}
 }

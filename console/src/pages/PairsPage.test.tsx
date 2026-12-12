@@ -1,8 +1,52 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { appsFixture, bindingsFixture, daemonsFixture } from "../test/fixtures";
 import { installFetch, jsonResponse, renderWithRouter } from "../test/helpers";
 import PairsPage from "./PairsPage";
+
+const pair = {
+  pair_id: "pair-1",
+  app_id: "app_counter",
+  app_name: "counter-agent",
+  tenant_id: "default",
+  runtime_name: "echo1",
+  weight: 3,
+  enabled: true,
+  created_at: "2026-12-10T08:00:00Z",
+  updated_at: "2026-12-10T08:00:00Z"
+};
+
+const containerRuntime = {
+  runtime_name: "echo1",
+  display_name: "echo1",
+  description: "container runtime",
+  source_kind: "managed",
+  execution_kind: "container",
+  editable: true,
+  entrypoint: "runtime.py",
+  active_revision_id: "rev-1",
+  labels: {},
+  max_concurrent_runs: 0,
+  workspace_kind: "managed-root",
+  workspace_status: "ready",
+  created_at: "2026-12-10T08:00:00Z",
+  updated_at: "2026-12-10T08:00:00Z"
+};
+
+function installRoutes(
+  overrides: Record<string, (url: URL, init?: RequestInit) => Response | Promise<Response>> = {}
+) {
+  return installFetch({
+    "/admin/apps": () => jsonResponse(appsFixture),
+    "/admin/runtimes": () => jsonResponse({ runtimes: [containerRuntime] }),
+    "/admin/pairs": () => jsonResponse({ pairs: [pair] }),
+    "/admin/daemons": () => jsonResponse(daemonsFixture),
+    "/admin/app-bindings": () => jsonResponse(bindingsFixture),
+    ...overrides
+  });
+}
 
 describe("PairsPage", () => {
   it("explains when there is nothing to connect", async () => {
@@ -15,5 +59,79 @@ describe("PairsPage", () => {
     });
     renderWithRouter(<PairsPage />);
     expect(await screen.findByText("还没有 App 或 Runtime")).toBeInTheDocument();
+  });
+
+  it("updates a pair weight and enabled state", async () => {
+    const fetchMock = installRoutes({
+      "/admin/pairs": (_url, init) =>
+        init?.method === "PUT"
+          ? jsonResponse({ ...pair, weight: 5, enabled: false })
+          : jsonResponse({ pairs: [pair] })
+    });
+    renderWithRouter(<PairsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "编辑 pair counter-agent echo1" }));
+    const dialog = await screen.findByRole("dialog");
+    const weight = within(dialog).getByLabelText("权重");
+    await userEvent.clear(weight);
+    await userEvent.type(weight, "5");
+    await userEvent.click(within(dialog).getByLabelText("启用该候选路由"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/admin/pairs/pair-1",
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({ weight: 5, enabled: false })
+        })
+      )
+    );
+  });
+
+  it("starts a container runtime and probes the pair", async () => {
+    const fetchMock = installRoutes({
+      "/admin/runtimes/echo1/container/start": () =>
+        jsonResponse({ runtime_name: "echo1", state: "running", running: true }),
+      "/admin/runtimes/echo1/container": () =>
+        jsonResponse({ runtime_name: "echo1", state: "running", running: true }),
+      "/admin/pairs/pair-1/probe": () =>
+        jsonResponse({
+          ok: true,
+          checks: [{ name: "app.connected", ok: true, severity: "info", detail: "1 live connection" }],
+          duration_ms: 3
+        })
+    });
+    renderWithRouter(<PairsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "启动" }));
+
+    expect(await screen.findByText("连接检查通过")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "测试 Run" })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtimes/echo1/container/start",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/pairs/pair-1/probe",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("submits a routed test run without an explicit runtime", async () => {
+    const fetchMock = installRoutes({
+      "/api/v1/runs": () => jsonResponse({ run_id: "run-route", status: "queued" }),
+      "/api/v1/runs/run-route": () => jsonResponse({ status: "completed", runtime_name: "echo1" })
+    });
+    renderWithRouter(<PairsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "测试" }));
+    await userEvent.click(await screen.findByLabelText("按 Pair 路由选择 Runtime（不指定 runtime_name）"));
+    await userEvent.click(screen.getByRole("button", { name: "提交测试 Run" }));
+
+    const call = fetchMock.mock.calls.find(([url]) => url === "/api/v1/runs");
+    const body = JSON.parse(String(call?.[1]?.body));
+    expect(body.runtime_name).toBeUndefined();
+    expect(await screen.findByText("Runtime: echo1", {}, { timeout: 5000 })).toBeInTheDocument();
   });
 });

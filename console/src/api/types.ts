@@ -13,6 +13,7 @@ export type AdminAppBindingListResponse = components["schemas"]["AdminAppBinding
 export type AdminRuntimePair = components["schemas"]["AdminRuntimePair"];
 export type AdminRuntimePairListResponse = components["schemas"]["AdminRuntimePairListResponse"];
 export type AdminRuntimePairUpsertRequest = components["schemas"]["AdminRuntimePairUpsertRequest"];
+export type AdminRuntimePairUpdateRequest = components["schemas"]["AdminRuntimePairUpdateRequest"];
 export type ProbeRequest = components["schemas"]["ProbeRequest"];
 export type ProbeCheck = components["schemas"]["ProbeCheck"];
 export type ProbeResponse = components["schemas"]["ProbeResponse"];

@@ -250,6 +250,32 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /admin/pairs/{pair_id}:
+    put:
+      summary: Update one App/Runtime routing pair
+      operationId: updateAdminRuntimePair
+      security:
+        - adminToken: []
+      parameters:
+        - name: pair_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimePairUpdateRequest'
+      responses:
+        "200":
+          description: Updated pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRuntimePair'
+        default:
+          $ref: '#/components/responses/Error'
     delete:
       summary: Delete one App/Runtime routing pair
       operationId: deleteAdminRuntimePair
@@ -3372,6 +3398,14 @@ components:
         weight:
           type: integer
           minimum: 1
+    AdminRuntimePairUpdateRequest:
+      type: object
+      properties:
+        weight:
+          type: integer
+          minimum: 1
+        enabled:
+          type: boolean
     AdminAppBindingView:
       type: object
       required: [app_id, app_name, tenant_id, runtime_name, updated_at]
