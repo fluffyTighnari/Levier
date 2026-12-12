@@ -1073,6 +1073,7 @@ func TestRunTenantScopeAndFilter(t *testing.T) {
 		AppID:       app.AppID,
 		TenantID:    "tenant-a",
 		RuntimeName: "echo1",
+		TraceID:     "trace-a",
 	})
 	if err != nil {
 		t.Fatalf("CreateRun(tenant-a) error = %v", err)
@@ -1082,6 +1083,7 @@ func TestRunTenantScopeAndFilter(t *testing.T) {
 		AppID:       app.AppID,
 		TenantID:    "tenant-b",
 		RuntimeName: "echo1",
+		TraceID:     "trace-b",
 	})
 	if err != nil {
 		t.Fatalf("CreateRun(tenant-b) error = %v", err)
@@ -1103,6 +1105,14 @@ func TestRunTenantScopeAndFilter(t *testing.T) {
 		if run.RunID == second.RunID {
 			t.Fatalf("tenant-b run leaked into tenant-a filter")
 		}
+	}
+
+	tracePage, err := store.ListRuns(ctx, RunFilter{TraceID: "trace-a", Limit: 10})
+	if err != nil {
+		t.Fatalf("ListRuns(trace-a) error = %v", err)
+	}
+	if len(tracePage.Runs) != 1 || tracePage.Runs[0].RunID != first.RunID {
+		t.Fatalf("trace-a runs = %+v", tracePage.Runs)
 	}
 }
 

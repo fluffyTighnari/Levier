@@ -7,8 +7,10 @@ import {
   ExtensionOutlined,
   HistoryOutlined,
   HubOutlined,
+  InsightsOutlined,
   Menu as MenuIcon,
   TerminalOutlined,
+  TimelineOutlined,
   TuneOutlined
 } from "@mui/icons-material";
 import {
@@ -47,6 +49,8 @@ const NAV_ITEMS = [
   { to: "/models", label: "Models", icon: <TuneOutlined /> },
   { to: "/runners", label: "Runners", icon: <TerminalOutlined /> },
   { to: "/mcp", label: "MCP", icon: <ExtensionOutlined /> },
+  { to: "/observability", label: "Metrics", icon: <InsightsOutlined /> },
+  { to: "/traces", label: "Traces", icon: <TimelineOutlined /> },
   { to: "/logs", label: "Logs", icon: <ArticleOutlined /> }
 ];
 

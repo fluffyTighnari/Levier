@@ -43,6 +43,7 @@ type RunFilter struct {
 	AppID     string
 	DaemonID  string
 	SessionID string
+	TraceID   string
 	Limit     int
 	Cursor    string
 }
@@ -97,6 +98,10 @@ func (s *Store) ListRuns(ctx context.Context, filter RunFilter) (RunPage, error)
 	if value := strings.TrimSpace(filter.SessionID); value != "" {
 		args = append(args, value)
 		where = append(where, fmt.Sprintf("session_id = $%d", len(args)))
+	}
+	if value := strings.TrimSpace(filter.TraceID); value != "" {
+		args = append(args, value)
+		where = append(where, fmt.Sprintf("trace_id = $%d", len(args)))
 	}
 	if filter.Cursor != "" {
 		cursor, err := decodeRunCursor(filter.Cursor)

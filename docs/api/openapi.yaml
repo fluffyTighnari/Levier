@@ -339,6 +339,10 @@ paths:
           in: query
           schema:
             type: string
+        - name: trace_id
+          in: query
+          schema:
+            type: string
         - name: cursor
           in: query
           schema:

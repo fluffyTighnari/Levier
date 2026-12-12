@@ -112,6 +112,7 @@ func (s *Server) handleAdminListRuns(w http.ResponseWriter, r *http.Request) {
 		AppID:     r.URL.Query().Get("app_id"),
 		DaemonID:  r.URL.Query().Get("daemon_id"),
 		SessionID: r.URL.Query().Get("session_id"),
+		TraceID:   r.URL.Query().Get("trace_id"),
 		Limit:     limit,
 		Cursor:    r.URL.Query().Get("cursor"),
 	})

@@ -2487,6 +2487,7 @@ export interface operations {
                 app_id?: string;
                 daemon_id?: string;
                 session_id?: string;
+                trace_id?: string;
                 cursor?: string;
                 limit?: number;
             };

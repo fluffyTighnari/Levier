@@ -42,6 +42,20 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
   return body as T;
 }
 
+export async function getText(path: string, signal?: AbortSignal): Promise<string> {
+  const response = await fetch(path, {
+    method: "GET",
+    headers: { Accept: "text/plain" },
+    credentials: "same-origin",
+    signal
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    throw new ApiError(`请求失败（HTTP ${response.status}）`, response.status);
+  }
+  return text;
+}
+
 async function sendJSON<T>(
   method: "POST" | "PUT" | "DELETE",
   path: string,

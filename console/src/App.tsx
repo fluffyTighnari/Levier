@@ -4,6 +4,8 @@ import AppShell from "./components/AppShell";
 import AppsPage from "./pages/AppsPage";
 import LogsPage from "./pages/LogsPage";
 import McpPage from "./pages/McpPage";
+import MetricsPage from "./pages/MetricsPage";
+import TracesPage from "./pages/TracesPage";
 import ModelsPage from "./pages/ModelsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import OverviewPage from "./pages/OverviewPage";
@@ -28,6 +30,8 @@ export default function App() {
         <Route path="models" element={<ModelsPage />} />
         <Route path="runners" element={<RunnersPage />} />
         <Route path="mcp" element={<McpPage />} />
+        <Route path="observability" element={<MetricsPage />} />
+        <Route path="traces" element={<TracesPage />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
