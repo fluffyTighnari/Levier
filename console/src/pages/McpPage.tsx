@@ -1,8 +1,33 @@
 import { useState } from "react";
-import { ExtensionOutlined, PlayArrow, Refresh as RefreshIcon } from "@mui/icons-material";
-import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import {
+  AddOutlined,
+  DeleteOutlineOutlined,
+  EditOutlined,
+  ExtensionOutlined,
+  PlayArrow,
+  Refresh as RefreshIcon
+} from "@mui/icons-material";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  IconButton,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography
+} from "@mui/material";
 
-import { ApiError, getJSON, postJSON } from "../api/client";
+import { ApiError, deleteJSON, getJSON, postJSON } from "../api/client";
 import type { MCPCheckResult, MCPListResponse, MCPServerView } from "../api/types";
 import { EmptyState, ErrorState, LoadingState, StaleNotice } from "../components/AsyncState";
 import DataTable, { type Column } from "../components/DataTable";
@@ -11,6 +36,37 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
 
+type MCPTransport = "stdio" | "sse" | "streamable_http";
+
+type MCPServerDetail = {
+  name: string;
+  transport: MCPTransport;
+  config: Record<string, unknown>;
+  allowed_tools: string[];
+  secret_refs: string[];
+};
+
+type MCPForm = {
+  name: string;
+  transport: MCPTransport;
+  config: string;
+  allowedTools: string;
+};
+
+const emptyForm: MCPForm = {
+  name: "",
+  transport: "stdio",
+  config: '{\n  "command": ""\n}',
+  allowedTools: ""
+};
+
+function splitList(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export default function McpPage() {
   const servers = useApi<MCPListResponse>((signal) => getJSON("/admin/mcp", signal), []);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -18,6 +74,14 @@ export default function McpPage() {
   const [checkError, setCheckError] = useState<string | null>(null);
   const [checkResult, setCheckResult] = useState<MCPCheckResult | null>(null);
   const [selected, setSelected] = useState<MCPServerView | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<MCPForm>(emptyForm);
+  const [editing, setEditing] = useState(false);
+  const [editingName, setEditingName] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [secretRefs, setSecretRefs] = useState<string[]>([]);
+  const [busyServer, setBusyServer] = useState("");
 
   const unavailable = servers.error instanceof ApiError && servers.error.status === 501;
   const rows = servers.data?.servers ?? [];
@@ -37,6 +101,102 @@ export default function McpPage() {
       setCheckError(error instanceof Error ? error.message : "MCP 检查失败");
     } finally {
       setChecking("");
+    }
+  };
+
+  const openCreate = () => {
+    setForm(emptyForm);
+    setEditing(false);
+    setEditingName("");
+    setFormError(null);
+    setSecretRefs([]);
+    setFormOpen(true);
+  };
+
+  const openEdit = async (server: MCPServerView) => {
+    setEditing(true);
+    setEditingName(server.name);
+    setFormError(null);
+    setBusyServer(server.name);
+    try {
+      const detail = await getJSON<MCPServerDetail>(
+        `/admin/mcp/${encodeURIComponent(server.name)}`
+      );
+      setForm({
+        name: detail.name,
+        transport: detail.transport,
+        config: JSON.stringify(detail.config ?? {}, null, 2),
+        allowedTools: (detail.allowed_tools ?? []).join(", ")
+      });
+      setSecretRefs(detail.secret_refs ?? []);
+      setFormOpen(true);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "读取 MCP 配置失败");
+    } finally {
+      setBusyServer("");
+    }
+  };
+
+  const saveServer = async () => {
+    const name = form.name.trim();
+    if (!name) {
+      setFormError("请输入 MCP Server 名称。");
+      return;
+    }
+    let config: unknown;
+    try {
+      config = JSON.parse(form.config);
+    } catch {
+      setFormError("Config 必须是合法 JSON。");
+      return;
+    }
+    if (!config || typeof config !== "object" || Array.isArray(config)) {
+      setFormError("Config 必须是 JSON object。");
+      return;
+    }
+    setSaving(true);
+    setFormError(null);
+    try {
+      await postJSON<MCPServerView>("/admin/mcp", {
+        name,
+        transport: form.transport,
+        config,
+        allowed_tools: splitList(form.allowedTools)
+      });
+      setFormOpen(false);
+      servers.reload();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "保存 MCP Server 失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (server: MCPServerView) => {
+    if (!window.confirm(`删除 MCP Server ${server.name}？`)) {
+      return;
+    }
+    setBusyServer(server.name);
+    try {
+      await deleteJSON(`/admin/mcp/${encodeURIComponent(server.name)}`);
+      servers.reload();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "MCP_IN_USE") {
+        if (window.confirm("该 MCP Server 仍被 App 引用。强制删除并解除引用？")) {
+          try {
+            await deleteJSON(`/admin/mcp/${encodeURIComponent(server.name)}?force=true`);
+            servers.reload();
+            return;
+          } catch (forceError) {
+            window.alert(forceError instanceof Error ? forceError.message : "强制删除失败");
+            return;
+          }
+        }
+      } else {
+        window.alert(error instanceof Error ? error.message : "删除 MCP Server 失败");
+      }
+    } finally {
+      setBusyServer("");
     }
   };
 
@@ -107,6 +267,40 @@ export default function McpPage() {
           {checking === server.name ? "检查中…" : "测试"}
         </Button>
       )
+    },
+    {
+      id: "actions",
+      label: "操作",
+      width: 110,
+      render: (server) => (
+        <Stack direction="row" spacing={0.5}>
+          <Tooltip title="编辑 MCP Server">
+            <span>
+              <IconButton
+                size="small"
+                disabled={busyServer === server.name}
+                onClick={() => void openEdit(server)}
+                aria-label={`编辑 MCP ${server.name}`}
+              >
+                <EditOutlined fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="删除 MCP Server">
+            <span>
+              <IconButton
+                size="small"
+                color="error"
+                disabled={busyServer === server.name}
+                onClick={() => void remove(server)}
+                aria-label={`删除 MCP ${server.name}`}
+              >
+                <DeleteOutlineOutlined fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Stack>
+      )
     }
   ];
 
@@ -114,17 +308,27 @@ export default function McpPage() {
     <Box>
       <PageHeader
         title="MCP"
-        description="已注册的 MCP Server。测试会通过共享 MCP Runtime 打开临时会话并列工具，不调用任何工具。"
+        description="MCP Server 目录、配置和连通性测试。测试会通过共享 MCP Runtime 打开临时会话并列工具，不调用任何工具。"
         actions={
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<RefreshIcon />}
-            onClick={servers.reload}
-            disabled={servers.loading}
-          >
-            刷新
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<AddOutlined />}
+              onClick={openCreate}
+            >
+              添加 MCP
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<RefreshIcon />}
+              onClick={servers.reload}
+              disabled={servers.loading}
+            >
+              刷新
+            </Button>
+          </Stack>
         }
       />
 
@@ -148,13 +352,87 @@ export default function McpPage() {
             <EmptyState
               icon={<ExtensionOutlined />}
               title="还没有 MCP Server"
-              description="用 `levier mcp add` 或 API 注册一个 MCP Server 后即可测试。"
+              description="点击“添加 MCP”注册第一个 Server。"
             />
           ) : (
-            <DataTable columns={columns} rows={rows} getRowKey={(server) => server.name} />
+            <DataTable
+              columns={columns}
+              rows={rows}
+              getRowKey={(server) => server.name}
+              minWidth={980}
+            />
           )}
         </Panel>
       )}
+
+      <Dialog open={formOpen} onClose={() => setFormOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>
+          {editing ? `编辑 MCP Server · ${editingName}` : "添加 MCP Server"}
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="名称"
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
+              disabled={editing || saving}
+            />
+            <FormControl fullWidth disabled={saving}>
+              <InputLabel id="mcp-transport-label">Transport</InputLabel>
+              <Select
+                labelId="mcp-transport-label"
+                label="Transport"
+                value={form.transport}
+                onChange={(event) =>
+                  setForm({ ...form, transport: event.target.value as MCPTransport })
+                }
+              >
+                <MenuItem value="stdio">stdio</MenuItem>
+                <MenuItem value="sse">sse</MenuItem>
+                <MenuItem value="streamable_http">streamable_http</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField
+              fullWidth
+              label="Config JSON"
+              multiline
+              minRows={8}
+              value={form.config}
+              onChange={(event) => setForm({ ...form, config: event.target.value })}
+              disabled={saving}
+              helperText="使用 ${secret:name} 占位符引用 secret，不要直接写入密钥。"
+              slotProps={{ htmlInput: { style: { fontFamily: "Roboto Mono, ui-monospace, monospace" } } }}
+            />
+            <TextField
+              fullWidth
+              label="Allowed tools"
+              value={form.allowedTools}
+              onChange={(event) => setForm({ ...form, allowedTools: event.target.value })}
+              disabled={saving}
+              helperText="逗号分隔；留空表示允许全部工具。"
+            />
+            {editing && secretRefs.length > 0 ? (
+              <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+                <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+                  Secret refs:
+                </Typography>
+                {secretRefs.map((ref) => (
+                  <Chip key={ref} size="small" color="warning" variant="outlined" label={ref} />
+                ))}
+              </Stack>
+            ) : null}
+            {formError ? <Alert severity="error">{formError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setFormOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={saving} onClick={() => void saveServer()}>
+            {saving ? "保存中…" : "保存"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <MCPCheckDialog
         open={dialogOpen}

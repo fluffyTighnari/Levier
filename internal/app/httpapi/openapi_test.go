@@ -39,7 +39,9 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/readyz":                         {"get"},
 		"/metrics":                        {"get"},
 		"/admin/apps":                     {"get", "post"},
+		"/admin/apps/{app_id}":            {"delete"},
 		"/admin/apps/{app_id}/rotate-key": {"post"},
+		"/admin/apps/{app_id}/status":     {"put"},
 		"/admin/apps/{app_id}/binding":    {"delete", "get", "put"},
 		"/admin/app-bindings":             {"get"},
 		"/admin/pairs":                    {"get", "post"},
@@ -54,7 +56,7 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/tasks":                    {"get"},
 		"/admin/logs":                     {"get"},
 		"/admin/mcp":                      {"get", "post"},
-		"/admin/mcp/{name}":               {"delete"},
+		"/admin/mcp/{name}":               {"delete", "get"},
 		"/admin/mcp/{name}/check":         {"post"},
 		"/admin/probes":                   {"post"},
 		"/runner/register":                {"post"},
@@ -70,7 +72,7 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/runtimes":                                         {"get", "post"},
 		"/admin/runtimes/adopt":                                   {"post"},
 		"/admin/runtimes/import":                                  {"post"},
-		"/admin/runtimes/{name}":                                  {"delete", "get"},
+		"/admin/runtimes/{name}":                                  {"delete", "get", "patch"},
 		"/admin/runtimes/{name}/clone":                            {"post"},
 		"/admin/runtimes/{name}/assist":                           {"post"},
 		"/admin/runtimes/{name}/container":                        {"get"},
@@ -164,7 +166,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPServerDetailView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeUpdateRequest", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs", "AdminAppStatusRequest"} {
 		properties(schema)
 	}
 }

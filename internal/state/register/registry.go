@@ -25,6 +25,13 @@ import (
 
 const apiKeyPrefix = "mw_"
 
+// ErrAppHasRuns reports an App that still owns Run history and therefore
+// cannot be hard-deleted.
+var ErrAppHasRuns = errors.New("register: app has runs")
+
+// ErrInvalidAppStatus reports an unsupported App lifecycle status.
+var ErrInvalidAppStatus = errors.New("register: app status must be active or disabled")
+
 const appColumns = `
 	app_id, tenant_id, name, api_key_hash, multiagent, status, created_at, updated_at`
 
@@ -219,6 +226,60 @@ func (r *Registry) RotateAPIKey(ctx context.Context, appID string) (string, erro
 		return "", runstore.ErrAppNotFound
 	}
 	return key, nil
+}
+
+// SetAppStatus enables or disables an App. Disabled Apps fail key
+// authentication but keep their Run history.
+func (r *Registry) SetAppStatus(ctx context.Context, appID, status string) (runstore.App, error) {
+	if r == nil || r.pool == nil {
+		return runstore.App{}, fmt.Errorf("register: postgres pool is nil")
+	}
+	status = strings.ToLower(strings.TrimSpace(status))
+	if status != "active" && status != "disabled" {
+		return runstore.App{}, fmt.Errorf("%w: %q", ErrInvalidAppStatus, status)
+	}
+	app, err := scanApp(r.pool.QueryRow(ctx, `
+		UPDATE apps SET status = $2, updated_at = now()
+		WHERE app_id = $1
+		RETURNING `+appColumns,
+		strings.TrimSpace(appID), status,
+	))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return runstore.App{}, runstore.ErrAppNotFound
+	}
+	if err != nil {
+		return runstore.App{}, fmt.Errorf("register: set app status: %w", err)
+	}
+	return app, nil
+}
+
+// DeleteApp removes an App only when it has no Run history. Bindings, pairs,
+// sessions, tool definitions, and MCP references cascade.
+func (r *Registry) DeleteApp(ctx context.Context, appID string) error {
+	if r == nil || r.pool == nil {
+		return fmt.Errorf("register: postgres pool is nil")
+	}
+	appID = strings.TrimSpace(appID)
+	if appID == "" {
+		return runstore.ErrAppNotFound
+	}
+	var hasRuns bool
+	if err := r.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM runs WHERE app_id = $1)`, appID,
+	).Scan(&hasRuns); err != nil {
+		return fmt.Errorf("register: check app runs: %w", err)
+	}
+	if hasRuns {
+		return ErrAppHasRuns
+	}
+	tag, err := r.pool.Exec(ctx, `DELETE FROM apps WHERE app_id = $1`, appID)
+	if err != nil {
+		return fmt.Errorf("register: delete app: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return runstore.ErrAppNotFound
+	}
+	return nil
 }
 
 func scanApp(row pgx.Row) (runstore.App, error) {

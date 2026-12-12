@@ -37,6 +37,14 @@ type MCPServerInfo struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+// MCPServerDetail adds the stored connection descriptor for admin editing.
+// The descriptor is expected to use ${secret:name} placeholders instead of
+// raw secrets.
+type MCPServerDetail struct {
+	MCPServerInfo
+	ConfigJSON string `json:"config_json"`
+}
+
 var (
 	// ErrMCPServerNotFound reports a missing catalog entry.
 	ErrMCPServerNotFound = errors.New("register: MCP server not found")
@@ -124,6 +132,41 @@ func (r *Registry) ListMCPServers(ctx context.Context) ([]MCPServerInfo, error) 
 		return nil, fmt.Errorf("register: iterate MCP servers: %w", err)
 	}
 	return servers, nil
+}
+
+// GetMCPServer returns one server including its connection descriptor for
+// admin editing. The descriptor is not part of the list view.
+func (r *Registry) GetMCPServer(ctx context.Context, name string) (MCPServerDetail, error) {
+	if r == nil || r.pool == nil {
+		return MCPServerDetail{}, fmt.Errorf("register: postgres pool is nil")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return MCPServerDetail{}, ErrMCPServerNotFound
+	}
+	var detail MCPServerDetail
+	var allowedJSON string
+	err := r.pool.QueryRow(ctx, `
+		SELECT name, transport, config_json, COALESCE(allowed_tools_json, ''), updated_at
+		FROM mcp_server_defs
+		WHERE name = $1
+	`, name).Scan(
+		&detail.Name, &detail.Transport, &detail.ConfigJSON,
+		&allowedJSON, &detail.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MCPServerDetail{}, ErrMCPServerNotFound
+	}
+	if err != nil {
+		return MCPServerDetail{}, fmt.Errorf("register: get MCP server: %w", err)
+	}
+	if allowedJSON != "" {
+		if err := json.Unmarshal([]byte(allowedJSON), &detail.AllowedTools); err != nil {
+			return MCPServerDetail{}, fmt.Errorf("register: parse MCP %q allowed tools: %w", name, err)
+		}
+	}
+	detail.SecretRefs = extractSecretRefs(detail.ConfigJSON)
+	return detail, nil
 }
 
 // DeleteMCPServer removes one catalog entry. Referenced entries are rejected

@@ -52,6 +52,7 @@ type RuntimeStore interface {
 	AdoptRuntime(ctx context.Context, input runtimestore.AdoptRuntimeInput) (runtimestore.Runtime, error)
 	ListRuntimes(ctx context.Context) ([]runtimestore.Runtime, error)
 	GetRuntime(ctx context.Context, name string) (runtimestore.Runtime, error)
+	UpdateRuntime(ctx context.Context, name string, input runtimestore.UpdateRuntimeInput) (runtimestore.Runtime, error)
 	DeleteRuntime(ctx context.Context, name string) error
 	SetActiveRevision(ctx context.Context, name, revisionID string) error
 }
@@ -72,6 +73,14 @@ type AdminRuntimeCreateRequest struct {
 type AdminRuntimeAssistRequest struct {
 	Instruction string `json:"instruction"`
 	Path        string `json:"path,omitempty"`
+}
+
+// AdminRuntimeUpdateRequest is PATCH /admin/runtimes/{name}.
+type AdminRuntimeUpdateRequest struct {
+	DisplayName       *string           `json:"display_name,omitempty"`
+	Description       *string           `json:"description,omitempty"`
+	MaxConcurrentRuns *int              `json:"max_concurrent_runs,omitempty"`
+	Labels            map[string]string `json:"labels,omitempty"`
 }
 
 // AdminRuntimeAssistResponse is a proposal; nothing is saved until the client
@@ -269,6 +278,34 @@ func (s *Server) handleAdminRuntimeGet(w http.ResponseWriter, r *http.Request) {
 		writeRuntimeError(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, runtime)
+}
+
+func (s *Server) handleAdminRuntimeUpdate(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	var request AdminRuntimeUpdateRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	runtime, err := store.UpdateRuntime(r.Context(), r.PathValue("name"), runtimestore.UpdateRuntimeInput{
+		DisplayName:       request.DisplayName,
+		Description:       request.Description,
+		MaxConcurrentRuns: request.MaxConcurrentRuns,
+		Labels:            request.Labels,
+	})
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	s.logAdminAction(r, "runtime.update", "runtime", runtime.RuntimeName)
 	writeJSON(w, http.StatusOK, runtime)
 }
 

@@ -57,7 +57,7 @@ export async function getText(path: string, signal?: AbortSignal): Promise<strin
 }
 
 async function sendJSON<T>(
-  method: "POST" | "PUT" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
   signal?: AbortSignal
@@ -99,6 +99,10 @@ export function postJSON<T>(path: string, body?: unknown, signal?: AbortSignal):
 
 export function putJSON<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   return sendJSON<T>("PUT", path, body, signal);
+}
+
+export function patchJSON<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  return sendJSON<T>("PATCH", path, body, signal);
 }
 
 export function deleteJSON<T>(path: string, signal?: AbortSignal): Promise<T> {

@@ -153,6 +153,50 @@ paths:
                     type: string
         default:
           $ref: '#/components/responses/Error'
+  /admin/apps/{app_id}:
+    delete:
+      summary: Delete an App without Run history
+      operationId: deleteApp
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AppID'
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/apps/{app_id}/status:
+    put:
+      summary: Enable or disable an App
+      operationId: setAppStatus
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AppID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAppStatusRequest'
+      responses:
+        "200":
+          description: Updated App
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppView'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/apps/{app_id}/binding:
     parameters:
       - $ref: '#/components/parameters/AppID'
@@ -1467,6 +1511,32 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /admin/runtimes/{name}:
+    patch:
+      summary: Update Runtime metadata
+      operationId: updateAdminRuntime
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeUpdateRequest'
+      responses:
+        "200":
+          description: Updated Runtime identity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Runtime'
+        default:
+          $ref: '#/components/responses/Error'
     get:
       summary: Read one canonical Runtime
       operationId: getAdminRuntime
@@ -1539,6 +1609,26 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /admin/mcp/{name}:
+    get:
+      summary: Read one MCP server definition for editing
+      operationId: getAdminMCP
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: MCP server with connection descriptor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPServerDetailView'
+        default:
+          $ref: '#/components/responses/Error'
     delete:
       summary: Delete an MCP server definition
       operationId: deleteAdminMCP
@@ -2433,6 +2523,13 @@ components:
           type: integer
           format: int64
           minimum: 0
+    AdminAppStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [active, disabled]
     AppUpsertRequest:
       type: object
       required: [name]
@@ -2551,6 +2648,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MCPServerView'
+    MCPServerDetailView:
+      type: object
+      required: [name, transport, config, allowed_tools, secret_refs]
+      properties:
+        name:
+          type: string
+        transport:
+          type: string
+          enum: [stdio, sse, streamable_http]
+        config:
+          type: object
+          additionalProperties: true
+        allowed_tools:
+          type: array
+          items:
+            type: string
+        secret_refs:
+          type: array
+          items:
+            type: string
     MCPCheckTool:
       type: object
       required: [name]
@@ -3212,6 +3329,20 @@ components:
         updated_at:
           type: string
           format: date-time
+    AdminRuntimeUpdateRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+        description:
+          type: string
+        max_concurrent_runs:
+          type: integer
+          minimum: 0
+        labels:
+          type: object
+          additionalProperties:
+            type: string
     AdminRuntimeListResponse:
       type: object
       required: [runtimes]

@@ -116,6 +116,30 @@ func (f *fakeCanonicalRuntimeStore) GetRuntime(_ context.Context, name string) (
 	return runtimestore.Runtime{}, runtimestore.ErrRuntimeNotFound
 }
 
+func (f *fakeCanonicalRuntimeStore) UpdateRuntime(_ context.Context, name string, input runtimestore.UpdateRuntimeInput) (runtimestore.Runtime, error) {
+	for existing, runtime := range f.runtimes {
+		if !strings.EqualFold(existing, strings.TrimSpace(name)) {
+			continue
+		}
+		if input.DisplayName != nil {
+			runtime.DisplayName = *input.DisplayName
+		}
+		if input.Description != nil {
+			runtime.Description = *input.Description
+		}
+		if input.MaxConcurrentRuns != nil {
+			runtime.MaxConcurrentRuns = *input.MaxConcurrentRuns
+		}
+		if input.Labels != nil {
+			runtime.Labels = input.Labels
+		}
+		runtime.UpdatedAt = time.Now().UTC()
+		f.runtimes[existing] = runtime
+		return runtime, nil
+	}
+	return runtimestore.Runtime{}, runtimestore.ErrRuntimeNotFound
+}
+
 func (f *fakeCanonicalRuntimeStore) DeleteRuntime(_ context.Context, name string) error {
 	for existing := range f.runtimes {
 		if strings.EqualFold(existing, strings.TrimSpace(name)) {

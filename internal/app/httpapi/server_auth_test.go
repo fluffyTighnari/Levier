@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/id"
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
@@ -25,6 +26,7 @@ type fakeApps struct {
 	keys    map[string]string
 	mcp     map[string]register.MCPServerInput
 	mcpRefs map[string]int
+	appRuns map[string]bool
 }
 
 func newFakeApps() *fakeApps {
@@ -34,6 +36,7 @@ func newFakeApps() *fakeApps {
 		keys:    make(map[string]string),
 		mcp:     make(map[string]register.MCPServerInput),
 		mcpRefs: make(map[string]int),
+		appRuns: make(map[string]bool),
 	}
 }
 
@@ -109,6 +112,29 @@ func (f *fakeApps) RotateAPIKey(_ context.Context, appID string) (string, error)
 	key := "mw_" + id.New()
 	f.keys[key] = appID
 	return key, nil
+}
+
+func (f *fakeApps) SetAppStatus(_ context.Context, appID, status string) (runstore.App, error) {
+	app, ok := f.apps[appID]
+	if !ok {
+		return runstore.App{}, runstore.ErrAppNotFound
+	}
+	app.Status = status
+	f.apps[appID] = app
+	return app, nil
+}
+
+func (f *fakeApps) DeleteApp(_ context.Context, appID string) error {
+	app, ok := f.apps[appID]
+	if !ok {
+		return runstore.ErrAppNotFound
+	}
+	if f.appRuns[appID] {
+		return register.ErrAppHasRuns
+	}
+	delete(f.apps, appID)
+	delete(f.byName, app.Name)
+	return nil
 }
 
 func newAppTestServer(t *testing.T) (*fakeStore, *fakeQueue, *fakeApps, *httptest.Server) {
@@ -399,6 +425,21 @@ func (f *fakeApps) ListMCPServers(_ context.Context) ([]register.MCPServerInfo, 
 	return servers, nil
 }
 
+func (f *fakeApps) GetMCPServer(_ context.Context, name string) (register.MCPServerDetail, error) {
+	input, ok := f.mcp[name]
+	if !ok {
+		return register.MCPServerDetail{}, register.ErrMCPServerNotFound
+	}
+	detail := register.MCPServerDetail{
+		MCPServerInfo: register.MCPServerInfo{Name: name, Transport: input.Transport},
+		ConfigJSON:    input.ConfigJSON,
+	}
+	if input.AllowedToolsJSON != "" {
+		_ = json.Unmarshal([]byte(input.AllowedToolsJSON), &detail.AllowedTools)
+	}
+	return detail, nil
+}
+
 func (f *fakeApps) DeleteMCPServer(_ context.Context, name string, force bool) error {
 	if _, ok := f.mcp[name]; !ok {
 		return register.ErrMCPServerNotFound
@@ -408,6 +449,59 @@ func (f *fakeApps) DeleteMCPServer(_ context.Context, name string, force bool) e
 	}
 	delete(f.mcp, name)
 	return nil
+}
+
+func TestAdminAppStatusAndDelete(t *testing.T) {
+	_, _, apps, server := newAppTestServer(t)
+
+	resp := request(t, http.MethodPost, server.URL+"/admin/apps", "admin-token",
+		[]byte(`{"name":"lifecycle"}`))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create app status = %d", resp.StatusCode)
+	}
+	var created CreateAppResponse
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode created app: %v", err)
+	}
+	resp.Body.Close()
+
+	resp = request(t, http.MethodPut, server.URL+"/admin/apps/"+created.App.AppID+"/status", "admin-token",
+		[]byte(`{"status":"disabled"}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("disable app status = %d", resp.StatusCode)
+	}
+	var disabled AppView
+	if err := json.NewDecoder(resp.Body).Decode(&disabled); err != nil {
+		t.Fatalf("decode disabled app: %v", err)
+	}
+	resp.Body.Close()
+	if disabled.Status != "disabled" {
+		t.Fatalf("disabled app = %+v", disabled)
+	}
+
+	apps.appRuns[created.App.AppID] = true
+	resp = request(t, http.MethodDelete, server.URL+"/admin/apps/"+created.App.AppID, "admin-token", nil)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("delete app with runs status = %d, want 409", resp.StatusCode)
+	}
+	var conflict ErrorResponse
+	if err := json.NewDecoder(resp.Body).Decode(&conflict); err != nil {
+		t.Fatalf("decode conflict: %v", err)
+	}
+	resp.Body.Close()
+	if conflict.Error.Code != string(errs.CodeAppHasRuns) {
+		t.Fatalf("conflict code = %q", conflict.Error.Code)
+	}
+
+	apps.appRuns[created.App.AppID] = false
+	resp = request(t, http.MethodDelete, server.URL+"/admin/apps/"+created.App.AppID, "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete app status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if _, ok := apps.apps[created.App.AppID]; ok {
+		t.Fatal("app was not deleted")
+	}
 }
 
 func TestAdminMCPCatalogLifecycle(t *testing.T) {
@@ -442,6 +536,19 @@ func TestAdminMCPCatalogLifecycle(t *testing.T) {
 		if server.Name == "fake" && len(server.SecretRefs) != 0 {
 			t.Fatalf("fake registry should not report refs, got %v", server.SecretRefs)
 		}
+	}
+
+	resp = request(t, http.MethodGet, server.URL+"/admin/mcp/fake", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("detail status = %d", resp.StatusCode)
+	}
+	var detail MCPServerDetailView
+	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
+		t.Fatalf("decode detail: %v", err)
+	}
+	resp.Body.Close()
+	if detail.Name != "fake" || detail.Transport != "stdio" || len(detail.Config) == 0 {
+		t.Fatalf("detail = %+v", detail)
 	}
 
 	apps.mcpRefs["fake"] = 1

@@ -21,6 +21,7 @@ import (
 type MCPRegistry interface {
 	UpsertMCPServer(ctx context.Context, input register.MCPServerInput) error
 	ListMCPServers(ctx context.Context) ([]register.MCPServerInfo, error)
+	GetMCPServer(ctx context.Context, name string) (register.MCPServerDetail, error)
 	DeleteMCPServer(ctx context.Context, name string, force bool) error
 }
 
@@ -38,6 +39,15 @@ type MCPServerView struct {
 	Transport    string   `json:"transport"`
 	AllowedTools []string `json:"allowed_tools"`
 	SecretRefs   []string `json:"secret_refs"`
+}
+
+// MCPServerDetailView includes the connection descriptor for editing.
+type MCPServerDetailView struct {
+	Name         string          `json:"name"`
+	Transport    string          `json:"transport"`
+	Config       json.RawMessage `json:"config"`
+	AllowedTools []string        `json:"allowed_tools"`
+	SecretRefs   []string        `json:"secret_refs"`
 }
 
 // MCPListResponse is the GET /admin/mcp body.
@@ -152,6 +162,33 @@ func (s *Server) handleAdminListMCP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+func (s *Server) handleAdminGetMCP(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	registry, ok := s.mcpRegistry()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "MCP registry is not configured", false)
+		return
+	}
+	detail, err := registry.GetMCPServer(r.Context(), r.PathValue("name"))
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, MCPServerDetailView{
+			Name:         detail.Name,
+			Transport:    detail.Transport,
+			Config:       json.RawMessage(detail.ConfigJSON),
+			AllowedTools: nonNilStrings(detail.AllowedTools),
+			SecretRefs:   nonNilStrings(detail.SecretRefs),
+		})
+	case errors.Is(err, register.ErrMCPServerNotFound):
+		writeErrorCode(w, errs.CodeMCPNotFound, "MCP server not found", false)
+	default:
+		writeErrorCode(w, errs.CodeInternal, "get MCP server failed", true)
+	}
+}
+
 func (s *Server) handleAdminDeleteMCP(w http.ResponseWriter, r *http.Request) {
 	if !s.isAdmin(r) {
 		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
@@ -174,6 +211,13 @@ func (s *Server) handleAdminDeleteMCP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeErrorCode(w, errs.CodeInternal, "delete MCP server failed", true)
 	}
+}
+
+func nonNilStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 func mcpView(server register.MCPServerInfo) MCPServerView {

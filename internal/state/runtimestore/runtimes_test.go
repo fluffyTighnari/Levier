@@ -189,6 +189,30 @@ func TestRuntimeIdentityLifecycle(t *testing.T) {
 		t.Fatalf("EnsureRuntime() overwrote = %+v", ensured)
 	}
 
+	display := "Demo Runtime"
+	description := "updated metadata"
+	maxRuns := 3
+	updated, err := store.UpdateRuntime(ctx, "DEMO", UpdateRuntimeInput{
+		DisplayName:       &display,
+		Description:       &description,
+		MaxConcurrentRuns: &maxRuns,
+		Labels:            map[string]string{"tier": "gold"},
+	})
+	if err != nil {
+		t.Fatalf("UpdateRuntime() error = %v", err)
+	}
+	if updated.DisplayName != display || updated.Description != description ||
+		updated.MaxConcurrentRuns != maxRuns || updated.Labels["tier"] != "gold" {
+		t.Fatalf("updated runtime = %+v", updated)
+	}
+	if _, err := store.UpdateRuntime(ctx, "missing", UpdateRuntimeInput{}); !errors.Is(err, ErrRuntimeNotFound) {
+		t.Fatalf("missing runtime update error = %v", err)
+	}
+	negative := -1
+	if _, err := store.UpdateRuntime(ctx, "demo", UpdateRuntimeInput{MaxConcurrentRuns: &negative}); !errors.Is(err, ErrInvalidRuntime) {
+		t.Fatalf("negative max runs error = %v", err)
+	}
+
 	if err := store.DeleteRuntime(ctx, "DEMO"); err != nil {
 		t.Fatalf("DeleteRuntime() error = %v", err)
 	}

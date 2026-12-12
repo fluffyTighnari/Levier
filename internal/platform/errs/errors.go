@@ -48,6 +48,7 @@ const (
 	CodeDependencyUnavailable        Code = "DEPENDENCY_UNAVAILABLE"
 	CodeAppNotFound                  Code = "APP_NOT_FOUND"
 	CodeAppNameConflict              Code = "APP_NAME_CONFLICT"
+	CodeAppHasRuns                   Code = "APP_HAS_RUNS"
 	CodeRunNotFound                  Code = "RUN_NOT_FOUND"
 	CodeRunnerNotFound               Code = "RUNNER_NOT_FOUND"
 	CodeProcessNotFound              Code = "PROCESS_NOT_FOUND"
@@ -205,6 +206,7 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeDependencyUnavailable:        {retryable: true, status: 503},
 	CodeAppNotFound:                  {retryable: false, status: 404},
 	CodeAppNameConflict:              {retryable: false, status: 409},
+	CodeAppHasRuns:                   {retryable: false, status: 409},
 	CodeRunNotFound:                  {retryable: false, status: 404},
 	CodeRunnerNotFound:               {retryable: false, status: 404},
 	CodeProcessNotFound:              {retryable: false, status: 404},

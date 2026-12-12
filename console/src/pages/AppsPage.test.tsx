@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { appsFixture, bindingsFixture, daemonsFixture } from "../test/fixtures";
 import { errorResponse, installFetch, jsonResponse, never, renderWithRouter } from "../test/helpers";
@@ -134,5 +134,41 @@ describe("AppsPage", () => {
       })
     );
     expect(await screen.findByText("secret-key-once")).toBeInTheDocument();
+  });
+
+  it("rotates an app key and shows the one-time replacement", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const fetchMock = installRoutes({
+      "/admin/apps/app_counter/rotate-key": () => jsonResponse({ api_key: "secret-rotated" })
+    });
+    renderWithRouter(<AppsPage />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "轮换 counter-agent 的 API key" })
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/apps/app_counter/rotate-key",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(await screen.findByText("secret-rotated")).toBeInTheDocument();
+  });
+
+  it("disables an app", async () => {
+    const fetchMock = installRoutes({
+      "/admin/apps/app_counter/status": () =>
+        jsonResponse({ ...appsFixture.apps[0], status: "disabled" })
+    });
+    renderWithRouter(<AppsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "禁用" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/apps/app_counter/status",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ status: "disabled" })
+      })
+    );
   });
 });

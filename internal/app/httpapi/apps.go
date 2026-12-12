@@ -5,6 +5,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"net/http"
@@ -13,6 +14,16 @@ import (
 	"github.com/fluffyTighnari/levier/internal/state/register"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 )
+
+// AppStatusSetter toggles an App between active and disabled.
+type AppStatusSetter interface {
+	SetAppStatus(ctx context.Context, appID, status string) (runstore.App, error)
+}
+
+// AppDeleter removes an App that has no Run history.
+type AppDeleter interface {
+	DeleteApp(ctx context.Context, appID string) error
+}
 
 func (s *Server) handleAdminCreateApp(w http.ResponseWriter, r *http.Request) {
 	if !s.isAdmin(r) {
@@ -214,6 +225,65 @@ func (s *Server) handleAdminRotateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"api_key": key})
+}
+
+// AdminAppStatusRequest is PUT /admin/apps/{app_id}/status.
+type AdminAppStatusRequest struct {
+	Status string `json:"status"`
+}
+
+func (s *Server) handleAdminSetAppStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	setter, ok := s.apps.(AppStatusSetter)
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "app status updates are not configured", false)
+		return
+	}
+	var request AdminAppStatusRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	app, err := setter.SetAppStatus(r.Context(), r.PathValue("app_id"), request.Status)
+	switch {
+	case err == nil:
+		s.logAdminAction(r, "app.status", "app_id", app.AppID, "status", app.Status)
+		writeJSON(w, http.StatusOK, appView(app))
+	case errors.Is(err, runstore.ErrAppNotFound):
+		writeErrorCode(w, errs.CodeAppNotFound, "app not found", false)
+	case errors.Is(err, register.ErrInvalidAppStatus):
+		writeErrorCode(w, errs.CodeBadRequest, err.Error(), false)
+	default:
+		writeErrorCode(w, errs.CodeInternal, "update app status failed", true)
+	}
+}
+
+func (s *Server) handleAdminDeleteApp(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	deleter, ok := s.apps.(AppDeleter)
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "app deletion is not configured", false)
+		return
+	}
+	appID := r.PathValue("app_id")
+	err := deleter.DeleteApp(r.Context(), appID)
+	switch {
+	case err == nil:
+		s.logAdminAction(r, "app.delete", "app_id", appID)
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+	case errors.Is(err, runstore.ErrAppNotFound):
+		writeErrorCode(w, errs.CodeAppNotFound, "app not found", false)
+	case errors.Is(err, register.ErrAppHasRuns):
+		writeErrorCode(w, errs.CodeAppHasRuns,
+			"app has run history; disable it instead of deleting", false)
+	default:
+		writeErrorCode(w, errs.CodeInternal, "delete app failed", true)
+	}
 }
 
 func appView(app runstore.App) AppView {

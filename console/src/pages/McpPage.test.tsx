@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -29,8 +29,40 @@ describe("McpPage", () => {
     expect(await screen.findByText("还没有 MCP Server")).toBeInTheDocument();
   });
 
-  it("explains a deployment without MCP checks", async () => {
-    installFetch({
+  it("creates an MCP server", async () => {
+    const fetchMock = installFetch({
+      "/admin/mcp": (_url, init) =>
+        init?.method === "POST"
+          ? jsonResponse({
+              name: "new-mcp",
+              transport: "stdio",
+              allowed_tools: [],
+              secret_refs: []
+            })
+          : jsonResponse({ servers: [] })
+    });
+    renderWithRouter(<McpPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "添加 MCP" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("名称"), "new-mcp");
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/mcp",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          name: "new-mcp",
+          transport: "stdio",
+          config: { command: "" },
+          allowed_tools: []
+        })
+      })
+    );
+  });
+
+  it("explains a deployment without MCP checks", async () => {    installFetch({
       "/admin/mcp": () => errorResponse("MCP registry is not configured", 501, "NOT_IMPLEMENTED")
     });
     renderWithRouter(<McpPage />);

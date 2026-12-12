@@ -124,6 +124,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/apps/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an App without Run history */
+        delete: operations["deleteApp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/apps/{app_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enable or disable an App */
+        put: operations["setAppStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/apps/{app_id}/binding": {
         parameters: {
             query?: never;
@@ -901,7 +935,8 @@ export interface paths {
         delete: operations["deleteAdminRuntime"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Runtime metadata */
+        patch: operations["updateAdminRuntime"];
         trace?: never;
     };
     "/admin/runtimes/{name}/assist": {
@@ -928,7 +963,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Read one MCP server definition for editing */
+        get: operations["getAdminMCP"];
         put?: never;
         post?: never;
         /** Delete an MCP server definition */
@@ -1483,6 +1519,10 @@ export interface components {
             /** Format: int64 */
             timeout_ms?: number;
         };
+        AdminAppStatusRequest: {
+            /** @enum {string} */
+            status: "active" | "disabled";
+        };
         AppUpsertRequest: {
             name: string;
             multiagent?: boolean;
@@ -1539,6 +1579,16 @@ export interface components {
         };
         MCPListResponse: {
             servers: components["schemas"]["MCPServerView"][];
+        };
+        MCPServerDetailView: {
+            name: string;
+            /** @enum {string} */
+            transport: "stdio" | "sse" | "streamable_http";
+            config: {
+                [key: string]: unknown;
+            };
+            allowed_tools: string[];
+            secret_refs: string[];
         };
         MCPCheckTool: {
             name: string;
@@ -1880,6 +1930,14 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        AdminRuntimeUpdateRequest: {
+            display_name?: string;
+            description?: string;
+            max_concurrent_runs?: number;
+            labels?: {
+                [key: string]: string;
+            };
         };
         AdminRuntimeListResponse: {
             runtimes: components["schemas"]["Runtime"][];
@@ -2285,6 +2343,58 @@ export interface operations {
                     "application/json": {
                         api_key?: string;
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: components["parameters"]["AppID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setAppStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: components["parameters"]["AppID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAppStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated App */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppView"];
                 };
             };
             default: components["responses"]["Error"];
@@ -3656,6 +3766,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    updateAdminRuntime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated Runtime identity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runtime"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     assistAdminRuntime: {
         parameters: {
             query?: never;
@@ -3678,6 +3815,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRuntimeAssistResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminMCP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MCP server with connection descriptor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MCPServerDetailView"];
                 };
             };
             default: components["responses"]["Error"];

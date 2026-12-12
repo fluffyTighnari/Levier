@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -74,6 +74,45 @@ describe("RuntimesPage", () => {
     expect(screen.getByText("托管")).toBeInTheDocument();
     expect(screen.getByText("Runner")).toBeInTheDocument();
     expect(screen.getByText("managed-root")).toBeInTheDocument();
+  });
+
+  it("updates runtime metadata", async () => {
+    const fetchMock = installFetch(
+      withRuntimes({
+        "/admin/daemons": () => jsonResponse({ daemons: [] }),
+        "/admin/runtimes": () => jsonResponse({ runtimes: [demoRuntime] }),
+        "/admin/runtimes/demo": () =>
+          jsonResponse({ ...demoRuntime, display_name: "Demo Runtime", max_concurrent_runs: 3 })
+      })
+    );
+    renderWithRouter(<RuntimesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "编辑元数据 demo" }));
+    const dialog = await screen.findByRole("dialog");
+    const display = within(dialog).getByLabelText("显示名称");
+    await userEvent.clear(display);
+    await userEvent.type(display, "Demo Runtime");
+    const maxRuns = within(dialog).getByLabelText("最大并发 Run");
+    await userEvent.clear(maxRuns);
+    await userEvent.type(maxRuns, "3");
+    const labels = within(dialog).getByLabelText("Labels");
+    await userEvent.type(labels, "tier=gold");
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/admin/runtimes/demo",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({
+            display_name: "Demo Runtime",
+            description: "A managed runtime",
+            max_concurrent_runs: 3,
+            labels: { tier: "gold" }
+          })
+        })
+      )
+    );
   });
 
   it("renders connected runtime capacity and bound apps", async () => {

@@ -2,6 +2,10 @@ import { useState } from "react";
 import {
   AddOutlined,
   AppsOutlined,
+  AutorenewOutlined,
+  BlockOutlined,
+  CheckCircleOutlined,
+  DeleteOutlineOutlined,
   Refresh as RefreshIcon,
   Search as SearchIcon
 } from "@mui/icons-material";
@@ -18,6 +22,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  IconButton,
   InputAdornment,
   MenuItem,
   Select,
@@ -65,6 +70,7 @@ export default function AppsPage() {
   const [createMultiagent, setCreateMultiagent] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [actingApp, setActingApp] = useState("");
   const [credentials, setCredentials] = useState<{ app: AppView; apiKey: string } | null>(null);
 
   const apps = useApi<AppListResponse>((signal) => getJSON("/admin/apps", signal), [], {
@@ -145,6 +151,67 @@ export default function AppsPage() {
       setCreateError(error instanceof Error ? error.message : "注册 App 失败");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const rotateKey = async (app: AppView) => {
+    if (!window.confirm(`轮换 ${app.name} 的 API key？旧 key 会立即失效。`)) {
+      return;
+    }
+    setActingApp(app.app_id);
+    try {
+      const rotated = await postJSON<{ api_key: string }>(
+        `/admin/apps/${encodeURIComponent(app.app_id)}/rotate-key`
+      );
+      setCredentials({ app, apiKey: rotated.api_key });
+      apps.reload();
+    } catch (error) {
+      setToast({
+        severity: "error",
+        message: error instanceof Error ? error.message : "轮换 API key 失败"
+      });
+    } finally {
+      setActingApp("");
+    }
+  };
+
+  const toggleStatus = async (app: AppView) => {
+    const next = app.status === "active" ? "disabled" : "active";
+    setActingApp(app.app_id);
+    try {
+      await putJSON(`/admin/apps/${encodeURIComponent(app.app_id)}/status`, { status: next });
+      apps.reload();
+      setToast({
+        severity: "success",
+        message: next === "disabled" ? `已禁用 ${app.name}` : `已启用 ${app.name}`
+      });
+    } catch (error) {
+      setToast({
+        severity: "error",
+        message: error instanceof Error ? error.message : "更新 App 状态失败"
+      });
+    } finally {
+      setActingApp("");
+    }
+  };
+
+  const deleteApp = async (app: AppView) => {
+    if (!window.confirm(`删除 App ${app.name}？没有 Run 历史的 App 可以直接删除。`)) {
+      return;
+    }
+    setActingApp(app.app_id);
+    try {
+      await deleteJSON(`/admin/apps/${encodeURIComponent(app.app_id)}`);
+      apps.reload();
+      bindings.reload();
+      setToast({ severity: "success", message: `已删除 ${app.name}` });
+    } catch (error) {
+      setToast({
+        severity: "error",
+        message: error instanceof Error ? error.message : "删除 App 失败"
+      });
+    } finally {
+      setActingApp("");
     }
   };
 
@@ -301,6 +368,53 @@ export default function AppsPage() {
       width: 190,
       hideOnSmall: true,
       render: (app) => formatDate(app.created_at)
+    },
+    {
+      id: "actions",
+      label: "操作",
+      width: 240,
+      render: (app) => {
+        const busy = actingApp === app.app_id;
+        const active = app.status === "active";
+        return (
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Tooltip title="轮换 API key；旧 key 立即失效">
+              <span>
+                <IconButton
+                  size="small"
+                  disabled={busy}
+                  onClick={() => void rotateKey(app)}
+                  aria-label={`轮换 ${app.name} 的 API key`}
+                >
+                  <AutorenewOutlined fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Button
+              size="small"
+              variant="text"
+              disabled={busy}
+              startIcon={active ? <BlockOutlined /> : <CheckCircleOutlined />}
+              onClick={() => void toggleStatus(app)}
+            >
+              {active ? "禁用" : "启用"}
+            </Button>
+            <Tooltip title="删除 App（有 Run 历史时需先禁用）">
+              <span>
+                <IconButton
+                  size="small"
+                  color="error"
+                  disabled={busy}
+                  onClick={() => void deleteApp(app)}
+                  aria-label={`删除 App ${app.name}`}
+                >
+                  <DeleteOutlineOutlined fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Stack>
+        );
+      }
     }
   ];
 
@@ -402,7 +516,7 @@ export default function AppsPage() {
             rows={filtered}
             getRowKey={(app) => app.app_id}
             ariaLabel="App 列表"
-            minWidth={680}
+            minWidth={900}
           />
         )}
       </Panel>

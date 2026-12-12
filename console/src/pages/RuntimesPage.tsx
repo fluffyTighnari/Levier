@@ -5,6 +5,7 @@ import {
   ContentCopyOutlined,
   DeleteOutlineOutlined,
   DnsOutlined,
+  EditNoteOutlined,
   EditOutlined,
   FileUploadOutlined,
   FolderOpenOutlined,
@@ -29,7 +30,7 @@ import {
   Typography
 } from "@mui/material";
 
-import { ApiError, deleteJSON, getJSON, postJSON } from "../api/client";
+import { ApiError, deleteJSON, getJSON, patchJSON, postJSON } from "../api/client";
 import type {
   AdminAppBindingListResponse,
   AdminDaemonListResponse,
@@ -49,8 +50,33 @@ import StatusBadge from "../components/StatusBadge";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatRelative } from "../lib/format";
 
-function runtimeSourceLabel(runtime: Runtime) {
-  switch (runtime.source_kind) {
+function formatLabels(labels?: Record<string, string>): string {
+  return Object.entries(labels ?? {})
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+}
+
+function parseLabels(text: string): Record<string, string> | null {
+  const labels: Record<string, string> = {};
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const index = trimmed.indexOf("=");
+    if (index <= 0) {
+      return null;
+    }
+    const key = trimmed.slice(0, index).trim();
+    if (!key) {
+      return null;
+    }
+    labels[key] = trimmed.slice(index + 1).trim();
+  }
+  return labels;
+}
+
+function runtimeSourceLabel(runtime: Runtime) {  switch (runtime.source_kind) {
     case "builtin":
       return "内置";
     case "external":
@@ -107,6 +133,13 @@ export default function RuntimesPage() {
   const [importDescription, setImportDescription] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [metaRuntime, setMetaRuntime] = useState<Runtime | null>(null);
+  const [metaDisplayName, setMetaDisplayName] = useState("");
+  const [metaDescription, setMetaDescription] = useState("");
+  const [metaMaxRuns, setMetaMaxRuns] = useState("0");
+  const [metaLabels, setMetaLabels] = useState("");
+  const [metaError, setMetaError] = useState<string | null>(null);
+  const [metaSaving, setMetaSaving] = useState(false);
   const bindings = useApi<AdminAppBindingListResponse>(
     (signal) => getJSON("/admin/app-bindings", signal),
     [],
@@ -177,8 +210,43 @@ export default function RuntimesPage() {
     }
   };
 
-  const deleteRuntime = async (runtime: Runtime) => {
-    if (!window.confirm(`删除 Runtime ${runtime.runtime_name}？workspace 和 revision 元数据都会删除。`)) {
+  const openMetadata = (runtime: Runtime) => {
+    setMetaRuntime(runtime);
+    setMetaDisplayName(runtime.display_name ?? "");
+    setMetaDescription(runtime.description ?? "");
+    setMetaMaxRuns(String(runtime.max_concurrent_runs ?? 0));
+    setMetaLabels(formatLabels(runtime.labels));
+    setMetaError(null);
+  };
+
+  const saveMetadata = async () => {
+    if (!metaRuntime) {
+      return;
+    }
+    const labels = parseLabels(metaLabels);
+    if (!labels) {
+      setMetaError("Labels 必须是每行 key=value。");
+      return;
+    }
+    setMetaSaving(true);
+    setMetaError(null);
+    try {
+      await patchJSON<Runtime>(`/admin/runtimes/${encodeURIComponent(metaRuntime.runtime_name)}`, {
+        display_name: metaDisplayName.trim(),
+        description: metaDescription.trim(),
+        max_concurrent_runs: Math.max(0, Number(metaMaxRuns) || 0),
+        labels
+      });
+      setMetaRuntime(null);
+      runtimes.reload();
+    } catch (error) {
+      setMetaError(error instanceof Error ? error.message : "保存 Runtime 元数据失败");
+    } finally {
+      setMetaSaving(false);
+    }
+  };
+
+  const deleteRuntime = async (runtime: Runtime) => {    if (!window.confirm(`删除 Runtime ${runtime.runtime_name}？workspace 和 revision 元数据都会删除。`)) {
       return;
     }
     setDeletingName(runtime.runtime_name);
@@ -330,7 +398,7 @@ export default function RuntimesPage() {
     {
       id: "actions",
       label: "操作",
-      width: 220,
+      width: 260,
       render: (runtime) => (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
           {runtime.editable ? (
@@ -371,6 +439,17 @@ export default function RuntimesPage() {
                 aria-label={`克隆 ${runtime.runtime_name}`}
               >
                 <ContentCopyOutlined fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="编辑元数据">
+            <span>
+              <IconButton
+                size="small"
+                onClick={() => openMetadata(runtime)}
+                aria-label={`编辑元数据 ${runtime.runtime_name}`}
+              >
+                <EditNoteOutlined fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
@@ -899,6 +978,54 @@ export default function RuntimesPage() {
           <Button onClick={() => setCloneSource(null)}>取消</Button>
           <Button variant="contained" disabled={cloning} onClick={() => void cloneRuntime()}>
             {cloning ? "克隆中…" : "克隆"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(metaRuntime)} onClose={() => setMetaRuntime(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>编辑 Runtime 元数据 · {metaRuntime?.runtime_name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              autoFocus
+              fullWidth
+              label="显示名称"
+              value={metaDisplayName}
+              onChange={(event) => setMetaDisplayName(event.target.value)}
+            />
+            <TextField
+              fullWidth
+              label="说明"
+              multiline
+              minRows={2}
+              value={metaDescription}
+              onChange={(event) => setMetaDescription(event.target.value)}
+            />
+            <TextField
+              fullWidth
+              type="number"
+              label="最大并发 Run"
+              value={metaMaxRuns}
+              onChange={(event) => setMetaMaxRuns(event.target.value)}
+              helperText="0 表示使用 daemon 默认容量。"
+              slotProps={{ htmlInput: { min: 0 } }}
+            />
+            <TextField
+              fullWidth
+              label="Labels"
+              multiline
+              minRows={2}
+              value={metaLabels}
+              onChange={(event) => setMetaLabels(event.target.value)}
+              helperText="每行一个 key=value；留空表示没有 label。"
+            />
+            {metaError ? <Alert severity="error">{metaError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setMetaRuntime(null)}>取消</Button>
+          <Button variant="contained" disabled={metaSaving} onClick={() => void saveMetadata()}>
+            {metaSaving ? "保存中…" : "保存"}
           </Button>
         </DialogActions>
       </Dialog>

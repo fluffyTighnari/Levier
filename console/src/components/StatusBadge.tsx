@@ -24,6 +24,7 @@ const STATUS_TONES: Record<string, StatusTone> = {
   cancelled: { label: "已取消", color: "#5f5a66", background: "rgba(95, 90, 102, 0.08)" },
   timeout: { label: "超时", color: colors.rust, background: "rgba(193, 39, 0, 0.10)" },
   active: { label: "活跃", color: "#1b7f3a", background: "rgba(0, 200, 83, 0.12)" },
+  disabled: { label: "已禁用", color: "#8a6100", background: "rgba(255, 222, 3, 0.20)" },
   online: { label: "在线", color: "#1b7f3a", background: "rgba(0, 200, 83, 0.12)" },
   offline: { label: "离线", color: "#5f5a66", background: "rgba(95, 90, 102, 0.08)" },
   draining: { label: "排水中", color: "#8a6100", background: "rgba(255, 222, 3, 0.20)" },

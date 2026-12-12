@@ -88,6 +88,15 @@ type CreateRuntimeInput struct {
 	WorkspaceRoot     string
 }
 
+// UpdateRuntimeInput is the mutable metadata for an existing Runtime.
+// Nil fields are left unchanged; a non-nil Labels map replaces labels.
+type UpdateRuntimeInput struct {
+	DisplayName       *string
+	Description       *string
+	MaxConcurrentRuns *int
+	Labels            map[string]string
+}
+
 // Store is the PostgreSQL-backed canonical Runtime store.
 type Store struct {
 	pool *pgxpool.Pool
@@ -336,6 +345,44 @@ func (s *Store) EnsureRuntime(ctx context.Context, input CreateRuntimeInput) (Ru
 		return Runtime{}, fmt.Errorf("runtimestore: commit ensure runtime: %w", err)
 	}
 	return s.GetRuntime(ctx, input.Name)
+}
+
+// UpdateRuntime updates mutable metadata for one Runtime.
+func (s *Store) UpdateRuntime(ctx context.Context, name string, input UpdateRuntimeInput) (Runtime, error) {
+	if s == nil || s.pool == nil {
+		return Runtime{}, fmt.Errorf("runtimestore: postgres pool is nil")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Runtime{}, ErrRuntimeNotFound
+	}
+	if input.MaxConcurrentRuns != nil && *input.MaxConcurrentRuns < 0 {
+		return Runtime{}, fmt.Errorf("%w: max_concurrent_runs must not be negative", ErrInvalidRuntime)
+	}
+	var labels any
+	if input.Labels != nil {
+		encoded, err := json.Marshal(input.Labels)
+		if err != nil {
+			return Runtime{}, fmt.Errorf("%w: encode labels: %v", ErrInvalidRuntime, err)
+		}
+		labels = string(encoded)
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE runtimes
+		SET display_name = COALESCE($2, display_name),
+		    description = COALESCE($3, description),
+		    max_concurrent_runs = COALESCE($4, max_concurrent_runs),
+		    labels = COALESCE($5::jsonb, labels),
+		    updated_at = now()
+		WHERE lower(runtime_name) = lower($1)
+	`, name, input.DisplayName, input.Description, input.MaxConcurrentRuns, labels)
+	if err != nil {
+		return Runtime{}, fmt.Errorf("runtimestore: update runtime: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return Runtime{}, ErrRuntimeNotFound
+	}
+	return s.GetRuntime(ctx, name)
 }
 
 // ListRuntimes returns canonical Runtimes, most recently updated first.

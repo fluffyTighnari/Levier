@@ -127,6 +127,55 @@ func TestUpdateAndRotateApp(t *testing.T) {
 	}
 }
 
+func TestAppStatusAndDelete(t *testing.T) {
+	pool := testPool(t)
+	registry := New(pool)
+	ctx := context.Background()
+
+	app, key, _, err := registry.RegisterApp(ctx, "lifecycle-app", false)
+	if err != nil {
+		t.Fatalf("RegisterApp() error = %v", err)
+	}
+	disabled, err := registry.SetAppStatus(ctx, app.AppID, "disabled")
+	if err != nil || disabled.Status != "disabled" {
+		t.Fatalf("SetAppStatus(disabled) = %+v, %v", disabled, err)
+	}
+	if _, err := registry.AuthenticateAPIKey(ctx, key); !errors.Is(err, runstore.ErrAppNotFound) {
+		t.Fatalf("disabled app authenticated: %v", err)
+	}
+	active, err := registry.SetAppStatus(ctx, app.AppID, "active")
+	if err != nil || active.Status != "active" {
+		t.Fatalf("SetAppStatus(active) = %+v, %v", active, err)
+	}
+	if _, err := registry.AuthenticateAPIKey(ctx, key); err != nil {
+		t.Fatalf("re-enabled app authentication = %v", err)
+	}
+
+	runs := runstore.New(pool)
+	if _, err := runs.CreateRun(ctx, runstore.Run{
+		RunID: "run-" + id.New(), AppID: app.AppID, TenantID: app.TenantID, RuntimeName: "echo1",
+	}); err != nil {
+		t.Fatalf("CreateRun() error = %v", err)
+	}
+	if err := registry.DeleteApp(ctx, app.AppID); !errors.Is(err, ErrAppHasRuns) {
+		t.Fatalf("DeleteApp(with runs) error = %v", err)
+	}
+
+	empty, _, _, err := registry.RegisterApp(ctx, "empty-app", false)
+	if err != nil {
+		t.Fatalf("RegisterApp(empty) error = %v", err)
+	}
+	if err := registry.DeleteApp(ctx, empty.AppID); err != nil {
+		t.Fatalf("DeleteApp(empty) error = %v", err)
+	}
+	if _, err := registry.GetApp(ctx, empty.AppID); !errors.Is(err, runstore.ErrAppNotFound) {
+		t.Fatalf("deleted app lookup error = %v", err)
+	}
+	if err := registry.DeleteApp(ctx, empty.AppID); !errors.Is(err, runstore.ErrAppNotFound) {
+		t.Fatalf("missing app delete error = %v", err)
+	}
+}
+
 func TestRegisterAppInTenantScopesNames(t *testing.T) {
 	registry := New(testPool(t))
 	ctx := context.Background()
