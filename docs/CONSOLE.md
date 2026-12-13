@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环、M6.17 AI 解释与审计日志、M6.18 Tools 目录、M8.1 start.sh/start.ps1 已实现（2026-12-13）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环、M6.17 AI 解释与审计日志、M6.18 Tools 目录、M8.1 start.sh/start.ps1、M8.4 console-security 已实现（2026-12-13）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -1469,6 +1469,30 @@ go test ./internal/ops/maintenance -run TestConsoleRetention
   - 密钥接口只返回“已配置”。
   - 路径穿越、未批准 revision 重启、未批准进程规格都应拒绝。
 - `make console-security`。
+
+**M8.4 实现记录（2026-12-13）**
+
+- `tests/e2e/console_security.py` 使用 Python 标准库，对已部署的 console/control plane 做只读检查。
+- `make console-security` 自动从 `.env` 读取 `LEVIER_ADMIN_TOKEN`，不打印 token。
+- 覆盖 30 项检查：
+  - Console CSP、`X-Frame-Options`、无 wildcard CORS。
+  - Admin token 不出现在 index、JS bundle、`/meta`、`/status`、`/admin/*` 响应。
+  - Admin API 仅 loopback；未认证、伪造 console 头、legacy bearer 都被拒绝。
+  - Admin API 不能从本机 LAN IP 连接。
+  - 跨站 POST 到 console 返回 403。
+  - Model provider 列表不返回 secret 值；MCP list/detail 不返回裸 secret。
+  - workspace `../`、绝对路径、编码穿越都被拒绝。
+  - 未批准 revision 的 `apply?restart=true` 返回 `REVISION_NOT_APPROVED`。
+  - 未知/未批准 managed process 启动被拒绝。
+- 失败项会打印检查名、实际响应和修复建议。
+- 当前实测：`console security: PASS (30 checks, 0 skipped)`。
+
+**限制**
+
+- LAN 暴露检查使用本机非 loopback IPv4；IPv6 和防火墙策略不在脚本范围内。
+- 密钥检查是只读的，不会创建临时 provider 或写入 secret。
+- 未批准 revision 检查只使用已存在的 `approved=false` revision；没有则跳过。
+- 浏览器端 localStorage/DevTools 检查不在脚本范围内，bundle 泄漏已覆盖。
 
 **验收**
 
