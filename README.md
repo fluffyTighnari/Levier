@@ -114,6 +114,22 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/Levier/main/scripts/
 
 Windows: use the [install guide](https://fluffytighnari.github.io/Levier/docs/#/levier-install).
 
+From a source checkout, bootstrap the local stack directly:
+
+```sh
+# Linux / macOS / WSL / Git Bash
+./start.sh
+
+# Windows PowerShell
+.\start.ps1
+```
+
+The scripts create `.env` with local secrets, build missing images, start
+Compose, wait for the console, and print the next steps. Use `--dry-run`
+(`-DryRun` on Windows) to inspect the plan, `--no-open` (`-NoOpen`) to skip the
+browser, and `--mode host` (`-Mode host`) to use a local `runner.yaml` instead
+of the built-in runtime containers.
+
 ```sh
 levier up
 levier status

@@ -197,6 +197,7 @@ structure-check:
 	bash tests/checks/check_structure.sh
 
 scripts-check:
+	@sh -n start.sh
 	@for script in scripts/*.sh; do sh -n "$$script"; done
 
 size-report:

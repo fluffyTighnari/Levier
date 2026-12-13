@@ -1,7 +1,7 @@
 <!-- Levier — console development plan. -->
 # Levier 控制台开发计划
 
-> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环、M6.17 AI 解释与审计日志、M6.18 Tools 目录已实现（2026-12-13）
+> 状态：计划稿（2026-12-08）；M1–M4 初版已实现，M5.1–M5.4 初版已实现（2026-12-10），M5.5 Runner 加固已实现，M6.1 工作区与不可变版本、M6.2 沙箱测试、M6.3 应用与本机批准已实现，M6.4 DB Runtime Studio 已被 M6.5 的 canonical Runtime + workspace 统一替代，M6.6 Runtime 容器执行（P1）、M6.7 workspace 容器与终端（P2 初版）、M6.8 只读 revision Runtime 容器、M6.9 外部 Runtime 接入与克隆、M6.10 容器状态 Reconcile、M6.11 workspace 空闲回收与资源配额、M6.12 受控宿主路径导入、M6.13 GUI Models/Pairs、M6.14 GUI Metrics/Traces、M6.15 Pair 编辑与一键启动、M6.16 App/Runtime/MCP 管理闭环、M6.17 AI 解释与审计日志、M6.18 Tools 目录、M8.1 start.sh/start.ps1 已实现（2026-12-13）
 >
 > 架构与视觉决策见 `docs/adr/0007-console.md`。OpenAPI 已与 handler 对齐，console 类型由 `openapi-typescript` 生成；平台日志来自进程内有界日志环。M3 的关系图当前是只读二部关系列表；M4 的 App 在线检查按“常驻工具服务”语义设计，一次性 App 模式仍保留；M5 Runner 只执行本机 `runner.yaml` 已批准的规格。
 >
@@ -1352,31 +1352,76 @@ go test ./internal/ops/assistant -run TestSuggestDiff
 
 **结果**：`./start.sh` 从零到可用；审计、保留期、安全检查全部到位。
 
-#### M8.1 `start.sh`
+#### M8.1 `start.sh` / `start.ps1`
+
+**结果**：源码 checkout 可以直接从零启动本地栈，Windows 与 Linux/macOS 使用各自的脚本入口。
 
 **改动**
 
-- 根目录新增 `start.sh`：
-  1. 预检：Docker、compose、端口 3000/8080/9090/5432、`.env`、admin token、runner token。
-  2. 构建前端（如需要）与控制面。
-  3. `docker compose up -d` 启动 postgres、levier、console（可选 mcp/runtime）。
-  4. 启动宿主机 `levier runner`。
-  5. 通过 console 等待 `/readyz`。
-  6. 打开 `http://127.0.0.1:3000`。
-- 支持 `--dry-run`、`--no-open`、`--profile`；幂等；失败打印下一步命令。
-- 控制面 Admin API 不发布到宿主机；只发布 console 端口和 runner 需要的内部端口（仅 loopback）。
+- 根目录新增：
+  - `start.sh`：POSIX shell，适用于 Linux、macOS、WSL、Git Bash。
+  - `start.ps1`：Windows PowerShell 5.1+。
+- 默认流程：
+  1. 检查 Docker、Compose、curl、Compose 文件。
+  2. 检查 `3000/8080/9090/9091` 端口；已有 console 时跳过，支持幂等重启。
+  3. 创建 `data/` 目录。
+  4. 生成或补齐 `.env`：
+     - `POSTGRES_PASSWORD`
+     - `LEVIER_ADMIN_TOKEN`
+     - `LEVIER_CONSOLE_TOKEN`
+     - `LEVIER_RUNNER_TOKEN`
+     - `LEVIER_RUNTIME_TOKEN`
+     - 不覆盖已有值，不打印 secret。
+     - 已有 `pgdata` 时保留原数据库密码；不匹配则拒绝启动。
+  5. 仅在镜像缺失或显式 `--build` 时构建。
+  6. `docker compose up -d --wait`，然后等待 `http://127.0.0.1:3000/readyz`。
+  7. 可选 `--demo` 初始化 counter-agent 并启动 agent 容器。
+  8. 可选 `--mode host` 启动宿主机 `levier runner`。
+  9. 打开浏览器并打印下一步；`--no-open` 可关闭。
+- 支持命令：
+  - `up`（默认）
+  - `down`
+  - `status`
+  - `logs [-f]`
+  - `reset --yes`
+- 支持模式：
+  - `containers`：Compose 内置 react/echo/mcp runtime。
+  - `host`：只启动核心服务，使用 `runner.yaml` 的宿主机 specs。
+- 安全：
+  - `.env` 权限 0600。
+  - 拒绝 `change-me` / `admin-change-me` 等弱 token，除非 `--allow-weak-secrets`。
+  - Admin API 仍只发布到 loopback。
+  - 不自动生成 `runner.yaml`，不绕过本机批准。
+  - 失败不自动 down，保留现场并打印 compose ps/logs。
 
 **验收**
 
 ```sh
 ./start.sh --dry-run
-./start.sh
+./start.sh --no-open
 ./start.sh          # 第二次应快速通过
+./start.sh status
+./start.sh down
+
+# Windows
+.\start.ps1 -DryRun
+.\start.ps1 -NoOpen
+.\start.ps1 status
+.\start.ps1 down
 ```
 
-- 从 `docker compose down -v` 的干净状态启动成功。
-- 端口占用、数据库不可用、前端未构建时给出可执行提示。
-- `make console-smoke` 通过。
+- 从 `docker compose down` 后重新启动成功。
+- 已有 pgdata 时不会错误轮换数据库密码。
+- 端口占用、Docker 未启动、弱 token 给出可执行错误。
+- `--mode host` 不启动 echo/react 容器。
+- 浏览器拿不到 Admin token。
+
+**限制**
+
+- `start.sh` 的原生 Windows 路径依赖 Git Bash/WSL；原生 Windows 使用 `start.ps1`。
+- Host runner 模式需要已有 `runner.yaml` 和本机批准 specs。
+- 脚本不自动安装 Docker/Go；缺少依赖时只给出安装提示。
+- `reset` 会删除 named volumes，必须显式 `--yes`/`-Yes`。
 
 #### M8.2 审计日志
 
