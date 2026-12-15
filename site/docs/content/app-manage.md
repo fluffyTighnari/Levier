@@ -86,7 +86,7 @@ levier app show --credentials ./data/agent/credentials.json
 > status              active
 > credentials         ./data/agent/credentials.json
 > credential_version  1
-> server              http://127.0.0.1:8080
+> server              http://127.0.0.1:3520
 > key_fingerprint     ...
 > ```
 

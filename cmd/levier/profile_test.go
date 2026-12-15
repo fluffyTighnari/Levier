@@ -19,7 +19,7 @@ func TestSetupPersistsClientProfile(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runCLI([]string{
 		"setup",
-		"--server", "http://levier.internal:8080/",
+		"--server", "http://levier.internal:3520/",
 		"--credentials", credentials,
 		"--json",
 	}, &stdout, &stderr)
@@ -43,10 +43,10 @@ func TestSetupPersistsClientProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read profile: %v", err)
 	}
-	if !bytes.Contains(data, []byte("http://levier.internal:8080")) {
+	if !bytes.Contains(data, []byte("http://levier.internal:3520")) {
 		t.Fatalf("profile missing server: %s", data)
 	}
-	if defaultServerValue() != "http://levier.internal:8080" {
+	if defaultServerValue() != "http://levier.internal:3520" {
 		t.Fatalf("defaultServerValue() = %q", defaultServerValue())
 	}
 	if defaultCredentialsValue() != credentials {
@@ -97,7 +97,7 @@ func TestSetupShowDoesNotWrite(t *testing.T) {
 	t.Setenv("LEVIER_CREDENTIALS", "")
 
 	var stdout, stderr bytes.Buffer
-	code := runCLI([]string{"setup", "--show", "--server", "http://example.test:8080"}, &stdout, &stderr)
+	code := runCLI([]string{"setup", "--show", "--server", "http://example.test:3520"}, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("setup --show = %d, stderr = %s", code, stderr.String())
 	}
@@ -114,7 +114,7 @@ func TestSetupPreservesExistingValues(t *testing.T) {
 	t.Setenv("LEVIER_CONFIG", "")
 
 	if _, err := saveProfile(cliProfile{
-		Server:      "http://old.test:8080",
+		Server:      "http://old.test:3520",
 		Credentials: filepath.Join(home, "old.json"),
 		MCPSocket:   filepath.Join(home, "mcp.sock"),
 	}); err != nil {
@@ -122,12 +122,12 @@ func TestSetupPreservesExistingValues(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := runCLI([]string{"setup", "--server", "http://new.test:8080"}, &stdout, &stderr)
+	code := runCLI([]string{"setup", "--server", "http://new.test:3520"}, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("setup = %d, stderr = %s", code, stderr.String())
 	}
 	profile := loadProfile()
-	if profile.Server != "http://new.test:8080" {
+	if profile.Server != "http://new.test:3520" {
 		t.Fatalf("server = %q", profile.Server)
 	}
 	if profile.Credentials != filepath.Join(home, "old.json") {

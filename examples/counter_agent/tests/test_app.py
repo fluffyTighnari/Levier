@@ -27,7 +27,7 @@ def new_app(counter: Counter | None = None) -> LevierApp:
         app_id="app-counter",
         app_name="counter-agent",
         api_key=Secret("test-key"),
-        server="http://127.0.0.1:8080",
+        server="http://127.0.0.1:3520",
     ))
     register_tools(app, counter or Counter())
     return app

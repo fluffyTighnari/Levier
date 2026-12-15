@@ -6,6 +6,7 @@ export const SECTION_LABELS = {
   "配置": "Configuration",
   "App 端接入与管理": "App",
   "Levier 端管理": "Levier",
+  "控制台": "Console",
   "Runtime 端接入与管理": "Runtime",
   "总览": "Reference"
 };
@@ -82,6 +83,18 @@ export const DOC_META = {
   "levier-remote": {
     title: "Remote control plane",
     description: "HTTPS, admin and runtime tokens, and network boundaries."
+  },
+  console: {
+    title: "Web console",
+    description: "Start the console and navigate Overview, orchestration, capabilities and observability."
+  },
+  "console-routing": {
+    title: "Connections and runtimes",
+    description: "Connect Apps, initialize runtimes and draw App-to-Runtime routes in the console."
+  },
+  "console-observability": {
+    title: "Runs and observability",
+    description: "Inspect runs, traces, metrics, logs, audit and host runner state from the console."
   },
   "runtime-core": {
     title: "Runtime core workflow",

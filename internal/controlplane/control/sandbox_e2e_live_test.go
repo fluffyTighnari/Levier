@@ -50,7 +50,7 @@ type e2eRunList struct {
 // It is opt-in and expects `levier serve` to be running with sandbox enabled:
 //
 //	LEVIER_DOCKER_E2E=1 \
-//	LEVIER_DOCKER_E2E_ADMIN_URL=http://127.0.0.1:8080 \
+//	LEVIER_DOCKER_E2E_ADMIN_URL=http://127.0.0.1:3520 \
 //	LEVIER_DOCKER_E2E_ADMIN_TOKEN=... \
 //	LEVIER_DOCKER_E2E_RUN_ID=<run id submitted as a sandbox run> \
 //	go test ./internal/controlplane/control -run TestSandboxLiveHelloAndTerminal -v

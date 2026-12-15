@@ -106,6 +106,17 @@ func (s *Server) handleAdminListApps(w http.ResponseWriter, r *http.Request) {
 			if count, err := s.cfg.Presence.AppConnections(r.Context(), app.AppID, app.TenantID); err == nil {
 				view.WebSocketConnections = count
 			}
+			if details, err := s.cfg.Presence.AppConnectionDetails(r.Context(), app.AppID, app.TenantID); err == nil {
+				view.Connections = make([]AppConnectionView, 0, len(details))
+				for _, detail := range details {
+					view.Connections = append(view.Connections, AppConnectionView{
+						ConnectionID: detail.ConnectionID,
+						RunnerID:     detail.RunnerID,
+						SpecName:     detail.SpecName,
+						ConnectedAt:  detail.ConnectedAt,
+					})
+				}
+			}
 		}
 		views = append(views, view)
 	}

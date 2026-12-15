@@ -43,7 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/levier/main/scripts/
 
 ```sh
 make install
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 安装器负责：
@@ -80,7 +80,7 @@ MCP Runtime
 ```
 
 并等待控制面与 Console 的 `/readyz`，然后写入用户级 profile。
-浏览器打开 `http://127.0.0.1:3000` 进入 Console；控制面的 `:8080`
+浏览器打开 `http://127.0.0.1:3521` 进入 Console；控制面的 `:3520`
 Admin API 仍只监听本机回环地址。
 
 确认：

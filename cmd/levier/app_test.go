@@ -128,6 +128,9 @@ func TestRunAppInitShowRotate(t *testing.T) {
 }
 
 func TestRunAppCheckAndList(t *testing.T) {
+	t.Setenv("LEVIER_HOME", t.TempDir())
+	t.Setenv("LEVIER_SERVER", "")
+	t.Setenv("LEVIER_CREDENTIALS", "")
 	server := newAppTestServer(t)
 	defer server.Close()
 	path := filepath.Join(t.TempDir(), "credentials.json")

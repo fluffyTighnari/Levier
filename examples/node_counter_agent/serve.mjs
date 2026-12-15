@@ -6,7 +6,7 @@
 // local_tool_call messages using the documented JSON contract.
 //
 // Usage:
-//   node serve.mjs --credentials /tmp/app.json --mw-url http://127.0.0.1:8080 \
+//   node serve.mjs --credentials /tmp/app.json --mw-url http://127.0.0.1:3520 \
 //     --calls 3 --idle-seconds 30
 
 import http from "node:http";
@@ -42,7 +42,7 @@ const TOOLS = [
 function parseArgs(argv) {
   const args = {
     credentials: "",
-    mwUrl: process.env.LEVIER_URL || process.env.MW_URL || "http://127.0.0.1:8080",
+    mwUrl: process.env.LEVIER_URL || process.env.MW_URL || "http://127.0.0.1:3520",
     calls: 0,
     idleSeconds: 30,
   };

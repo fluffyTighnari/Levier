@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -36,17 +37,21 @@ type RunnerStore interface {
 // RunnerRegisterResponse tells a runner how often to heartbeat and what the
 // control plane currently wants its approved processes to do.
 type RunnerRegisterResponse struct {
-	Runner              runnerstore.Runner           `json:"runner"`
-	HeartbeatIntervalMS int64                        `json:"heartbeat_interval_ms"`
-	Processes           []runnerstore.ManagedProcess `json:"processes"`
-	SandboxTasks        []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
+	Runner              runnerstore.Runner            `json:"runner"`
+	HeartbeatIntervalMS int64                         `json:"heartbeat_interval_ms"`
+	Processes           []runnerstore.ManagedProcess  `json:"processes"`
+	SandboxTasks        []runnerstore.SandboxTask     `json:"sandbox_tasks,omitempty"`
+	AppInitTasks        []runnerstore.AppInitTask     `json:"app_init_tasks,omitempty"`
+	RuntimeInitTasks    []runnerstore.RuntimeInitTask `json:"runtime_init_tasks,omitempty"`
 }
 
 // RunnerHeartbeatResponse returns desired state after a lease renewal.
 type RunnerHeartbeatResponse struct {
-	Runner       runnerstore.Runner           `json:"runner"`
-	Processes    []runnerstore.ManagedProcess `json:"processes"`
-	SandboxTasks []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
+	Runner           runnerstore.Runner            `json:"runner"`
+	Processes        []runnerstore.ManagedProcess  `json:"processes"`
+	SandboxTasks     []runnerstore.SandboxTask     `json:"sandbox_tasks,omitempty"`
+	AppInitTasks     []runnerstore.AppInitTask     `json:"app_init_tasks,omitempty"`
+	RuntimeInitTasks []runnerstore.RuntimeInitTask `json:"runtime_init_tasks,omitempty"`
 }
 
 // RunnerDesiredResponse is the explicit desired-state read.
@@ -67,6 +72,13 @@ type RunnerLogsResponse struct {
 // AdminRunnerListResponse is GET /admin/runners.
 type AdminRunnerListResponse struct {
 	Runners []runnerstore.Runner `json:"runners"`
+}
+
+// AdminRunnerSetupResponse returns the shared tokens needed to bootstrap a host
+// Runner and its host-local Runtime specs from the admin Console.
+type AdminRunnerSetupResponse struct {
+	RunnerToken  string `json:"runner_token"`
+	RuntimeToken string `json:"runtime_token,omitempty"`
 }
 
 // AdminManagedProcessListResponse is GET /admin/managed-processes.
@@ -147,6 +159,8 @@ func (s *Server) handleRunnerRegister(w http.ResponseWriter, r *http.Request) {
 		HeartbeatIntervalMS: 2000,
 		Processes:           processes,
 		SandboxTasks:        s.claimSandboxTasks(r.Context(), runner.RunnerID, false),
+		AppInitTasks:        s.claimAppInitTasks(r.Context(), runner.RunnerID),
+		RuntimeInitTasks:    s.claimRuntimeInitTasks(r.Context(), runner.RunnerID),
 	})
 }
 
@@ -175,9 +189,11 @@ func (s *Server) handleRunnerHeartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, RunnerHeartbeatResponse{
-		Runner:       runner,
-		Processes:    processes,
-		SandboxTasks: s.claimSandboxTasks(r.Context(), request.RunnerID, request.SandboxBusy),
+		Runner:           runner,
+		Processes:        processes,
+		SandboxTasks:     s.claimSandboxTasks(r.Context(), request.RunnerID, request.SandboxBusy),
+		AppInitTasks:     s.claimAppInitTasks(r.Context(), request.RunnerID),
+		RuntimeInitTasks: s.claimRuntimeInitTasks(r.Context(), request.RunnerID),
 	})
 }
 
@@ -219,6 +235,22 @@ func (s *Server) handleRunnerLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, RunnerLogsResponse{Accepted: len(request.Entries)})
+}
+
+func (s *Server) handleAdminRunnerSetup(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	runnerToken := strings.TrimSpace(s.cfg.RunnerToken)
+	if runnerToken == "" {
+		writeErrorCode(w, errs.CodeNotImplemented, "runner token is not configured", false)
+		return
+	}
+	writeJSON(w, http.StatusOK, AdminRunnerSetupResponse{
+		RunnerToken:  runnerToken,
+		RuntimeToken: strings.TrimSpace(s.cfg.RuntimeToken),
+	})
 }
 
 func (s *Server) handleAdminListRunners(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +323,33 @@ func (s *Server) handleAdminManagedProcessAction(w http.ResponseWriter, r *http.
 	if name == "" {
 		writeErrorCode(w, errs.CodeBadRequest, "process name is required", false)
 		return
+	}
+	existing, err := store.GetProcess(r.Context(), runnerID, name)
+	if errors.Is(err, runnerstore.ErrProcessNotFound) {
+		writeErrorCode(w, errs.CodeProcessNotFound, "managed process not found", false)
+		return
+	}
+	if err != nil {
+		writeErrorCode(w, errs.CodeInternal, "read managed process failed", true)
+		return
+	}
+	if desired == runnerstore.DesiredRunning && existing.Kind == "app" && existing.AppID != "" {
+		processes, listErr := store.ListProcesses(r.Context(), runnerstore.ProcessFilter{})
+		if listErr == nil {
+			for _, other := range processes {
+				if other.ProcessID == existing.ProcessID || other.AppID != existing.AppID {
+					continue
+				}
+				if other.ActualState == runnerstore.StateRunning ||
+					other.ActualState == runnerstore.StateStarting ||
+					other.DesiredState == runnerstore.DesiredRunning {
+					writeErrorCode(w, errs.CodeBadRequest,
+						fmt.Sprintf("App %s is already assigned to managed process %s/%s; stop it before starting another instance",
+							existing.AppID, other.RunnerID, other.Name), false)
+					return
+				}
+			}
+		}
 	}
 	process, err := store.SetDesiredState(r.Context(), runnerID, name, desired)
 	if errors.Is(err, runnerstore.ErrProcessNotFound) {

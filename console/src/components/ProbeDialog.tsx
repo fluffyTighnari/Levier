@@ -21,6 +21,8 @@ import {
 } from "@mui/material";
 
 import type { ProbeCheck, ProbeResponse } from "../api/types";
+import { t } from "../i18n";
+
 
 interface ProbeDialogProps {
   open: boolean;
@@ -67,8 +69,7 @@ export default function ProbeDialog({
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", py: 2 }}>
             <CircularProgress size={22} />
             <Typography variant="body2" color="text.secondary">
-              正在检查控制面持有的连接与配置…
-            </Typography>
+              {t("正在检查控制面持有的连接与配置…")}</Typography>
           </Stack>
         ) : error ? (
           <Alert severity="error">{error}</Alert>
@@ -76,12 +77,13 @@ export default function ProbeDialog({
           <Stack spacing={1.5}>
             <Alert severity={result.ok ? "success" : "warning"}>
               {result.ok
-                ? "检查通过。"
-                : "存在未就绪项；按每项的修复提示处理后重试。"}
+                ? t("检查通过。")
+                : t("存在未就绪项；按每项的修复提示处理后重试。")}
               {result.runtime_name
-                ? ` Runtime：${result.runtime_name}${
-                    result.runtime_source === "app_binding" ? "（来自 App 绑定）" : ""
-                  }。`
+                ? t(" Runtime：{0}{1}。", [
+                    result.runtime_name,
+                    result.runtime_source === "app_binding" ? t("（来自 App 绑定）") : ""
+                  ])
                 : ""}
             </Alert>
             <List dense disablePadding>
@@ -111,7 +113,7 @@ export default function ProbeDialog({
                     ) : null}
                     {check.fix ? (
                       <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: "block" }}>
-                        修复：{check.fix}
+                        {t("修复：")}{check.fix}
                       </Typography>
                     ) : null}
                   </Box>
@@ -119,19 +121,17 @@ export default function ProbeDialog({
               ))}
             </List>
             <Typography variant="caption" color="text.secondary">
-              未执行工具、未调用模型、未创建 Run。检查耗时 {result.duration_ms} ms。
+              {t("未执行工具、未调用模型、未创建 Run。检查耗时")}{" "}{result.duration_ms} ms.
             </Typography>
           </Stack>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            尚无检查结果。
-          </Typography>
+            {t("尚无检查结果。")}</Typography>
         )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={loading}>
-          关闭
-        </Button>
+          {t("关闭")}</Button>
       </DialogActions>
     </Dialog>
   );

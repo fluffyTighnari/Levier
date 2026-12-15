@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/platform/id"
@@ -78,6 +79,7 @@ func (h *AppHub) RegisterWithID(appID string, sink EventSink, connectionID strin
 		subscriptions: make(map[string]struct{}),
 		cursors:       make(map[string]runCursor),
 		replays:       make(map[string]*replayBuffer),
+		connectedAt:   time.Now().UTC(),
 	}
 	h.mu.Lock()
 	if h.apps[appID] == nil {
@@ -87,6 +89,38 @@ func (h *AppHub) RegisterWithID(appID string, sink EventSink, connectionID strin
 	h.conns[conn] = struct{}{}
 	h.mu.Unlock()
 	return conn
+}
+
+// AppConnectionInfo is a read-only view of one App WebSocket connection.
+type AppConnectionInfo struct {
+	ConnectionID string    `json:"connection_id"`
+	AppID        string    `json:"app_id"`
+	RunnerID     string    `json:"runner_id,omitempty"`
+	SpecName     string    `json:"spec_name,omitempty"`
+	ConnectedAt  time.Time `json:"connected_at"`
+}
+
+// ListAppConnectionDetails returns the live connections owned by this hub.
+func (h *AppHub) ListAppConnectionDetails(appID string) []AppConnectionInfo {
+	h.mu.RLock()
+	conns := make([]*AppConn, 0, len(h.apps[appID]))
+	for conn := range h.apps[appID] {
+		conns = append(conns, conn)
+	}
+	h.mu.RUnlock()
+
+	result := make([]AppConnectionInfo, 0, len(conns))
+	for _, conn := range conns {
+		runnerID, specName, connectedAt := conn.Source()
+		result = append(result, AppConnectionInfo{
+			ConnectionID: conn.ConnectionID(),
+			AppID:        conn.AppID(),
+			RunnerID:     runnerID,
+			SpecName:     specName,
+			ConnectedAt:  connectedAt,
+		})
+	}
+	return result
 }
 
 // Close removes one connection from the hub and closes its sink.

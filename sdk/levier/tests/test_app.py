@@ -22,7 +22,7 @@ class AppWrapperTest(unittest.TestCase):
                     "app_id": "app-1",
                     "app_name": "demo",
                     "api_key": "mw_test",
-                    "server": "http://127.0.0.1:8080",
+                    "server": "http://127.0.0.1:3520",
                 }
             ),
             encoding="utf-8",

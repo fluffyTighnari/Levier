@@ -2,8 +2,8 @@
 #
 # Usage:
 #   .\scripts\install.ps1
-#   .\scripts\install.ps1 -Version v0.1.0 -Prefix "$env:USERPROFILE\.local\bin"
-#   .\scripts\install.ps1 -Version v0.1.0 -BaseUrl http://127.0.0.1:8000
+#   .\scripts\install.ps1 -Version v1.0.0 -Prefix "$env:USERPROFILE\.local\bin"
+#   .\scripts\install.ps1 -Version v1.0.0 -BaseUrl http://127.0.0.1:8000
 [CmdletBinding()]
 param(
     [string]$Version = "",
@@ -24,7 +24,7 @@ function Show-Usage {
 usage: install.ps1 [options]
 
 options:
-  -Version <tag>      install a specific release, for example v0.1.0
+  -Version <tag>      install a specific release, for example v1.0.0
   -Prefix <dir>       install directory; defaults to %USERPROFILE%\.local\bin
   -Repo <owner/repo>  GitHub repository; default fluffyTighnari/levier
   -BaseUrl <url>      mirror/release directory URL; requires -Version

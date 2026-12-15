@@ -234,14 +234,14 @@ func Default() Config {
 		ConfigVersion: 1,
 		Environment:   "development",
 		HTTP: HTTPConfig{
-			Addr:            ":8080",
+			Addr:            ":3520",
 			ReadTimeout:     Duration(15 * time.Second),
 			WriteTimeout:    Duration(30 * time.Second),
 			ShutdownTimeout: Duration(10 * time.Second),
 			WSTokenTTL:      Duration(10 * time.Minute),
 		},
 		GRPC: GRPCConfig{
-			Addr:            ":9090",
+			Addr:            ":3522",
 			MaxRecvMsgBytes: 16 << 20,
 			MaxSendMsgBytes: 16 << 20,
 			ShutdownTimeout: Duration(10 * time.Second),
@@ -299,7 +299,7 @@ func Default() Config {
 			MaxDepth:      16,
 		},
 		Runtime: RuntimeConfig{
-			Image:                "levier-runtime:dev",
+			Image:                "levier-runtime:1.0.0",
 			ContainerPrefix:      "levier-runtime-",
 			InstancePrefix:       "runtime-",
 			User:                 "65534:65534",

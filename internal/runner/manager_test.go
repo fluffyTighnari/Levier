@@ -383,4 +383,162 @@ func TestReadLogLinesTruncatesLongLines(t *testing.T) {
 	}
 }
 
+func TestManagerBlocksUninitializedApp(t *testing.T) {
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:           "counter",
+		Kind:           KindApp,
+		Command:        []string{"python", "app.py"},
+		Cwd:            ".",
+		PreflightError: ".levier.json not found",
+	})
+	manager.Start("counter")
+	waitForState(t, manager, runnerstore.StateBlocked)
+	if launcher.startedCount() != 0 {
+		t.Fatalf("blocked spec started %d times", launcher.startedCount())
+	}
+}
+
+func TestManagerRechecksBlockedAppAfterInit(t *testing.T) {
+	projectDir := writeAppProject(t, "app_1", "counter", "http://127.0.0.1:3520")
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:           "counter",
+		Kind:           KindApp,
+		Command:        []string{"python", "app.py"},
+		Cwd:            projectDir,
+		PreflightError: ".levier.json not found",
+	})
+	manager.SetPreflightServer("http://127.0.0.1:3520")
+	manager.Start("counter")
+	waitForState(t, manager, runnerstore.StateBlocked)
+
+	manager.RecheckBlocked()
+	waitForState(t, manager, runnerstore.StateStopped)
+	manager.Start("counter")
+	waitForStarts(t, launcher, 1)
+}
+
+func TestManagerKeepsBlockedStateWhenDesiredStopped(t *testing.T) {
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:           "counter",
+		Kind:           KindApp,
+		Command:        []string{"python", "app.py"},
+		Cwd:            ".",
+		PreflightError: ".levier.json not found",
+	})
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredStopped, UpdatedAt: time.Now().UTC(),
+	}})
+	time.Sleep(30 * time.Millisecond)
+	waitForState(t, manager, runnerstore.StateBlocked)
+	if launcher.startedCount() != 0 {
+		t.Fatalf("blocked spec started %d times", launcher.startedCount())
+	}
+}
+
+func TestManagerRechecksBlockedAppAutoStartsWhenDesiredRunning(t *testing.T) {
+	projectDir := writeAppProject(t, "app_1", "counter", "http://127.0.0.1:3520")
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:           "counter",
+		Kind:           KindApp,
+		Command:        []string{"python", "app.py"},
+		Cwd:            projectDir,
+		PreflightError: ".levier.json not found",
+	})
+	manager.SetPreflightServer("http://127.0.0.1:3520")
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning, UpdatedAt: time.Now().UTC(),
+	}})
+	waitForState(t, manager, runnerstore.StateBlocked)
+
+	manager.RecheckBlocked()
+	waitForStarts(t, launcher, 1)
+}
+
+func TestManagerRechecksBlockedAppWithoutStartingWhenDesiredStopped(t *testing.T) {
+	projectDir := writeAppProject(t, "app_1", "counter", "http://127.0.0.1:3520")
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:           "counter",
+		Kind:           KindApp,
+		Command:        []string{"python", "app.py"},
+		Cwd:            projectDir,
+		PreflightError: ".levier.json not found",
+	})
+	manager.SetPreflightServer("http://127.0.0.1:3520")
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredStopped, UpdatedAt: time.Now().UTC(),
+	}})
+	waitForState(t, manager, runnerstore.StateBlocked)
+
+	manager.RecheckBlocked()
+	waitForState(t, manager, runnerstore.StateStopped)
+	if launcher.startedCount() != 0 {
+		t.Fatalf("desired stopped spec started %d times", launcher.startedCount())
+	}
+}
+
+func TestManagerIgnoresHeartbeatStatusForRestartPolicy(t *testing.T) {
+	manager, launcher := testManagerWithSpec(t, Spec{
+		Name:    "counter",
+		Kind:    KindApp,
+		Command: []string{"python", "app.py"},
+		Cwd:     ".",
+		Restart: RestartNever,
+	})
+	now := time.Now().UTC()
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning,
+		DesiredUpdatedAt: now, UpdatedAt: now,
+	}})
+	waitForStarts(t, launcher, 1)
+
+	launcher.process.exit <- nil
+	waitForState(t, manager, runnerstore.StateExited)
+
+	// Heartbeat: same desired timestamp, newer status timestamp. A clean exit
+	// under restart=never must stay exited.
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning,
+		DesiredUpdatedAt: now, UpdatedAt: now.Add(2 * time.Second),
+	}})
+	time.Sleep(50 * time.Millisecond)
+	if launcher.startedCount() != 1 {
+		t.Fatalf("heartbeat restarted exited process: %d starts", launcher.startedCount())
+	}
+
+	// An explicit Start advances desired_updated_at and must launch again.
+	manager.Apply([]runnerstore.ManagedProcess{{
+		Name: "counter", DesiredState: runnerstore.DesiredRunning,
+		DesiredUpdatedAt: now.Add(3 * time.Second), UpdatedAt: now.Add(3 * time.Second),
+	}})
+	waitForStarts(t, launcher, 2)
+}
+
+func TestCorrelationEnv(t *testing.T) {
+	pairs := correlationEnv(Spec{
+		Name: "counter", Kind: KindApp, RunnerID: "host-1", AppID: "app_1",
+	})
+	if len(pairs) != 3 {
+		t.Fatalf("pairs = %v", pairs)
+	}
+	joined := strings.Join(pairs, "\n")
+	for _, want := range []string{
+		"LEVIER_RUNNER_ID=host-1",
+		"LEVIER_SPEC_NAME=counter",
+		"LEVIER_APP_ID=app_1",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in %v", want, pairs)
+		}
+	}
+}
+
+func TestCorrelationEnvOmitsNonApp(t *testing.T) {
+	pairs := correlationEnv(Spec{
+		Name: "worker", Kind: KindProcess, RunnerID: "host-1", AppID: "app_1",
+	})
+	if len(pairs) != 0 {
+		t.Fatalf("process env = %v", pairs)
+	}
+}
+
 func intPtr(value int) *int { return &value }

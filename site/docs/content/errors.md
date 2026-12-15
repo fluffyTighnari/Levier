@@ -32,7 +32,7 @@ levier doctor
 | health fail | 控制面日志 |
 | ready fail | 数据库 / 迁移 |
 | daemons connected=0 | Runtime 是否启动 |
-| 端口占用 | 8080 / 9090 |
+| 端口占用 | 3520 / 3522 |
 
 ## 3. 模型
 

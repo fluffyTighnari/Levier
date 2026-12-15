@@ -317,10 +317,13 @@ func TestRuntimeAPI(t *testing.T) {
 }
 
 type fakeRuntimeContainerManager struct {
-	status  runtimecontainer.Status
-	logs    string
-	ensured int
-	stopped int
+	status          runtimecontainer.Status
+	logs            string
+	ensured         int
+	stopped         int
+	workspaceScript string
+	workspaceOutput string
+	workspaceExit   int
 }
 
 func (f *fakeRuntimeContainerManager) Enabled() bool { return true }
@@ -349,6 +352,11 @@ func (f *fakeRuntimeContainerManager) Logs(context.Context, string, int) (string
 
 func (f *fakeRuntimeContainerManager) EnsureWorkspace(context.Context, runtimestore.Runtime) (runtimecontainer.Status, error) {
 	return f.status, nil
+}
+
+func (f *fakeRuntimeContainerManager) RunWorkspaceCommand(_ context.Context, _ runtimestore.Runtime, script string, _ time.Duration) (runtimecontainer.WorkspaceCommandResult, error) {
+	f.workspaceScript = script
+	return runtimecontainer.WorkspaceCommandResult{Output: f.workspaceOutput, ExitCode: f.workspaceExit}, nil
 }
 
 func (f *fakeRuntimeContainerManager) Terminal(context.Context, runtimestore.Runtime, int, int) (runtimecontainer.TerminalSession, error) {

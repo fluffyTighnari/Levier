@@ -33,7 +33,7 @@ class HttpTest(unittest.TestCase):
                 "expires_in": 60,
             }),
         )
-        client = LevierClient("http://levier:8080/", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520/", "app-1", "secret", transport)
 
         self.assertEqual(client.get_app()["status"], "active")
         ws = client.create_ws_token()
@@ -42,11 +42,11 @@ class HttpTest(unittest.TestCase):
         self.assertNotIn("token", repr(ws))
         self.assertEqual(ws.expires_in, 60)
         self.assertEqual(transport.requests[0].headers["Authorization"], "Bearer secret")
-        self.assertEqual(transport.requests[0].url, "http://levier:8080/api/v1/apps/app-1")
+        self.assertEqual(transport.requests[0].url, "http://levier:3520/api/v1/apps/app-1")
 
     def test_update_tools_sends_full_manifest(self) -> None:
         transport = FakeTransport(response(200, {"app_id": "app-1"}))
-        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
         client.update_tools("demo", [{
             "name": "counter_add",
             "description": "Add",
@@ -54,7 +54,7 @@ class HttpTest(unittest.TestCase):
             "timeout_ms": 10000,
         }])
         request = transport.requests[0]
-        self.assertEqual(request.url, "http://levier:8080/api/v1/apps")
+        self.assertEqual(request.url, "http://levier:3520/api/v1/apps")
         self.assertEqual(request.headers["Authorization"], "Bearer secret")
         payload = json.loads(request.body)
         self.assertEqual(payload["name"], "demo")
@@ -63,7 +63,7 @@ class HttpTest(unittest.TestCase):
 
     def test_update_tools_sends_mcp_refs(self) -> None:
         transport = FakeTransport(response(200, {"app_id": "app-1"}))
-        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
         client.update_tools("demo", [], mcp_refs=["github", "e2e-echo"])
         payload = json.loads(transport.requests[0].body)
         self.assertEqual(payload["mcp_refs"], ["github", "e2e-echo"])
@@ -75,7 +75,7 @@ class HttpTest(unittest.TestCase):
             ]}),
             response(202, {"run_id": "run-1", "status": "queued"}),
         )
-        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
         providers = client.list_model_providers()
         self.assertEqual(providers[0]["name"], "deepseek")
         run = client.submit_run("hello", runtime="react1", provider="deepseek")
@@ -86,7 +86,7 @@ class HttpTest(unittest.TestCase):
 
     def test_submit_run_allows_server_default_binding(self) -> None:
         transport = FakeTransport(response(202, {"run_id": "run-1", "status": "queued"}))
-        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
         client.submit_run("hello")
         payload = json.loads(transport.requests[0].body)
         self.assertNotIn("runtime_name", payload)
@@ -97,7 +97,7 @@ class HttpTest(unittest.TestCase):
             "status": "queued",
             "session_id": "session-1",
         }))
-        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
         run = client.submit_run(
             "hello",
             runtime="graph1",
@@ -118,7 +118,7 @@ class HttpTest(unittest.TestCase):
                 "session_id": "session-1",
             }),
         )
-        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
         waiting = client.wait_run("run-1", timeout=1, interval=0.001)
         self.assertEqual(waiting["status"], "waiting")
         resumed = client.resume_run("run-1", {"approved": True})
@@ -126,7 +126,7 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(resumed["session_id"], "session-1")
         self.assertEqual(
             transport.requests[1].url,
-            "http://levier:8080/api/v1/runs/run-1/resume",
+            "http://levier:3520/api/v1/runs/run-1/resume",
         )
         self.assertEqual(
             json.loads(transport.requests[1].body),
@@ -138,25 +138,25 @@ class HttpTest(unittest.TestCase):
             response(200, {"sessions": [{"session_id": "session-1"}]}),
             response(200, {"session_id": "session-1", "status": "expired"}),
         )
-        client = LevierClient("http://levier:8080", "app-1", "secret", transport)
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
         sessions = client.list_sessions(limit=10)
         self.assertEqual(sessions[0]["session_id"], "session-1")
         self.assertEqual(
             transport.requests[0].url,
-            "http://levier:8080/api/v1/sessions?limit=10",
+            "http://levier:3520/api/v1/sessions?limit=10",
         )
         closed = client.close_session("session-1")
         self.assertEqual(closed["status"], "expired")
         self.assertEqual(
             transport.requests[1].url,
-            "http://levier:8080/api/v1/sessions/session-1/close",
+            "http://levier:3520/api/v1/sessions/session-1/close",
         )
 
     def test_http_error_is_normalized(self) -> None:
         transport = FakeTransport(response(401, {
             "error": {"code": "UNAUTHORIZED", "message": "bad key"},
         }))
-        client = LevierClient("http://levier:8080", "app-1", "bad", transport)
+        client = LevierClient("http://levier:3520", "app-1", "bad", transport)
         with self.assertRaises(HTTPError) as raised:
             client.get_app()
         self.assertEqual(raised.exception.status, 401)

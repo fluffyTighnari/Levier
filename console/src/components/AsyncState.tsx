@@ -3,8 +3,10 @@ import { Alert, AlertTitle, Box, Button, CircularProgress, Stack, Typography } f
 
 import { ApiError } from "../api/client";
 import { colors } from "../theme";
+import { t } from "../i18n";
 
-export function LoadingState({ label = "正在加载…" }: { label?: string }) {
+
+export function LoadingState({ label = t("正在加载…") }: { label?: string }) {
   return (
     <Stack
       role="status"
@@ -30,7 +32,7 @@ interface ErrorStateProps {
   onRetry?: () => void;
 }
 
-export function ErrorState({ title = "加载失败", error, onRetry }: ErrorStateProps) {
+export function ErrorState({ title = t("加载失败"), error, onRetry }: ErrorStateProps) {
   const detail = error instanceof ApiError ? `${error.message}${error.code ? `（${error.code}）` : ""}` : error?.message;
   return (
     <Alert
@@ -38,14 +40,13 @@ export function ErrorState({ title = "加载失败", error, onRetry }: ErrorStat
       action={
         onRetry ? (
           <Button color="inherit" size="small" onClick={onRetry}>
-            重试
-          </Button>
+            {t("重试")}</Button>
         ) : undefined
       }
     >
       <AlertTitle>{title}</AlertTitle>
       <Typography variant="body2" component="div">
-        {detail ?? "请求没有完成，请稍后重试。"}
+        {detail ?? t("请求没有完成，请稍后重试。")}
       </Typography>
       {error instanceof ApiError && error.requestId ? (
         <Typography variant="caption" component="div" className="mono" sx={{ mt: 0.5, opacity: 0.8 }}>
@@ -124,12 +125,11 @@ export function StaleNotice({ error, onRetry }: StaleNoticeProps) {
       action={
         onRetry ? (
           <Button color="inherit" size="small" onClick={onRetry}>
-            重试
-          </Button>
+            {t("重试")}</Button>
         ) : undefined
       }
     >
-      刷新失败，正在显示上次数据。{error instanceof ApiError ? `（${error.message}）` : ""}
+      {t("刷新失败，正在显示上次数据。")}{error instanceof ApiError ? `（${error.message}）` : ""}
     </Alert>
   );
 }

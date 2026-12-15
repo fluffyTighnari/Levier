@@ -29,7 +29,7 @@ Levier SDK
 LEVIER_ADMIN_TOKEN=... \
 levier app init \
   --name node-counter \
-  --server http://127.0.0.1:8080 \
+  --server http://127.0.0.1:3520 \
   --credentials-out /tmp/node-app.json
 ```
 
@@ -38,7 +38,7 @@ levier app init \
 ```sh
 node examples/node_counter_agent/serve.mjs \
   --credentials /tmp/node-app.json \
-  --mw-url http://127.0.0.1:8080 \
+  --mw-url http://127.0.0.1:3520 \
   --calls 3 \
   --idle-seconds 60
 ```

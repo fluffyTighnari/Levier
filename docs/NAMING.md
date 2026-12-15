@@ -192,7 +192,7 @@ Compose 服务 middleware → levier
 ```sh
 docker compose -p levier-mvp up --build -d
 docker compose -p levier-mvp --profile smoke run --rm smoke
-curl -s localhost:8080/metrics | grep levier_
+curl -s localhost:3520/metrics | grep levier_
 ```
 
 ### 1E：清理与护栏

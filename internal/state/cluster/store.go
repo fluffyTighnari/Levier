@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -32,8 +33,8 @@ const runtimeColumns = `
 	lease_expires_at`
 
 const appConnectionColumns = `
-	connection_id, app_id, tenant_id, gateway_id, connection_epoch,
-	protocol_version, capabilities_json, status, connected_at,
+	connection_id, app_id, tenant_id, gateway_id, runner_id, spec_name,
+	connection_epoch, protocol_version, capabilities_json, status, connected_at,
 	last_heartbeat_at, lease_expires_at`
 
 const executionLeaseColumns = `
@@ -461,6 +462,35 @@ func (s *Store) UpdateAppConnectionMetadata(
 	`, connectionID, protocolVersion, encoded)
 	if err != nil {
 		return fmt.Errorf("update app connection metadata: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrLeaseLost
+	}
+	return nil
+}
+
+// UpdateAppConnectionSource records which Runner spec the App connection came
+// from. Both values are empty for a manually started App.
+func (s *Store) UpdateAppConnectionSource(
+	ctx context.Context,
+	connectionID, runnerID, specName string,
+) error {
+	if err := s.ready(); err != nil {
+		return err
+	}
+	if connectionID == "" {
+		return fmt.Errorf("%w: connection_id is required", ErrInvalidRegistration)
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE app_connections
+		SET runner_id = $2,
+		    spec_name = $3,
+		    updated_at = now()
+		WHERE connection_id = $1
+		  AND status = 'online'
+	`, connectionID, strings.TrimSpace(runnerID), strings.TrimSpace(specName))
+	if err != nil {
+		return fmt.Errorf("update app connection source: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrLeaseLost
@@ -1050,6 +1080,8 @@ func scanAppConnection(row pgx.Row) (AppConnection, error) {
 		&connection.AppID,
 		&connection.TenantID,
 		&connection.GatewayID,
+		&connection.RunnerID,
+		&connection.SpecName,
 		&connection.ConnectionEpoch,
 		&connection.ProtocolVersion,
 		&capabilities,

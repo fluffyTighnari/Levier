@@ -88,4 +88,4 @@ def default_middleware_address() -> str:
     host = parsed.hostname or ""
     if not host:
         return ""
-    return f"{host}:9090"
+    return f"{host}:3522"

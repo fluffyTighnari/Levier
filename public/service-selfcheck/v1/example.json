@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "server": "http://127.0.0.1:8080",
+  "server": "http://127.0.0.1:3520",
   "deep": false,
   "started_at": "2026-11-18T12:00:00Z",
   "finished_at": "2026-11-18T12:00:02Z",

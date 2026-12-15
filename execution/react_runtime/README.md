@@ -45,7 +45,7 @@ The ReAct helper is optional. A custom runtime can use the SDK alone, or import
 
 ```yaml
 middleware:
-  address: "127.0.0.1:9090"
+  address: "127.0.0.1:3522"
   auth_token: "change-me"
 
 runtime:

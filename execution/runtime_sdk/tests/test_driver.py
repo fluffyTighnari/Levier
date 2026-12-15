@@ -17,7 +17,7 @@ def test_runtime_config() -> RuntimeConfig:
         runtime_name="driver-test",
         instance_id="driver-test-1",
         middleware=MiddlewareConfig(
-            address="127.0.0.1:9090",
+            address="127.0.0.1:3522",
             auth_token="test-token",
         ),
     )

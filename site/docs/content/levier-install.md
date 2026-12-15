@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/levier/main/scripts/
 固定版本：
 
 ```sh
-sh scripts/install.sh --version v0.1.0
+sh scripts/install.sh --version v1.0.0
 ```
 
 Windows：
@@ -30,7 +30,7 @@ Windows：
 固定版本与目录：
 
 ```powershell
-.\scripts\install.ps1 -Version v0.1.0 -Prefix "$env:USERPROFILE\.local\bin"
+.\scripts\install.ps1 -Version v1.0.0 -Prefix "$env:USERPROFILE\.local\bin"
 ```
 
 安装器会：
@@ -45,7 +45,7 @@ Windows：
 
 ```sh
 make install
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 `setup` 写入用户 profile，不是项目配置。
@@ -55,7 +55,7 @@ levier setup --server http://127.0.0.1:8080
 重复执行同一条安装命令即可。生产环境建议固定版本：
 
 ```sh
-sh scripts/install.sh --version v0.1.0
+sh scripts/install.sh --version v1.0.0
 ```
 
 升级后确认：
@@ -72,7 +72,7 @@ levier version
 
 > [!OUTPUT]
 > ```text
-> levier v0.1.0
+> levier v1.0.0
 > commit: ...
 > platform: ...
 > ```
@@ -114,7 +114,7 @@ levier up
 
 > [!OUTPUT]
 > ```text
-> waiting for http://127.0.0.1:8080 ...
+> waiting for http://127.0.0.1:3520 ...
 > levier is ready
 > next:
 >   levier model connect ...
@@ -175,7 +175,7 @@ levier serve --config ./levier.yaml
 ### 1. levier setup
 
 ```sh
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 写入用户 profile。之后 `init`、`model connect`、`run` 自动读取。
@@ -215,11 +215,11 @@ levier setup --show
 > [!OUTPUT]
 > ```text
 > profile      /home/me/.config/levier/config.yaml
-> server       http://127.0.0.1:8080
+> server       http://127.0.0.1:3520
 > runtime      react1
-> grpc         127.0.0.1:9090
+> grpc         127.0.0.1:3522
 > credentials  /home/me/.config/levier/counter-agent.json
-> mcp_socket   tcp://127.0.0.1:9091
+> mcp_socket   tcp://127.0.0.1:3523
 > ```
 
 ### 4. reset

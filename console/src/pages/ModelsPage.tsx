@@ -35,6 +35,8 @@ import DataTable, { type Column } from "../components/DataTable";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
+import { t } from "../i18n";
+
 
 type ModelProvider = {
   name: string;
@@ -118,7 +120,7 @@ export default function ModelsPage() {
 
   const save = async () => {
     if (!form.name.trim() || !form.adapter.trim() || !form.secret_ref.trim()) {
-      setFormError("name、adapter、secret_ref 必填。");
+      setFormError(t("name、adapter、secret_ref 必填。"));
       return;
     }
     setSaving(true);
@@ -136,9 +138,9 @@ export default function ModelsPage() {
       });
       setFormOpen(false);
       providers.reload();
-      setToast({ severity: "success", message: "Provider 已保存" });
+      setToast({ severity: "success", message: t("Provider 已保存") });
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "保存 provider 失败");
+      setFormError(error instanceof Error ? error.message : t("保存 provider 失败"));
     } finally {
       setSaving(false);
     }
@@ -146,7 +148,7 @@ export default function ModelsPage() {
 
   const saveSecret = async () => {
     if (!secretProvider || !secretValue.trim()) {
-      setSecretError("请输入 API key。");
+      setSecretError(t("请输入 API key。"));
       return;
     }
     setSecretSaving(true);
@@ -158,9 +160,9 @@ export default function ModelsPage() {
       setSecretProvider(null);
       setSecretValue("");
       providers.reload();
-      setToast({ severity: "success", message: "Secret 已保存" });
+      setToast({ severity: "success", message: t("Secret 已保存") });
     } catch (error) {
-      setSecretError(error instanceof Error ? error.message : "保存 secret 失败");
+      setSecretError(error instanceof Error ? error.message : t("保存 secret 失败"));
     } finally {
       setSecretSaving(false);
     }
@@ -170,23 +172,23 @@ export default function ModelsPage() {
     setChecking(provider.name);
     try {
       await postJSON(`/admin/model-providers/${encodeURIComponent(provider.name)}/check`);
-      setToast({ severity: "success", message: `${provider.name} 配置检查通过` });
+      setToast({ severity: "success", message: t("{0} 配置检查通过", [provider.name]) });
     } catch (error) {
-      setToast({ severity: "error", message: error instanceof Error ? error.message : "检查失败" });
+      setToast({ severity: "error", message: error instanceof Error ? error.message : t("检查失败") });
     } finally {
       setChecking("");
     }
   };
 
   const remove = async (provider: ModelProvider) => {
-    if (!window.confirm(`删除 model provider ${provider.name}？`)) {
+    if (!window.confirm(t("删除 model provider {0}？", [provider.name]))) {
       return;
     }
     try {
       await deleteJSON(`/admin/model-providers/${encodeURIComponent(provider.name)}`);
       providers.reload();
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "删除 provider 失败");
+      window.alert(error instanceof Error ? error.message : t("删除 provider 失败"));
     }
   };
 
@@ -199,8 +201,8 @@ export default function ModelsPage() {
         <Stack spacing={0.25}>
           <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
             <Typography variant="body2" className="mono" sx={{ fontWeight: 500 }}>{provider.name}</Typography>
-            {provider.default ? <Chip size="small" color="primary" label="默认" /> : null}
-            {!provider.enabled ? <Chip size="small" variant="outlined" label="禁用" /> : null}
+            {provider.default ? <Chip size="small" color="primary" label={t("默认")} /> : null}
+            {!provider.enabled ? <Chip size="small" variant="outlined" label={t("禁用")} /> : null}
           </Stack>
           <Typography variant="caption" color="text.secondary">{provider.adapter}</Typography>
         </Stack>
@@ -208,7 +210,7 @@ export default function ModelsPage() {
     },
     {
       id: "model",
-      label: "默认模型",
+      label: t("默认模型"),
       width: 180,
       render: (provider) => <span className="mono">{provider.default_model || "—"}</span>
     },
@@ -229,7 +231,7 @@ export default function ModelsPage() {
             size="small"
             color={provider.secret_configured ? "success" : "warning"}
             variant="outlined"
-            label={provider.secret_configured ? "已配置" : "未配置"}
+            label={provider.secret_configured ? t("已配置") : t("未配置")}
           />
           <Typography variant="caption" color="text.secondary">{provider.secret_ref}</Typography>
         </Stack>
@@ -237,11 +239,11 @@ export default function ModelsPage() {
     },
     {
       id: "actions",
-      label: "操作",
+      label: t("操作"),
       width: 220,
       render: (provider) => (
         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-          <Button size="small" variant="outlined" onClick={() => openEdit(provider)}>编辑</Button>
+          <Button size="small" variant="outlined" onClick={() => openEdit(provider)}>{t("编辑")}</Button>
           <Button
             size="small"
             variant="text"
@@ -254,21 +256,21 @@ export default function ModelsPage() {
           >
             Secret
           </Button>
-          <Tooltip title="检查 provider 配置和 secret 解析">
+          <Tooltip title={t("检查 provider 配置和 secret 解析")}>
             <span>
               <IconButton
                 size="small"
                 disabled={checking === provider.name}
                 onClick={() => void check(provider)}
-                aria-label={`检查 ${provider.name}`}
+                aria-label={t("检查 {0}", [provider.name])}
               >
                 <NetworkCheckOutlined fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
-          <Tooltip title="删除 provider">
+          <Tooltip title={t("删除 provider")}>
             <span>
-              <IconButton size="small" color="error" onClick={() => void remove(provider)} aria-label={`删除 ${provider.name}`}>
+              <IconButton size="small" color="error" onClick={() => void remove(provider)} aria-label={t("删除 {0}", [provider.name])}>
                 <DeleteOutlineOutlined fontSize="small" />
               </IconButton>
             </span>
@@ -281,13 +283,13 @@ export default function ModelsPage() {
   return (
     <Box>
       <PageHeader
+        eyebrow="Provider catalog"
         title="Models"
-        description="模型 provider、默认模型和 secret。Provider 目录由控制面持有，Runtime/App 只拿解析后的配置。"
+        description={t("模型 provider、默认模型和 secret。Provider 目录由控制面持有，Runtime/App 只拿解析后的配置。")}
         actions={
           <Stack direction="row" spacing={1}>
             <Button variant="contained" size="small" startIcon={<AddOutlined />} onClick={openCreate}>
-              添加 Provider
-            </Button>
+              {t("添加 Provider")}</Button>
             <Button
               size="small"
               variant="outlined"
@@ -295,8 +297,7 @@ export default function ModelsPage() {
               onClick={providers.reload}
               disabled={providers.loading}
             >
-              刷新
-            </Button>
+              {t("刷新")}</Button>
           </Stack>
         }
       />
@@ -304,12 +305,12 @@ export default function ModelsPage() {
       {providers.data ? <StaleNotice error={providers.error} onRetry={providers.reload} /> : null}
 
       <Panel
-        title="Provider 目录"
-        subtitle={providers.data ? `${list.length} 个 provider` : "正在读取"}
+        title={t("Provider 目录")}
+        subtitle={providers.data ? t("{0} 个 provider", [list.length]) : t("正在读取")}
         disablePadding
       >
         {notConfigured ? (
-          <EmptyState title="模型 provider 未配置" description="控制面没有启用 provider 注册表。" />
+          <EmptyState title={t("模型 provider 未配置")} description={t("控制面没有启用 provider 注册表。")} />
         ) : providers.loading && !providers.data ? (
           <LoadingState />
         ) : providers.error && !providers.data ? (
@@ -318,29 +319,29 @@ export default function ModelsPage() {
           </Box>
         ) : list.length === 0 ? (
           <EmptyState
-            title="还没有 provider"
-            description="添加一个 OpenAI-compatible 或 Anthropic provider，再设置 secret。"
-            action={<Button variant="contained" startIcon={<AddOutlined />} onClick={openCreate}>添加 Provider</Button>}
+            title={t("还没有 provider")}
+            description={t("添加一个 OpenAI-compatible 或 Anthropic provider，再设置 secret。")}
+            action={<Button variant="contained" startIcon={<AddOutlined />} onClick={openCreate}>{t("添加 Provider")}</Button>}
           />
         ) : (
           <DataTable
             columns={columns}
             rows={list}
             getRowKey={(provider) => provider.name}
-            ariaLabel="Model provider 列表"
+            ariaLabel={t("Model provider 列表")}
             minWidth={900}
           />
         )}
       </Panel>
 
       <Dialog open={formOpen} onClose={() => setFormOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editing ? "编辑 Provider" : "添加 Provider"}</DialogTitle>
+        <DialogTitle>{editing ? t("编辑 Provider") : t("添加 Provider")}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
               autoFocus
               fullWidth
-              label="名称"
+              label={t("名称")}
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
               disabled={editing}
@@ -365,14 +366,14 @@ export default function ModelsPage() {
             />
             <TextField
               fullWidth
-              label="默认模型"
+              label={t("默认模型")}
               value={form.default_model}
               onChange={(event) => setForm({ ...form, default_model: event.target.value })}
             />
             <TextField
               fullWidth
-              label="模型列表"
-              helperText="逗号分隔"
+              label={t("模型列表")}
+              helperText={t("逗号分隔")}
               value={form.models}
               onChange={(event) => setForm({ ...form, models: event.target.value })}
             />
@@ -385,31 +386,30 @@ export default function ModelsPage() {
             <Stack direction="row" spacing={2}>
               <FormControlLabel
                 control={<Checkbox checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} />}
-                label="启用"
+                label={t("启用")}
               />
               <FormControlLabel
                 control={<Checkbox checked={form.default} onChange={(event) => setForm({ ...form, default: event.target.checked })} />}
-                label="设为默认"
+                label={t("设为默认")}
               />
             </Stack>
             {formError ? <Alert severity="error">{formError}</Alert> : null}
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setFormOpen(false)}>取消</Button>
+          <Button onClick={() => setFormOpen(false)}>{t("取消")}</Button>
           <Button variant="contained" disabled={saving} onClick={() => void save()}>
-            {saving ? "保存中…" : "保存"}
+            {saving ? t("保存中…") : t("保存")}
           </Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={Boolean(secretProvider)} onClose={() => setSecretProvider(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>设置 Secret · {secretProvider?.name}</DialogTitle>
+        <DialogTitle>{t("设置 Secret ·")}{" "}{secretProvider?.name}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              secret 会写入控制面管理的 secret 文件，不会在列表里返回。
-            </Typography>
+              {t("secret 会写入控制面管理的 secret 文件，不会在列表里返回。")}</Typography>
             <TextField
               autoFocus
               fullWidth
@@ -423,9 +423,9 @@ export default function ModelsPage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setSecretProvider(null)}>取消</Button>
+          <Button onClick={() => setSecretProvider(null)}>{t("取消")}</Button>
           <Button variant="contained" disabled={secretSaving} onClick={() => void saveSecret()}>
-            {secretSaving ? "保存中…" : "保存"}
+            {secretSaving ? t("保存中…") : t("保存")}
           </Button>
         </DialogActions>
       </Dialog>

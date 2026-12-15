@@ -26,14 +26,14 @@ class CredentialsTest(unittest.TestCase):
                 app_id="app-1",
                 app_name="demo",
                 api_key=Secret("mw_secret"),
-                server="http://127.0.0.1:8080/",
+                server="http://127.0.0.1:3520/",
             ))
             loaded = load_credentials(path)
             if os.name != "nt":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(loaded.app_id, "app-1")
             self.assertEqual(loaded.api_key.reveal(), "mw_secret")
-            self.assertEqual(loaded.server, "http://127.0.0.1:8080")
+            self.assertEqual(loaded.server, "http://127.0.0.1:3520")
             self.assertNotIn("mw_secret", repr(loaded))
 
     def test_legacy_file_still_loads(self) -> None:
@@ -53,7 +53,7 @@ class CredentialsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             (home / "config.yaml").write_text(
-                "server: http://levier.internal:8080\n"
+                "server: http://levier.internal:3520\n"
                 f"credentials: {home / 'credentials' / 'demo.json'}\n",
                 encoding="utf-8",
             )
@@ -66,11 +66,11 @@ class CredentialsTest(unittest.TestCase):
                     app_id="app-1",
                     app_name="demo",
                     api_key=Secret("mw_secret"),
-                    server="http://stale.test:8080",
+                    server="http://stale.test:3520",
                 )
                 self.assertEqual(
                     resolve_server(credentials),
-                    "http://levier.internal:8080",
+                    "http://levier.internal:3520",
                 )
 
     @unittest.skipIf(os.name == "nt", "POSIX mode bits are not enforced on Windows")

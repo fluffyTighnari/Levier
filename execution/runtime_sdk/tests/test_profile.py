@@ -19,7 +19,7 @@ class ProfileTest(unittest.TestCase):
             home = Path(directory)
             runtime_config = home / "runtime.yaml"
             (home / "config.yaml").write_text(
-                "server: http://127.0.0.1:8080\n"
+                "server: http://127.0.0.1:3520\n"
                 f"runtime_config: {runtime_config}\n"
                 f"mcp_socket: {home / 'mcp.sock'}\n",
                 encoding="utf-8",

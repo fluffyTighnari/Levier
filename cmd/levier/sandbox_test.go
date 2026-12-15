@@ -98,7 +98,7 @@ func TestControlWiresEnsureDispatch(t *testing.T) {
 		cfg := config.SandboxConfig{
 			Enabled:      true,
 			Image:        "levier/runtime:test",
-			GatewayAddr:  "gateway:9090",
+			GatewayAddr:  "gateway:3522",
 			Network:      config.DefaultSandboxNetwork,
 			OrphanAge:    config.Duration(30 * time.Minute),
 			ReapInterval: config.Duration(10 * time.Second),

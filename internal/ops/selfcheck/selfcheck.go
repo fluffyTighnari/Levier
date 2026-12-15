@@ -138,11 +138,11 @@ func withDefaults(opts Options) Options {
 		opts.ConfigPath = envOr("LEVIER_CONFIG", "levier.example.yaml")
 	}
 	if opts.Server == "" {
-		opts.Server = envOr("LEVIER_SERVER", "http://127.0.0.1:8080")
+		opts.Server = envOr("LEVIER_SERVER", "http://127.0.0.1:3520")
 	}
 	opts.Server = strings.TrimRight(opts.Server, "/")
 	if opts.GRPCAddr == "" {
-		opts.GRPCAddr = envOr("LEVIER_GRPC", "127.0.0.1:9090")
+		opts.GRPCAddr = envOr("LEVIER_GRPC", "127.0.0.1:3522")
 	}
 	if opts.AdminToken == "" {
 		opts.AdminToken = os.Getenv("LEVIER_ADMIN_TOKEN")

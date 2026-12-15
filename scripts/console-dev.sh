@@ -3,7 +3,7 @@
 #
 # Checks the host dependencies, verifies the control plane is ready, then starts
 # the console proxy and the Vite dev server together. The browser talks to Vite
-# on 5173; Vite forwards API paths to `levier console` on 3000, which injects the
+# on 5173; Vite forwards API paths to `levier console` on 3521, which injects the
 # admin credential. This keeps the development flow on the same trust boundary as
 # production.
 #
@@ -11,15 +11,15 @@
 #   LEVIER_ADMIN_TOKEN=... sh scripts/console-dev.sh
 #
 # Optional:
-#   LEVIER_SERVER=http://127.0.0.1:8080
-#   LEVIER_CONSOLE_LISTEN=127.0.0.1:3000
+#   LEVIER_SERVER=http://127.0.0.1:3520
+#   LEVIER_CONSOLE_LISTEN=127.0.0.1:3521
 
 set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 CONSOLE_DIR="$ROOT_DIR/console"
-SERVER=${LEVIER_SERVER:-http://127.0.0.1:8080}
-LISTEN=${LEVIER_CONSOLE_LISTEN:-127.0.0.1:3000}
+SERVER=${LEVIER_SERVER:-http://127.0.0.1:3520}
+LISTEN=${LEVIER_CONSOLE_LISTEN:-127.0.0.1:3521}
 ADMIN_TOKEN=${LEVIER_ADMIN_TOKEN:-}
 if [ -z "${NPM:-}" ]; then
 	NPM=npm

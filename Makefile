@@ -21,7 +21,7 @@ GO_FILES := $(shell git ls-files '*.go' --cached --others --exclude-standard 2>/
 ifeq ($(strip $(GO_FILES)),)
 GO_FILES := $(shell find . -name '*.go' -not -path './workflow_engine/*' -not -path './vendor/*')
 endif
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION ?= v$(shell cat VERSION 2>/dev/null || echo 1.0.0)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version=$(VERSION) \
@@ -33,7 +33,7 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 CONSOLE_DIST := internal/console/dist
 CONSOLE_TAGS := $(if $(wildcard $(CONSOLE_DIST)/index.html),consoleembed,)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test mvp-demo mvp-demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -63,11 +63,11 @@ console-contract:
 	}
 
 console-smoke:
-	LEVIER_CONSOLE_URL="$${LEVIER_CONSOLE_URL:-http://127.0.0.1:3000}" $(PYTHON) tests/e2e/console_smoke.py
+	LEVIER_CONSOLE_URL="$${LEVIER_CONSOLE_URL:-http://127.0.0.1:3521}" $(PYTHON) tests/e2e/console_smoke.py
 
 console-security:
-	LEVIER_CONSOLE_URL="$${LEVIER_CONSOLE_URL:-http://127.0.0.1:3000}" \
-	LEVIER_ADMIN_URL="$${LEVIER_ADMIN_URL:-http://127.0.0.1:8080}" \
+	LEVIER_CONSOLE_URL="$${LEVIER_CONSOLE_URL:-http://127.0.0.1:3521}" \
+	LEVIER_ADMIN_URL="$${LEVIER_ADMIN_URL:-http://127.0.0.1:3520}" \
 	LEVIER_ADMIN_TOKEN="$${LEVIER_ADMIN_TOKEN:-$$(sed -n 's/^LEVIER_ADMIN_TOKEN=//p' .env 2>/dev/null | tail -n1)}" \
 	$(PYTHON) tests/e2e/console_security.py
 
@@ -162,10 +162,10 @@ sdk-test:
 	PYTHONPATH="sdk/levier/src$(PYTHONPATH_SEP)sdk/python/src$(PYTHONPATH_SEP)execution/runtime_sdk/src" $(PYTHON) -m unittest discover -s sdk/levier/tests -v
 
 image-runtime:
-	docker build -f deploy/runtime.Dockerfile -t levier-runtime:dev .
+	docker build -f deploy/runtime.Dockerfile -t levier-runtime:1.0.0 .
 
 image-mcp-runtime:
-	docker build -f deploy/mcp-runtime.Dockerfile -t levier-mcp-runtime:dev .
+	docker build -f deploy/mcp-runtime.Dockerfile -t levier-mcp-runtime:1.0.0 .
 
 counter-agent:
 	PYTHONPATH="sdk/levier/src$(PYTHONPATH_SEP)sdk/python/src" $(PYTHON) examples/counter_agent/app.py
@@ -185,7 +185,7 @@ global-e2e:
 # Real Docker E2E matrix for sandbox containers (opt-in). Requires a Docker
 # engine and a long-running image with /bin/sh:
 #
-#   LEVIER_DOCKER_E2E_IMAGE=levier-runtime:dev make sandbox-e2e
+#   LEVIER_DOCKER_E2E_IMAGE=levier-runtime:1.0.0 make sandbox-e2e
 #
 # LEVIER_DOCKER_TEST_HOST selects a non-default engine endpoint. Scenario 1's
 # Hello → TaskAssign → terminal leg additionally needs a live stack
@@ -215,11 +215,11 @@ daemon-check:
 agent-core-test:
 	PYTHONPATH=execution/agent_core/src python3 -m unittest discover -s execution/agent_core/tests -v
 
-mvp-demo:
-	./tests/e2e/mvp_demo.sh echo
+demo:
+	./tests/e2e/demo.sh echo
 
-mvp-demo-react:
-	./tests/e2e/mvp_demo.sh react
+demo-react:
+	./tests/e2e/demo.sh react
 
 fault-matrix:
 	python3 tests/e2e/fault_matrix.py
@@ -229,7 +229,7 @@ fault-matrix:
 #
 #   LEVIER_DATABASE_URL=postgres://... make fault-matrix-stub
 #
-# If the control plane config does not listen on 127.0.0.1:8080, set
+# If the control plane config does not listen on 127.0.0.1:3520, set
 # LEVIER_CONFIG and LEVIER_URL as well.
 fault-matrix-stub:
 	sh tests/e2e/fault_matrix_stub.sh
@@ -245,13 +245,13 @@ docker-up:
 	@mkdir -p data/agent
 	@if [ ! -f data/agent/credentials.json ]; then \
 		for i in $$(seq 1 100); do \
-			curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break; \
+			curl -fsS http://127.0.0.1:3520/healthz >/dev/null 2>&1 && break; \
 			sleep 0.2; \
 		done; \
 		LEVIER_ADMIN_TOKEN="$${LEVIER_ADMIN_TOKEN:-admin-change-me}" \
 			$(GO) run ./cmd/levier app init \
 			--name "$${LEVIER_APP_NAME:-counter-agent}" \
-			--server http://127.0.0.1:8080 \
+			--server http://127.0.0.1:3520 \
 			--credentials-out data/agent/credentials.json \
 			--rotate --yes; \
 	fi

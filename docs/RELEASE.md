@@ -5,6 +5,8 @@
 > 适用：5B-1 release 二进制 + checksums。
 > 用户安装说明见 [`INSTALL.md`](INSTALL.md)；本文面向维护者。
 
+当前版本：仓库根目录 `VERSION` 为 `1.0.0`，发布 tag 为 `v1.0.0`。
+
 ---
 
 ## 1. 发布物
@@ -12,18 +14,18 @@
 每个 `v*` tag 生成：
 
 ```text
-levier_v0.1.0_linux_amd64.tar.gz
-levier_v0.1.0_linux_arm64.tar.gz
-levier_v0.1.0_darwin_amd64.tar.gz
-levier_v0.1.0_darwin_arm64.tar.gz
-levier_v0.1.0_windows_amd64.zip
-levier-0.1.0-py3-none-any.whl
-levier_app-0.1.0-py3-none-any.whl
-levier_runtime-0.1.0-py3-none-any.whl
-levier_agent_core-0.1.0-py3-none-any.whl
-levier_echo_runtime-0.1.0-py3-none-any.whl
-levier_react_runtime-0.1.0-py3-none-any.whl
-levier_mcp_runtime-0.1.0-py3-none-any.whl
+levier_v1.0.0_linux_amd64.tar.gz
+levier_v1.0.0_linux_arm64.tar.gz
+levier_v1.0.0_darwin_amd64.tar.gz
+levier_v1.0.0_darwin_arm64.tar.gz
+levier_v1.0.0_windows_amd64.zip
+levier-1.0.0-py3-none-any.whl
+levier_app-1.0.0-py3-none-any.whl
+levier_runtime-1.0.0-py3-none-any.whl
+levier_agent_core-1.0.0-py3-none-any.whl
+levier_echo_runtime-1.0.0-py3-none-any.whl
+levier_react_runtime-1.0.0-py3-none-any.whl
+levier_mcp_runtime-1.0.0-py3-none-any.whl
 levier-python-wheels.tar.gz
 checksums.txt
 ```
@@ -55,7 +57,7 @@ make release-dist
 或显式指定版本：
 
 ```sh
-VERSION=v0.1.0 \
+VERSION=v1.0.0 \
 COMMIT="$(git rev-parse --short HEAD)" \
 BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 sh scripts/build-release.sh
@@ -105,14 +107,14 @@ shasum -a 256 -c checksums.txt
 抽查版本信息：
 
 ```sh
-tar -xzf levier_v0.1.0_linux_amd64.tar.gz -C /tmp
+tar -xzf levier_v1.0.0_linux_amd64.tar.gz -C /tmp
 /tmp/levier version
 ```
 
 预期：
 
 ```text
-levier v0.1.0
+levier v1.0.0
 commit: <short sha>
 built: <UTC timestamp>
 ```
@@ -132,11 +134,11 @@ CI 通过
 打 tag：
 
 ```sh
-git tag -a v0.1.0 -m "Levier v0.1.0"
-git push origin v0.1.0
+git tag -a v1.0.0 -m "Levier v1.0.0"
+git push origin v1.0.0
 ```
 
-tag 必须形如 `vMAJOR.MINOR.PATCH`；预发布可用 `v0.1.0-rc.1`。
+tag 必须形如 `vMAJOR.MINOR.PATCH`；预发布可用 `v1.0.0-rc.1`。
 
 `.github/workflows/release.yml` 会：
 
@@ -149,7 +151,7 @@ tag 必须形如 `vMAJOR.MINOR.PATCH`；预发布可用 `v0.1.0-rc.1`。
 6. go-install job（仅公开仓库）：从 tag 执行 go install 并验证版本
 ```
 
-tag 含 `-`（例如 `v0.1.0-rc.1`）时自动标记为 prerelease。
+tag 含 `-`（例如 `v1.0.0-rc.1`）时自动标记为 prerelease。
 
 失败重跑：
 
@@ -163,10 +165,10 @@ workflow 会重新构建并覆盖同名 release assets
 同一个 release workflow 的 `images` job 发布：
 
 ```text
-ghcr.io/<owner>/levier:v0.1.0
-ghcr.io/<owner>/levier-runtime:v0.1.0
-ghcr.io/<owner>/levier-mcp-runtime:v0.1.0
-ghcr.io/<owner>/levier-agent:v0.1.0
+ghcr.io/<owner>/levier:v1.0.0
+ghcr.io/<owner>/levier-runtime:v1.0.0
+ghcr.io/<owner>/levier-mcp-runtime:v1.0.0
+ghcr.io/<owner>/levier-agent:v1.0.0
 ```
 
 稳定 tag 额外发布 `:latest`；预发布 tag 不更新 `latest`。
@@ -229,7 +231,7 @@ gh workflow run pypi.yml -f target=pypi
 ```
 
 PyPI 不允许覆盖同一版本的同一个文件。发布失败后修改内容必须提升版本号，
-例如从 `0.1.0` 升到 `0.1.1`。PyPI workflow 只发布核心三包：
+例如从 `1.0.0` 升到 `1.0.1`。PyPI workflow 只发布核心三包：
 `levier`、`levier-app`、`levier-runtime`；其余 runtime wheel 仍随 GitHub Release
 分发，后续需要时可以再加入 PyPI workflow。
 
@@ -238,7 +240,7 @@ PyPI 不允许覆盖同一版本的同一个文件。发布失败后修改内容
 公开仓库发布后，验证：
 
 ```sh
-go install github.com/fluffyTighnari/levier/cmd/levier@v0.1.0
+go install github.com/fluffyTighnari/levier/cmd/levier@v1.0.0
 $(go env GOPATH)/bin/levier version
 ```
 
@@ -276,7 +278,7 @@ internal/platform/version.Built   = UTC build time
 `levier version` 输出：
 
 ```text
-levier v0.1.0
+levier v1.0.0
 commit: abc1234
 built: 2026-11-17T00:00:00Z
 go: go1.26.x

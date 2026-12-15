@@ -71,7 +71,7 @@ levier runtime start
 > ```text
 > runtime: my-runtime
 > file:    /path/to/runtime.py
-> server:  127.0.0.1:9090
+> server:  127.0.0.1:3522
 > ```
 
 默认从 profile 读取 runtime name、gRPC 地址和 token。

@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-DEFAULT_URL = "http://127.0.0.1:8080"
+DEFAULT_URL = "http://127.0.0.1:3520"
 DEFAULT_ADMIN_TOKEN = "admin-change-me"
 DEFAULT_APP_NAME = "python-http-client"
 REQUEST_TIMEOUT_SECONDS = 15

@@ -316,7 +316,7 @@
 sandbox:
   enabled: true
   image: "levier/runtime:latest"
-  gateway_addr: "levier:9090"               # 容器能回连的 gRPC 地址（专用网络内）
+  gateway_addr: "levier:3522"               # 容器能回连的 gRPC 地址（专用网络内）
   docker_host: "unix:///var/run/docker.sock" # 空则用 DOCKER_HOST；Windows 可用 npipe://
   network: "levier_sandbox"                  # 默认专用网络；容器必须能到 gateway_addr
   orphan_age: "30m"
@@ -325,7 +325,7 @@ sandbox:
 ```
 
 **网络前置条件**：容器不能走回环地址，`gateway_addr` 必须是专用用户定义网络内的
-可达地址（compose 里是 `levier:9090`）。`docker-compose.yml` 声明了
+可达地址（compose 里是 `levier:3522`）。`docker-compose.yml` 声明了
 `levier_sandbox`（`internal: true`）并把控制面 `levier` 接入，因此沙箱容器能回连
 网关，但没有公网 egress。若控制面跑在宿主机而非 compose，需要自行创建同名网络并
 让控制面/网关加入。只想跑隔离测试、不需要回连时，显式设 `network: "none"`。

@@ -6,6 +6,8 @@ import { formatDuration, formatTimestamp, shortId } from "../lib/format";
 import CopyButton from "./CopyButton";
 import DataTable, { type Column } from "./DataTable";
 import StatusBadge from "./StatusBadge";
+import { t } from "../i18n";
+
 
 interface RunTableProps {
   runs: AdminRunView[];
@@ -20,7 +22,7 @@ export default function RunTable({ runs, compact = false }: RunTableProps) {
   const columns: Array<Column<AdminRunView>> = [
     {
       id: "status",
-      label: "状态",
+      label: t("状态"),
       width: 120,
       render: (run) => <StatusBadge status={run.status} size="small" />
     },
@@ -38,21 +40,25 @@ export default function RunTable({ runs, compact = false }: RunTableProps) {
           <Tooltip title={run.run_id}>
             <span>{shortId(run.run_id, 14)}</span>
           </Tooltip>
-          <CopyButton value={run.run_id} label="复制 Run ID" />
+          <CopyButton value={run.run_id} label={t("复制 Run ID")} />
         </Typography>
       )
     },
-    {
-      id: "app",
-      label: "App",
-      width: 150,
-      hideOnSmall: true,
-      render: (run) => (
-        <Typography variant="body2" className="mono" color="text.secondary">
-          {shortId(run.app_id, 14)}
-        </Typography>
-      )
-    },
+    ...(compact
+      ? []
+      : [
+          {
+            id: "app",
+            label: "App",
+            width: 150,
+            hideOnSmall: true,
+            render: (run: AdminRunView) => (
+              <Typography variant="body2" className="mono" color="text.secondary">
+                {shortId(run.app_id, 14)}
+              </Typography>
+            )
+          }
+        ]),
     {
       id: "runtime",
       label: "Runtime",
@@ -73,8 +79,9 @@ export default function RunTable({ runs, compact = false }: RunTableProps) {
         ]),
     {
       id: "created",
-      label: "创建时间",
+      label: t("创建时间"),
       width: 190,
+      hideOnSmall: !compact,
       render: (run) => (
         <Tooltip title={run.created_at}>
           <span className="mono" style={{ whiteSpace: "nowrap" }}>
@@ -85,7 +92,7 @@ export default function RunTable({ runs, compact = false }: RunTableProps) {
     },
     {
       id: "duration",
-      label: "耗时",
+      label: t("耗时"),
       width: 140,
       render: (run) =>
         formatDuration(run.created_at, terminalStatuses.has(run.status) ? run.updated_at : undefined)
@@ -98,8 +105,8 @@ export default function RunTable({ runs, compact = false }: RunTableProps) {
       rows={runs}
       getRowKey={(run) => run.run_id}
       onRowClick={(run) => navigate(`/runs/${encodeURIComponent(run.run_id)}`)}
-      ariaLabel="Run 列表"
-      minWidth={compact ? 720 : 780}
+      ariaLabel={t("Run 列表")}
+      minWidth={compact ? 620 : undefined}
     />
   );
 }

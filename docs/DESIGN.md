@@ -1,16 +1,16 @@
-<!-- Levier — core design, current single-node MVP. -->
+<!-- Levier — core design, current single-node release. -->
 
 # Levier 核心设计
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 单机 MVP 实现基线 |
+| 状态 | 单节点发布实现基线 |
 | 范围 | 单 Levier、单 PostgreSQL、单 React Runtime、单 App |
 | Runtime | `normal` |
 | 语义 | Run 调度 at-least-once；工具可能重复执行 |
 | 详细契约 | `CONTRACT.md`、`DAEMON_CONTRACT.md`、`APP_ONBOARDING.md`、`MCP.md`、`AGENT_CORE_CONTRACT.md` |
 
-本文只描述**当前真实实现**。`sandbox`、`longterm`、多实例/HA、长时间浸泡不在 MVP 范围内。
+本文只描述**当前真实实现**。`sandbox`、`longterm`、多实例/HA、长时间浸泡不在单节点发布范围内。
 
 ---
 
@@ -443,8 +443,8 @@ Docker Compose 真实构建（配置见 `deploy/README.md`，需在有 Docker �
 ```sh
 make build
 make lint                 # gofmt + vet + secrets-check
-make mvp-demo             # echo
-make mvp-demo-react       # 真实模型 + local tools
+make demo                 # echo
+make demo-react           # 真实模型 + local tools
 make fault-matrix
 make retrofit-e2e
 make mcp-e2e
@@ -461,7 +461,7 @@ LEVIER_TEST_POSTGRES=1 go test -race -count=1 ./...
 
 ```text
 tests/contract/   协议黄金测试
-tests/e2e/        mvp-demo / fault-matrix / retrofit / mcp
+tests/e2e/        demo / fault-matrix / retrofit / mcp
 tests/app/        App 接入自检
 tests/checks/     依赖、规模、密钥扫描
 ```

@@ -121,7 +121,7 @@ The checkpoint format is defined by the Runtime itself; the SDK only transports 
 
 ### 4. Boundaries
 
-Current MVP:
+Current release:
 
 ```text
 checkpoint transport and saving are available

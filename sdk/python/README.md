@@ -67,7 +67,7 @@ pip install -e ./sdk/python
 Or install a release wheel from any directory:
 
 ```sh
-pip install levier_app-0.2.0-py3-none-any.whl
+pip install levier_app-1.0.0-py3-none-any.whl
 ```
 
 `LevierApp.run_cli(register_tools)` owns credential loading, argparse, logging,
@@ -77,7 +77,7 @@ and the standard runtime options instead of writing a bootstrap script.
 Set the default once, then run from any directory:
 
 ```sh
-levier setup --server http://127.0.0.1:8080 --credentials ~/.config/levier/counter-app.json
+levier setup --server http://127.0.0.1:3520 --credentials ~/.config/levier/counter-app.json
 python app.py
 ```
 
@@ -156,7 +156,7 @@ provider. App code never receives or stores the provider API key.
   "app_id": "...",
   "app_name": "counter-agent",
   "api_key": "...",
-  "server": "http://127.0.0.1:8080"
+  "server": "http://127.0.0.1:3520"
 }
 ```
 

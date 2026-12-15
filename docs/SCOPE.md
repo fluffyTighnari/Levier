@@ -65,7 +65,7 @@ GUI 控制台（以后考虑）
 | 产品边界 | 用户到底在用什么 | 控制面 + 随附默认组件，不包含参考示例 |
 | 进程边界 | 哪些东西跑在不同进程 | 控制面进程、`react-runtime`、`mcp_runtime`、App 各自独立 |
 | 契约边界 | 升级时不能随便变的东西 | AppPort：HTTP / WS v1；DaemonPort：gRPC v1 |
-| 部署边界 | 什么算一个部署单元 | MVP 用 Compose；后续单二进制 + 外部 PostgreSQL |
+| 部署边界 | 什么算一个部署单元 | 当前发布用 Compose；后续单二进制 + 外部 PostgreSQL |
 
 ---
 

@@ -16,7 +16,7 @@ export function DocSkeleton({ copy }) {
       <Skeleton variant="text" width="42%" height={30} sx={{ mt: 4 }} animation={animation} />
       <Skeleton variant="text" width="92%" height={20} animation={animation} />
       <Skeleton variant="text" width="84%" height={20} animation={animation} />
-      <Skeleton variant="rectangular" height={132} sx={{ mt: 2.5, borderRadius: 1.25 }} animation={animation} />
+      <Skeleton variant="rectangular" height={132} sx={{ mt: 2.5, borderRadius: 1.5 }} animation={animation} />
       <Skeleton variant="text" width="90%" height={20} sx={{ mt: 3 }} animation={animation} />
       <Skeleton variant="text" width="72%" height={20} animation={animation} />
     </Box>

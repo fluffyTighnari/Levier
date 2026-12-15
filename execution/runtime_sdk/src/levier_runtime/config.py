@@ -134,7 +134,7 @@ def _apply_profile_defaults(data: dict[str, Any], env: Mapping[str, str]) -> Non
         middleware = {}
         data["middleware"] = middleware
     if not middleware.get("address") and not env.get("LEVIER_MIDDLEWARE_ADDRESS"):
-        address = default_middleware_address() or "127.0.0.1:9090"
+        address = default_middleware_address() or "127.0.0.1:3522"
         middleware["address"] = address
     if not middleware.get("auth_token") and not middleware.get("auth_token_file"):
         token = env.get("LEVIER_RUNTIME_TOKEN") or default_runtime_token()
@@ -167,7 +167,7 @@ def _parse_config(
 ) -> RuntimeConfig:
     middleware_data = _section(data, "middleware", required=True)
     runtime_data = _section(data, "runtime", required=True)
-    address = _string(middleware_data, "middleware.address", "127.0.0.1:9090")
+    address = _string(middleware_data, "middleware.address", "127.0.0.1:3522")
     auth_token = _string(middleware_data, "middleware.auth_token", "")
     auth_token_file = _string(middleware_data, "middleware.auth_token_file", "")
     if not auth_token and auth_token_file:

@@ -175,6 +175,7 @@ type Config struct {
 	MCPCheck             MCPChecker
 	Runners              RunnerStore
 	RunnerToken          string
+	RuntimeToken         string
 	RunnerLeaseTTL       time.Duration
 	Workspace            *workspace.Manager
 	Revisions            RuntimeRevisionStore
@@ -199,6 +200,7 @@ type Server struct {
 	cfg       Config
 	log       *slog.Logger
 	mux       *http.ServeMux
+	envTasks  *runtimeEnvTaskStore
 }
 
 // NewServer builds the HTTP handler.
@@ -238,6 +240,7 @@ func NewServer(runs RunStore, queue TaskQueue, cfg Config, registries ...AppRegi
 		resumer:   cfg.Resumer,
 		quota:     cfg.QuotaPolicy,
 		mux:       http.NewServeMux(),
+		envTasks:  newRuntimeEnvTaskStore(),
 	}
 	if len(registries) > 0 {
 		server.apps = registries[0]
@@ -319,7 +322,15 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /runner/{runner_id}/desired", s.handleRunnerDesired)
 	s.mux.HandleFunc("POST /runner/{runner_id}/logs", s.handleRunnerLogs)
 	s.mux.HandleFunc("POST /runner/{runner_id}/sandbox/{task_id}/result", s.handleRunnerSandboxResult)
+	s.mux.HandleFunc("POST /runner/{runner_id}/app-init/{task_id}/identity", s.handleRunnerAppInitIdentity)
+	s.mux.HandleFunc("POST /runner/{runner_id}/app-init/{task_id}/result", s.handleRunnerAppInitResult)
+	s.mux.HandleFunc("POST /runner/{runner_id}/runtime-init/{task_id}/result", s.handleRunnerRuntimeInitResult)
+	s.mux.HandleFunc("GET /admin/runner/setup", s.handleAdminRunnerSetup)
 	s.mux.HandleFunc("GET /admin/runners", s.handleAdminListRunners)
+	s.mux.HandleFunc("POST /admin/app-init-tasks", s.handleAdminCreateAppInitTask)
+	s.mux.HandleFunc("GET /admin/app-init-tasks/{task_id}", s.handleAdminGetAppInitTask)
+	s.mux.HandleFunc("POST /admin/runtime-init-tasks", s.handleAdminCreateRuntimeInitTask)
+	s.mux.HandleFunc("GET /admin/runtime-init-tasks/{task_id}", s.handleAdminGetRuntimeInitTask)
 	s.mux.HandleFunc("GET /admin/managed-processes", s.handleAdminListManagedProcesses)
 	s.mux.HandleFunc("POST /admin/managed-processes/{name}/start", s.handleAdminManagedProcessStart)
 	s.mux.HandleFunc("POST /admin/managed-processes/{name}/stop", s.handleAdminManagedProcessStop)
@@ -349,6 +360,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/container/restart", s.handleAdminRuntimeContainerRestart)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}/container/logs", s.handleAdminRuntimeContainerLogs)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}/workspace/terminal", s.handleAdminRuntimeTerminal)
+	s.mux.HandleFunc("POST /admin/runtimes/{name}/workspace/venv", s.handleAdminRuntimeVenvCreate)
+	s.mux.HandleFunc("GET /admin/runtime-env-tasks/{task_id}", s.handleAdminRuntimeVenvTask)
 	s.mux.HandleFunc("GET /admin/apps/{app_id}/binding", s.handleAdminGetAppBinding)
 	s.mux.HandleFunc("PUT /admin/apps/{app_id}/binding", s.handleAdminUpsertAppBinding)
 	s.mux.HandleFunc("DELETE /admin/apps/{app_id}/binding", s.handleAdminDeleteAppBinding)

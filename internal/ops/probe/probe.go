@@ -113,6 +113,55 @@ func (i Inventory) AppConnections(ctx context.Context, appID, tenantID string) (
 	}
 }
 
+// AppConnectionDetail is one live App connection without secret material.
+type AppConnectionDetail struct {
+	ConnectionID string    `json:"connection_id"`
+	RunnerID     string    `json:"runner_id,omitempty"`
+	SpecName     string    `json:"spec_name,omitempty"`
+	ConnectedAt  time.Time `json:"connected_at"`
+}
+
+// AppConnectionDetails returns live connection source metadata for one App.
+func (i Inventory) AppConnectionDetails(ctx context.Context, appID, tenantID string) ([]AppConnectionDetail, error) {
+	switch {
+	case i.LocalApps != nil:
+		source, ok := i.LocalApps.(interface {
+			ListAppConnectionDetails(string) []connection.AppConnectionInfo
+		})
+		if !ok {
+			return nil, nil
+		}
+		infos := source.ListAppConnectionDetails(appID)
+		details := make([]AppConnectionDetail, 0, len(infos))
+		for _, info := range infos {
+			details = append(details, AppConnectionDetail{
+				ConnectionID: info.ConnectionID,
+				RunnerID:     info.RunnerID,
+				SpecName:     info.SpecName,
+				ConnectedAt:  info.ConnectedAt,
+			})
+		}
+		return details, nil
+	case i.Cluster != nil:
+		connections, err := i.Cluster.ListAppConnections(ctx, appID, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		details := make([]AppConnectionDetail, 0, len(connections))
+		for _, item := range connections {
+			details = append(details, AppConnectionDetail{
+				ConnectionID: item.ConnectionID,
+				RunnerID:     item.RunnerID,
+				SpecName:     item.SpecName,
+				ConnectedAt:  item.ConnectedAt,
+			})
+		}
+		return details, nil
+	default:
+		return nil, ErrNoInventory
+	}
+}
+
 // Runtime is one connected Runtime instance in a deployment-neutral shape.
 type Runtime struct {
 	DaemonID          string

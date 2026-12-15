@@ -5,6 +5,8 @@ import { Avatar, Box, Chip, Stack, Typography } from "@mui/material";
 import type { AdminAppBindingView, AppView } from "../api/types";
 import { shortId } from "../lib/format";
 import { colors } from "../theme";
+import { t } from "../i18n";
+
 
 interface BindingGraphProps {
   apps: AppView[];
@@ -94,11 +96,9 @@ export default function BindingGraph({ apps, bindings }: BindingGraphProps) {
               ) : (
                 <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
                   <Typography variant="caption" color="text.secondary">
-                    未绑定
-                  </Typography>
+                    {t("未绑定")}</Typography>
                   <Typography variant="caption" color="text.disabled">
-                    使用调用方显式 runtime_name
-                  </Typography>
+                    {t("使用调用方显式 runtime_name")}</Typography>
                 </Stack>
               )}
             </Box>

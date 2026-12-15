@@ -228,6 +228,10 @@ func (s *Server) handleWS(conn *websocket.Conn) {
 					Type:  contract.WSMessageError,
 					Error: ErrorBody{Code: string(errs.CodeBadMessage), Message: err.Error()},
 				})
+				// The sink writes asynchronously; give the error frame a moment
+				// to leave before the deferred connection close.
+				time.Sleep(50 * time.Millisecond)
+				return
 			}
 		case *PingMessage:
 			_ = s.sendWS(appConn, PongMessage{Type: contract.WSMessagePong})
@@ -298,6 +302,10 @@ type appConnectionMetadataUpdater interface {
 	UpdateConnectionMetadata(appID, connectionID string, protocolVersion int, capabilities []string)
 }
 
+type appConnectionSourceUpdater interface {
+	UpdateConnectionSource(appID, connectionID, runnerID, specName string)
+}
+
 // registerHelloTools adopts the tool list a connection declared at handshake.
 //
 // Only a connection that actually declares tools replaces the catalog: a client
@@ -348,9 +356,46 @@ func helloToolInputs(tools []ToolDefinition) ([]register.ToolInput, error) {
 	return inputs, nil
 }
 
+// validateConnectionSource rejects a self-reported App source that does not
+// identify an approved kind: app spec for this App. The app-gateway role may
+// not have a runner store; in that deployment the source remains display-only.
+func (s *Server) validateConnectionSource(ctx context.Context, appID, runnerID, specName string) error {
+	if runnerID == "" || specName == "" || s.cfg.Runners == nil {
+		return nil
+	}
+	process, err := s.cfg.Runners.GetProcess(ctx, runnerID, specName)
+	if err != nil {
+		return fmt.Errorf("hello source %s/%s is not an approved runner spec", runnerID, specName)
+	}
+	if process.Kind != "app" {
+		return fmt.Errorf("hello source %s/%s is %s, want app", runnerID, specName, process.Kind)
+	}
+	if process.AppID != "" && process.AppID != appID {
+		return fmt.Errorf("hello source %s/%s belongs to App %s, not %s",
+			runnerID, specName, process.AppID, appID)
+	}
+	return nil
+}
+
 func (s *Server) handleHello(appConn *connection.AppConn, appID string, msg *HelloMessage) error {
 	if msg.AppID != "" && msg.AppID != appID {
 		return errors.New("hello.app_id does not match the authenticated app")
+	}
+	runnerID := strings.TrimSpace(msg.RunnerID)
+	specName := strings.TrimSpace(msg.SpecName)
+	if (runnerID == "") != (specName == "") {
+		return errors.New("hello.runner_id and hello.spec_name must be provided together")
+	}
+	if len(runnerID) > 256 || len(specName) > 256 {
+		return errors.New("hello runner/spec source is too long")
+	}
+	if runnerID != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		err := s.validateConnectionSource(ctx, appID, runnerID, specName)
+		cancel()
+		if err != nil {
+			return err
+		}
 	}
 	// One negotiation per connection. A second hello would re-run the handshake —
 	// re-registering tools and, with a resume_cursor, replaying events again — for
@@ -361,6 +406,10 @@ func (s *Server) handleHello(appConn *connection.AppConn, appID string, msg *Hel
 	version := msg.NegotiatedVersion()
 	appConn.SetProtocol(version)
 	appConn.SetCapabilities(msg.Capabilities)
+	appConn.SetSource(runnerID, specName)
+	if updater, ok := s.appHub.(appConnectionSourceUpdater); ok {
+		updater.UpdateConnectionSource(appID, appConn.ConnectionID(), runnerID, specName)
+	}
 	if updater, ok := s.appHub.(appConnectionMetadataUpdater); ok {
 		updater.UpdateConnectionMetadata(appID, appConn.ConnectionID(), version, msg.Capabilities)
 	}

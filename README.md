@@ -8,7 +8,7 @@ Levier is a local control plane for LLM agent runs. It schedules runs, routes to
 
 It is not an agent framework. You keep the runtime loop and the app tools; Levier owns the run around them.
 
-Current release: `0.2.0` · Python App + Python Runtime.
+Current release: `1.0.0` · Python App + Python Runtime.
 
 ## Why it stays small
 
@@ -136,18 +136,39 @@ levier status
 ```
 
 `levier up` starts the control plane, console, MCP runtime, and the built-in
-runtimes. Open `http://127.0.0.1:3000` for the console; the control plane's
-`:8080` Admin API stays on loopback.
+runtimes. Open `http://127.0.0.1:3521` for the console; the control plane's
+`:3520` Admin API stays on loopback.
 
-To start host processes from the console, copy `runner.example.yaml` to
-`runner.yaml`, list the approved App/Runtime commands, and run:
+| Local service | Default port |
+|---|---|
+| Control plane HTTP / Admin API | `3520` |
+| Web console | `3521` |
+| Runtime Gateway (gRPC) | `3522` |
+| MCP runtime (TCP) | `3523` |
+
+The host runner has no inbound listener: it dials the control plane on `3520`
+and the runtime-facing gRPC gateway on `3522`. Update an existing profile with
+`levier up`, or point it explicitly at the new control plane with
+`levier setup --server http://127.0.0.1:3520`.
+
+To start host processes from the console, open **Runners** and use
+**Generate runner.yaml**: add the host App/Runtime directories and copy or
+download the generated YAML. The Console embeds the Runner and Runtime tokens in
+that file automatically, so save it privately and run the one-line command shown
+there.
 
 ```sh
-levier runner --config runner.yaml --server http://127.0.0.1:8080 --token-file PATH
+levier runner --config runner.yaml
 ```
 
 The runner only starts specs declared locally; the console cannot submit a
-command line.
+command line. An App path must also be initialized with `levier init` in that
+project (or through the Console's App initialization task) before its process
+can start. Until then the Runner shows the spec as **Needs setup / blocked**
+with the missing locator or server mismatch instead of reporting a healthy App.
+Generic scripts that do not connect to Levier should use `kind: process`.
+Only one `levier runner` process per `runner_id` may run on a host; a second
+invocation exits with a lock error.
 
 Connect a model, save the App sample above as `app.py`, initialize the project, and submit a run:
 

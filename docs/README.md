@@ -30,7 +30,7 @@ MAP.md          仓库地图
 | `I1_CHECKLIST.md` | 单机稳定版执行清单 |
 | `I2_CHECKLIST.md` | Runtime 扩展版执行清单 |
 | `I3_CHECKLIST.md` | 多副本控制面执行清单；R1 执行项见第 11 节 |
-| `INDUSTRIAL_ACCEPTANCE.md` | 0.1.0 → 当前 main 的工业化与功能验收清单 |
+| `INDUSTRIAL_ACCEPTANCE.md` | 早期版本 → 当前 main 的工业化与功能验收清单（历史记录） |
 
 ## 接入与运行
 
@@ -48,17 +48,17 @@ MAP.md          仓库地图
 | `MCP.md` | MCP 接入与运行 |
 | `CLI_REFERENCE.md` | 当前 CLI 命令、参数、环境变量、JSON、退出码 |
 | `INSTALL.md` | CLI 安装、升级、卸载、checksum、镜像/离线 |
-| `MVP.md` | 单机 MVP 启动、验收、限制 |
+| `SINGLE_NODE.md` | 单节点部署、验收与限制 |
 | `LIFECYCLE.md` | 备份、恢复、Docker volume 与 secret 轮换 |
 | `RUNTIME_OPS.md` | 运维运行列表、Run 取消、daemon 和任务视图 |
-| `MIGRATION-1D.md` | Compose / 数据库 / 指标改名迁移 |
+| `MIGRATION-1D.md` | Compose / 数据库 / 指标改名迁移（历史记录） |
 
 ## 发布与契约
 
 | 文档 | 内容 |
 |---|---|
 | `RELEASE.md` | release 构建、checksums、tag 与发布流程 |
-| `RELEASE_NOTES_v0.2.0.md` | v0.2.0 发布说明、升级步骤与已知限制 |
+| `RELEASE_NOTES_v0.2.0.md` | 历史发布说明（v0.2.0）、升级步骤与已知限制 |
 | `SERVER_TESTING.md` | 裸 Linux 服务器从零验收：环境、命令、结果与注意事项 |
 | `adr/` | 历史架构决策记录 |
 | `api/openapi.yaml` | HTTP API 契约 |

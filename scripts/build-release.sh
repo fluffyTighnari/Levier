@@ -2,11 +2,11 @@
 # Levier — build release archives and checksums.
 #
 # Usage:
-#   VERSION=v0.1.0 COMMIT=abc1234 BUILT=2026-11-17T00:00:00Z \
+#   VERSION=v1.0.0 COMMIT=abc1234 BUILT=2026-11-17T00:00:00Z \
 #     sh scripts/build-release.sh
 #
 # Environment:
-#   VERSION   release version; defaults to git describe
+#   VERSION   release version; defaults to v$(cat VERSION)
 #   COMMIT    short commit; defaults to git rev-parse --short HEAD
 #   BUILT     UTC build timestamp; defaults to current time
 #   OUT_DIR   output directory; defaults to dist
@@ -16,7 +16,7 @@ MODULE="github.com/fluffyTighnari/levier"
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
-VERSION=${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}
+VERSION=${VERSION:-v$(cat VERSION 2>/dev/null || echo 1.0.0)}
 COMMIT=${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}
 BUILT=${BUILT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
 OUT_DIR=${OUT_DIR:-dist}

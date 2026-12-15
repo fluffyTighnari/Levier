@@ -14,6 +14,8 @@ import {
 import { getJSON, queryString } from "../api/client";
 import type { ManagedProcessLog, ManagedProcessLogsResponse } from "../api/types";
 import { colors } from "../theme";
+import { t } from "../i18n";
+
 
 interface RunnerLogsDialogProps {
   open: boolean;
@@ -54,7 +56,7 @@ export default function RunnerLogsDialog({ open, runnerID, name, onClose }: Runn
         }
       } catch (err) {
         if (active) {
-          setError(err instanceof Error ? err.message : "读取进程日志失败");
+          setError(err instanceof Error ? err.message : t("读取进程日志失败"));
         }
       } finally {
         if (active) {
@@ -73,7 +75,7 @@ export default function RunnerLogsDialog({ open, runnerID, name, onClose }: Runn
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>
-        进程日志：{name}
+        {t("进程日志：")}{name}
         <Typography component="div" variant="caption" color="text.secondary" className="mono">
           runner {runnerID}
         </Typography>
@@ -86,12 +88,11 @@ export default function RunnerLogsDialog({ open, runnerID, name, onClose }: Runn
         ) : null}
         {logs.length === 0 && !loading ? (
           <Typography variant="body2" color="text.secondary">
-            暂无日志。进程启动后 stdout/stderr 会出现在这里。
-          </Typography>
+            {t("暂无日志。进程启动后 stdout/stderr 会出现在这里。")}</Typography>
         ) : (
           <Box
             component="pre"
-            aria-label="进程日志"
+            aria-label={t("进程日志")}
             sx={{
               m: 0,
               p: 1.5,
@@ -122,16 +123,14 @@ export default function RunnerLogsDialog({ open, runnerID, name, onClose }: Runn
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 1 }}>
             <CircularProgress size={14} />
             <Typography variant="caption" color="text.secondary">
-              刷新中…
-            </Typography>
+              {t("刷新中…")}</Typography>
           </Stack>
         ) : null}
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-          日志为脱敏后的有界尾部（最多保留最近 2000 行）；stderr 用红色显示。
-        </Typography>
+          {t("日志为脱敏后的有界尾部（最多保留最近 2000 行）；stderr 用红色显示。")}</Typography>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>关闭</Button>
+        <Button onClick={onClose}>{t("关闭")}</Button>
       </DialogActions>
     </Dialog>
   );

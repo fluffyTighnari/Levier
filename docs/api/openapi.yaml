@@ -930,6 +930,117 @@ paths:
                 $ref: '#/components/schemas/AdminSandboxTaskView'
         default:
           $ref: '#/components/responses/Error'
+  /runner/{runner_id}/app-init/{task_id}/identity:
+    post:
+      summary: Claim the one-time App identity for a host init task
+      operationId: claimRunnerAppInitIdentity
+      security:
+        - runnerToken: []
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One-time App identity and API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerAppInitIdentityResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /runner/{runner_id}/app-init/{task_id}/result:
+    post:
+      summary: Report the host-side App init result
+      operationId: completeRunnerAppInitTask
+      security:
+        - runnerToken: []
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppInitResult'
+      responses:
+        "200":
+          description: App init task completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppInitTask'
+        default:
+          $ref: '#/components/responses/Error'
+  /runner/{runner_id}/runtime-init/{task_id}/result:
+    post:
+      summary: Report the host-side local Runtime init result
+      operationId: completeRunnerRuntimeInitTask
+      security:
+        - runnerToken: []
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuntimeInitResult'
+      responses:
+        "200":
+          description: Runtime init task completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeInitTask'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runner/setup:
+    get:
+      summary: Get bootstrap tokens for a host Runner configuration
+      operationId: getAdminRunnerSetup
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Runner bootstrap tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runner_token]
+                properties:
+                  runner_token:
+                    type: string
+                  runtime_token:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runners:
     get:
       summary: List host runners and their lease status
@@ -1236,6 +1347,54 @@ paths:
           description: WebSocket upgrade; frames are JSON input/resize/output messages
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtimes/{name}/workspace/venv:
+    post:
+      summary: Create or rebuild a workspace-local virtual environment
+      operationId: createAdminRuntimeVenv
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeVenvRequest'
+      responses:
+        "202":
+          description: Environment task queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeEnvTask'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtime-env-tasks/{task_id}:
+    get:
+      summary: Poll one workspace environment task
+      operationId: getAdminRuntimeEnvTask
+      security:
+        - adminToken: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Environment task state and bounded output
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeEnvTask'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runtimes/{name}/workspace:
     get:
       summary: List editable files in a Runtime workspace
@@ -1521,6 +1680,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminSandboxTaskView'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/app-init-tasks:
+    post:
+      summary: Queue a host-side App project initialization
+      operationId: createAdminAppInitTask
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAppInitTaskRequest'
+      responses:
+        "202":
+          description: Task queued for the selected runner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppInitTask'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/app-init-tasks/{task_id}:
+    get:
+      summary: Poll one host-side App init task
+      operationId: getAdminAppInitTask
+      security:
+        - adminToken: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: App init task state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppInitTask'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtime-init-tasks:
+    post:
+      summary: Queue a host-side local Runtime initialization
+      operationId: createAdminRuntimeInitTask
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeInitTaskRequest'
+      responses:
+        "202":
+          description: Task queued for the selected runner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeInitTask'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/runtime-init-tasks/{task_id}:
+    get:
+      summary: Poll one host-side local Runtime init task
+      operationId: getAdminRuntimeInitTask
+      security:
+        - adminToken: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Runtime init task state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeInitTask'
         default:
           $ref: '#/components/responses/Error'
   /admin/runtimes:
@@ -2653,10 +2896,28 @@ components:
         websocket_connections:
           type: integer
           description: Live App WebSocket connections; populated by the admin list.
+        connections:
+          type: array
+          description: Live connection source metadata; populated by the admin list.
+          items:
+            $ref: '#/components/schemas/AppConnectionView'
         created_at:
           type: string
           format: date-time
         updated_at:
+          type: string
+          format: date-time
+    AppConnectionView:
+      type: object
+      required: [connection_id, connected_at]
+      properties:
+        connection_id:
+          type: string
+        runner_id:
+          type: string
+        spec_name:
+          type: string
+        connected_at:
           type: string
           format: date-time
     CreateAppResponse:
@@ -2952,11 +3213,163 @@ components:
           type: string
         kind:
           type: string
-          enum: [app, runtime]
+          enum: [app, runtime, process]
         runtime_name:
+          type: string
+        app_id:
+          type: string
+        app_name:
           type: string
         spec_hash:
           type: string
+    AdminAppInitTaskRequest:
+      type: object
+      required: [runner_id, app_name, project_dir]
+      properties:
+        runner_id:
+          type: string
+        app_name:
+          type: string
+        project_dir:
+          type: string
+        runtime_name:
+          type: string
+        mcp_refs:
+          type: string
+    AppInitResult:
+      type: object
+      properties:
+        credentials_path:
+          type: string
+        project_config_path:
+          type: string
+        error:
+          type: string
+    AppInitTask:
+      type: object
+      required: [task_id, runner_id, app_name, project_dir, status]
+      properties:
+        task_id:
+          type: string
+        runner_id:
+          type: string
+        app_name:
+          type: string
+        project_dir:
+          type: string
+        runtime_name:
+          type: string
+        mcp_refs:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        app_id:
+          type: string
+        credentials_path:
+          type: string
+        project_config_path:
+          type: string
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        claimed_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    RunnerAppInitIdentityResponse:
+      type: object
+      required: [app_id, app_name, api_key]
+      properties:
+        app_id:
+          type: string
+        app_name:
+          type: string
+        api_key:
+          type: string
+    AdminRuntimeInitTaskRequest:
+      type: object
+      required: [runner_id, runtime_name, project_dir]
+      properties:
+        runner_id:
+          type: string
+        runtime_name:
+          type: string
+        project_dir:
+          type: string
+        entrypoint:
+          type: string
+        requirements_path:
+          type: string
+        create_venv:
+          type: boolean
+        recreate_venv:
+          type: boolean
+    RuntimeInitResult:
+      type: object
+      properties:
+        entrypoint_path:
+          type: string
+        venv_path:
+          type: string
+        python_path:
+          type: string
+        output:
+          type: string
+        error:
+          type: string
+    RuntimeInitTask:
+      type: object
+      required: [task_id, runner_id, runtime_name, project_dir, status]
+      properties:
+        task_id:
+          type: string
+        runner_id:
+          type: string
+        runtime_name:
+          type: string
+        project_dir:
+          type: string
+        entrypoint:
+          type: string
+        requirements_path:
+          type: string
+        create_venv:
+          type: boolean
+        recreate_venv:
+          type: boolean
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        entrypoint_path:
+          type: string
+        venv_path:
+          type: string
+        python_path:
+          type: string
+        output:
+          type: string
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        claimed_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     RunnerView:
       type: object
       required: [runner_id, status, online, process_count, running_processes]
@@ -3002,10 +3415,14 @@ components:
           type: string
         kind:
           type: string
-          enum: [app, runtime]
+          enum: [app, runtime, process]
         name:
           type: string
         runtime_name:
+          type: string
+        app_id:
+          type: string
+        app_name:
           type: string
         spec_hash:
           type: string
@@ -3014,7 +3431,7 @@ components:
           enum: [running, stopped]
         actual_state:
           type: string
-          enum: [unknown, stopped, starting, running, stopping, exited, failed]
+          enum: [unknown, stopped, starting, running, stopping, exited, failed, blocked]
         pid:
           type: integer
         exit_code:
@@ -3034,6 +3451,9 @@ components:
           type: string
         restart_source_hash:
           type: string
+        desired_updated_at:
+          type: string
+          format: date-time
         updated_at:
           type: string
           format: date-time
@@ -3109,9 +3529,13 @@ components:
             properties:
               name:
                 type: string
+              app_id:
+                type: string
+              app_name:
+                type: string
               actual_state:
                 type: string
-                enum: [unknown, stopped, starting, running, stopping, exited, failed]
+                enum: [unknown, stopped, starting, running, stopping, exited, failed, blocked]
               pid:
                 type: integer
               exit_code:
@@ -3318,6 +3742,38 @@ components:
           format: date-time
         too_large:
           type: boolean
+    AdminRuntimeVenvRequest:
+      type: object
+      properties:
+        requirements_path:
+          type: string
+        recreate:
+          type: boolean
+    RuntimeEnvTask:
+      type: object
+      required: [task_id, runtime_name, status, created_at]
+      properties:
+        task_id:
+          type: string
+        runtime_name:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        requirements_path:
+          type: string
+        recreate:
+          type: boolean
+        output:
+          type: string
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
     AdminRuntimeWorkspaceTree:
       type: object
       required: [runtime_name, files, total_bytes, max_file_bytes, max_total_bytes, max_files]

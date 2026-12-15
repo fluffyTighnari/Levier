@@ -210,12 +210,12 @@ key hash 与数据库一致；不一致时重新 bootstrap 或恢复对应的凭
 
 ## 4. Docker volume 指南
 
-项目名为 `levier-mvp` 时，默认卷名：
+项目名为 `levier` 时，默认卷名：
 
 ```text
-levier-mvp_pgdata
+levier_pgdata
 data/agent
-levier-mvp_mcp_socket
+levier_mcp_socket
 ```
 
 含义：
@@ -229,8 +229,8 @@ levier-mvp_mcp_socket
 查看：
 
 ```sh
-docker volume ls | grep levier-mvp
-docker volume inspect levier-mvp_pgdata
+docker volume ls | grep levier
+docker volume inspect levier_pgdata
 ```
 
 `docker compose down` 保留命名卷；`docker compose down -v` 会删除命名卷，
@@ -285,7 +285,7 @@ docker compose \
 # 4. 在受控环境中把新 token 写入 LEVIER_ADMIN_TOKEN，再验证 Admin API
 #    不要把 token 值直接写进命令历史
 curl -fsS -H "Authorization: Bearer $LEVIER_ADMIN_TOKEN" \
-  http://127.0.0.1:8080/admin/mcp >/dev/null
+  http://127.0.0.1:3520/admin/mcp >/dev/null
 
 # 5. 用旧 token 单独请求一次 /admin/mcp，确认返回认证失败
 ```

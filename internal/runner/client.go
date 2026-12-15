@@ -60,14 +60,25 @@ func (e *APIError) Error() string {
 }
 
 type registerResponse struct {
-	HeartbeatIntervalMS int64                        `json:"heartbeat_interval_ms"`
-	Processes           []runnerstore.ManagedProcess `json:"processes"`
-	SandboxTasks        []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
+	HeartbeatIntervalMS int64                         `json:"heartbeat_interval_ms"`
+	Processes           []runnerstore.ManagedProcess  `json:"processes"`
+	SandboxTasks        []runnerstore.SandboxTask     `json:"sandbox_tasks,omitempty"`
+	AppInitTasks        []runnerstore.AppInitTask     `json:"app_init_tasks,omitempty"`
+	RuntimeInitTasks    []runnerstore.RuntimeInitTask `json:"runtime_init_tasks,omitempty"`
 }
 
 type heartbeatResponse struct {
-	Processes    []runnerstore.ManagedProcess `json:"processes"`
-	SandboxTasks []runnerstore.SandboxTask    `json:"sandbox_tasks,omitempty"`
+	Processes        []runnerstore.ManagedProcess  `json:"processes"`
+	SandboxTasks     []runnerstore.SandboxTask     `json:"sandbox_tasks,omitempty"`
+	AppInitTasks     []runnerstore.AppInitTask     `json:"app_init_tasks,omitempty"`
+	RuntimeInitTasks []runnerstore.RuntimeInitTask `json:"runtime_init_tasks,omitempty"`
+}
+
+// AppInitIdentity is the one-time App identity returned for a claimed task.
+type AppInitIdentity struct {
+	AppID   string `json:"app_id"`
+	AppName string `json:"app_name"`
+	APIKey  string `json:"api_key"`
 }
 
 type desiredResponse struct {
@@ -75,25 +86,48 @@ type desiredResponse struct {
 }
 
 // Register registers this runner and its secret-free spec catalog.
-func (c *Client) Register(ctx context.Context, registration runnerstore.Registration) (int64, []runnerstore.ManagedProcess, []runnerstore.SandboxTask, error) {
+func (c *Client) Register(ctx context.Context, registration runnerstore.Registration) (int64, []runnerstore.ManagedProcess, []runnerstore.SandboxTask, []runnerstore.AppInitTask, []runnerstore.RuntimeInitTask, error) {
 	var response registerResponse
 	if err := c.do(ctx, http.MethodPost, "/runner/register", registration, &response); err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, nil, nil, err
 	}
 	if response.HeartbeatIntervalMS <= 0 {
 		response.HeartbeatIntervalMS = 2000
 	}
-	return response.HeartbeatIntervalMS, response.Processes, response.SandboxTasks, nil
+	return response.HeartbeatIntervalMS, response.Processes, response.SandboxTasks, response.AppInitTasks, response.RuntimeInitTasks, nil
 }
 
-// Heartbeat renews the runner lease and returns desired process state and
-// pending sandbox tasks.
-func (c *Client) Heartbeat(ctx context.Context, runnerID string, heartbeat runnerstore.Heartbeat) ([]runnerstore.ManagedProcess, []runnerstore.SandboxTask, error) {
+// Heartbeat renews the runner lease and returns desired process state, pending
+// sandbox tasks, host-side App init tasks, and host Runtime init tasks.
+func (c *Client) Heartbeat(ctx context.Context, runnerID string, heartbeat runnerstore.Heartbeat) ([]runnerstore.ManagedProcess, []runnerstore.SandboxTask, []runnerstore.AppInitTask, []runnerstore.RuntimeInitTask, error) {
 	var response heartbeatResponse
 	if err := c.do(ctx, http.MethodPost, "/runner/"+url.PathEscape(runnerID)+"/heartbeat", heartbeat, &response); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
-	return response.Processes, response.SandboxTasks, nil
+	return response.Processes, response.SandboxTasks, response.AppInitTasks, response.RuntimeInitTasks, nil
+}
+
+// AppInitIdentity requests the one-time identity/key for a claimed task.
+func (c *Client) AppInitIdentity(ctx context.Context, runnerID, taskID string) (AppInitIdentity, error) {
+	var response AppInitIdentity
+	err := c.do(ctx, http.MethodPost,
+		"/runner/"+url.PathEscape(runnerID)+"/app-init/"+url.PathEscape(taskID)+"/identity",
+		map[string]any{}, &response)
+	return response, err
+}
+
+// CompleteAppInitTask reports the host-side paths or error for one task.
+func (c *Client) CompleteAppInitTask(ctx context.Context, runnerID, taskID string, result runnerstore.AppInitResult) error {
+	return c.do(ctx, http.MethodPost,
+		"/runner/"+url.PathEscape(runnerID)+"/app-init/"+url.PathEscape(taskID)+"/result",
+		result, nil)
+}
+
+// CompleteRuntimeInitTask reports the host-side local Runtime init result.
+func (c *Client) CompleteRuntimeInitTask(ctx context.Context, runnerID, taskID string, result runnerstore.RuntimeInitResult) error {
+	return c.do(ctx, http.MethodPost,
+		"/runner/"+url.PathEscape(runnerID)+"/runtime-init/"+url.PathEscape(taskID)+"/result",
+		result, nil)
 }
 
 // Desired fetches desired process state explicitly.

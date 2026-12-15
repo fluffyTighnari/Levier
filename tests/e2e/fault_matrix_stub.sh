@@ -5,7 +5,7 @@
 #   - LEVIER_DATABASE_URL points at a reachable PostgreSQL database
 #   - psql, Go and Python 3.12 are on PATH
 #   - LEVIER_CONFIG points at the control-plane YAML (default: levier.example.yaml)
-#   - If the config does not listen on 127.0.0.1:8080, set LEVIER_URL too
+#   - If the config does not listen on 127.0.0.1:3520, set LEVIER_URL too
 #
 # The stub is deterministic and needs no model key. It is intended for CI and
 # server-side acceptance, not for production traffic.

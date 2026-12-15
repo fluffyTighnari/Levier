@@ -18,7 +18,7 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("up", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "docker-compose file")
-	server := flags.String("server", "http://127.0.0.1:8080", "Levier HTTP address")
+	server := flags.String("server", "http://127.0.0.1:3520", "Levier HTTP address")
 	profiles := flags.String("profile", "", "comma-separated compose profiles")
 	build := flags.Bool("build", true, "build images before starting")
 	all := flags.Bool("all", false, "also start the example App container")
@@ -62,7 +62,7 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	}
 
 	serverURL := serverBase(*server)
-	consoleURL := "http://127.0.0.1:3000"
+	consoleURL := "http://127.0.0.1:3521"
 	if *wait {
 		fmt.Fprintf(stdout, "waiting for %s ...\n", serverURL)
 		if err := waitForReady("control plane", serverURL, *waitTimeout); err != nil {
@@ -81,8 +81,9 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	profile.Server = serverURL
 	profile.StackFile = target.file
 	profile.MiddlewareAddress = middlewareAddressFor(serverURL)
-	if strings.TrimSpace(profile.MCPSocket) == "" && isLoopbackServer(serverURL) {
-		profile.MCPSocket = "tcp://127.0.0.1:9091"
+	const legacyMCPDefault = "tcp://127.0.0.1:9091"
+	if isLoopbackServer(serverURL) && (strings.TrimSpace(profile.MCPSocket) == "" || profile.MCPSocket == legacyMCPDefault) {
+		profile.MCPSocket = "tcp://127.0.0.1:3523"
 	}
 	if strings.TrimSpace(profile.RuntimeToken) == "" && isLoopbackServer(serverURL) {
 		profile.RuntimeToken = "change-me"
@@ -196,7 +197,7 @@ func waitForReady(label, serverURL string, timeout time.Duration) error {
 func middlewareAddressFor(server string) string {
 	parsed, err := url.Parse(server)
 	if err != nil || parsed.Hostname() == "" {
-		return "127.0.0.1:9090"
+		return "127.0.0.1:3522"
 	}
-	return net.JoinHostPort(parsed.Hostname(), "9090")
+	return net.JoinHostPort(parsed.Hostname(), "3522")
 }

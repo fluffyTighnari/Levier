@@ -63,7 +63,7 @@ profile 中显式保存的值
 ```sh
 levier setup \
   --server https://levier.example.com \
-  --grpc levier.example.com:9090 \
+  --grpc levier.example.com:3522 \
   --runtime-token <runtime-token>
 ```
 
@@ -71,7 +71,7 @@ levier setup \
 
 ```sh
 export LEVIER_RUNTIME_TOKEN=...
-export LEVIER_MIDDLEWARE_ADDRESS=levier.example.com:9090
+export LEVIER_MIDDLEWARE_ADDRESS=levier.example.com:3522
 ```
 
 生产环境使用显式 daemon token，不要使用开发通配 token。

@@ -27,7 +27,7 @@ daemon
 输出逐项 `PASS` / `FAIL`，失败项给出 `fix`。
 
 ```sh
-levier doctor --server http://127.0.0.1:8080
+levier doctor --server http://127.0.0.1:3520
 levier doctor --config ./levier.yaml
 levier doctor --json
 ```

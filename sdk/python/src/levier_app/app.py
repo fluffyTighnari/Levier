@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import signal
 import socket
 import threading
@@ -18,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
-from .credentials import Credentials, default_mcp_refs, load_credentials, resolve_server
+from .credentials import Credentials, CredentialsError, default_mcp_refs, load_credentials, resolve_server
 from .errors import (
     AppInactiveError,
     HTTPError,
@@ -29,7 +30,7 @@ from .errors import (
 from .http import LevierClient, Transport
 from .websocket import WebSocketClient, websocket_url
 
-SDK_VERSION = "0.2.0"
+SDK_VERSION = "1.0.0"
 PROTOCOL_VERSION = 2
 
 FEATURE_TOOL_CALL_V2 = "tool_call_v2"
@@ -68,6 +69,11 @@ def hello_message(
         "version": SDK_VERSION,
         "capabilities": list(CLIENT_CAPABILITIES),
     }
+    runner_id = os.environ.get("LEVIER_RUNNER_ID", "").strip()
+    spec_name = os.environ.get("LEVIER_SPEC_NAME", "").strip()
+    if runner_id and spec_name:
+        message["runner_id"] = runner_id
+        message["spec_name"] = spec_name
     if resume_cursor:
         message["resume_cursor"] = resume_cursor
     if tools:
@@ -113,6 +119,11 @@ class LevierApp:
         on_event: EventCallback | None = None,
         mcp_refs: Sequence[str] | None = None,
     ) -> None:
+        expected_app_id = os.environ.get("LEVIER_APP_ID", "").strip()
+        if expected_app_id and expected_app_id != credentials.app_id:
+            raise CredentialsError(
+                f"LEVIER_APP_ID {expected_app_id} does not match credentials app_id {credentials.app_id}"
+            )
         self.credentials = credentials
         self.server = resolve_server(credentials, server)
         self._client = LevierClient(

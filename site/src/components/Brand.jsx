@@ -1,13 +1,6 @@
-import { Box, Link, SvgIcon, Typography } from "@mui/material";
+import { Box, Link, Typography } from "@mui/material";
 
-export function LeverMark(props) {
-  return (
-    <SvgIcon viewBox="0 0 24 24" {...props}>
-      <path d="M5 19h14M12 19V5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" />
-      <path d="M9 19l3-6 3 6" fill="currentColor" />
-    </SvgIcon>
-  );
-}
+import iconURL from "../assets/wrench-icon.png";
 
 export function Brand({ href = "/", sublabel, onClick, compact = false }) {
   return (
@@ -26,20 +19,20 @@ export function Brand({ href = "/", sublabel, onClick, compact = false }) {
       }}
     >
       <Box
+        component="img"
+        src={iconURL}
+        alt=""
         aria-hidden="true"
         sx={{
-          display: "grid",
-          placeItems: "center",
-          width: 28,
-          height: 28,
-          borderRadius: "7px",
-          bgcolor: "text.primary",
-          color: "background.paper",
-          flex: "none"
+          width: 32,
+          height: 32,
+          display: "block",
+          flex: "none",
+          objectFit: "contain",
+          pointerEvents: "none",
+          userSelect: "none"
         }}
-      >
-        <LeverMark sx={{ fontSize: 17 }} />
-      </Box>
+      />
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.25, minWidth: 0 }}>
         <Typography
           component="span"

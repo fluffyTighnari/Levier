@@ -5,7 +5,7 @@ config_version: 1
 environment: development
 
 http:
-  addr: ":8080"
+  addr: ":3520"
   read_timeout: "15s"
   write_timeout: "30s"
   shutdown_timeout: "10s"
@@ -31,10 +31,10 @@ gateway:
   lease_ttl: "30s"
 
 grpc:
-  addr: ":9090"
+  addr: ":3522"
   # Separate role-to-role listener for control/api, runtime-gateway, and
   # app-gateway. Leave empty in single-process mode.
-  # internal_addr: ":9091"
+  # internal_addr: ":3524"
   # internal_token: "change-me"
   # internal_token_file: "/run/secrets/levier_internal_token"
   max_recv_msg_bytes: 16777216
@@ -76,8 +76,8 @@ sandbox:
   # image: "levier/runtime:latest"
   # Address the container dials back to so its daemon can connect. With the
   # default user-defined network this is the control plane's service name, e.g.
-  # "levier:9090" in compose; the container cannot use 127.0.0.1.
-  # gateway_addr: "levier:9090"
+  # "levier:3522" in compose; the container cannot use 127.0.0.1.
+  # gateway_addr: "levier:3522"
   # Engine endpoint: unix socket, tcp://host:port, http(s)://host:port, or a
   # Windows named pipe. Empty falls back to DOCKER_HOST, then the platform
   # default: /var/run/docker.sock on Linux/macOS, Docker Desktop's
@@ -105,7 +105,7 @@ sandbox:
 mcp:
   # Unix socket/TCP address, for example:
   #   runtime_addr: "unix:/run/levier/mcp.sock"
-  #   runtime_addr: "tcp://127.0.0.1:9091"
+  #   runtime_addr: "tcp://127.0.0.1:3523"
   runtime_addr: ""
   timeout: "5s"
 
@@ -131,7 +131,7 @@ workspace:
 # directory read-write and runs runtime.py with the Runtime SDK.
 runtime:
   enabled: false
-  image: "levier-runtime:dev"
+  image: "levier-runtime:1.0.0"
   gateway_addr: ""
   token: ""
   # token_file: "/run/secrets/levier_runtime_token"

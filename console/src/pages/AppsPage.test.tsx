@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { appsFixture, bindingsFixture, daemonsFixture } from "../test/fixtures";
+import { appFixture, appsFixture, bindingsFixture, daemonsFixture } from "../test/fixtures";
 import { errorResponse, installFetch, jsonResponse, never, renderWithRouter } from "../test/helpers";
 import AppsPage from "./AppsPage";
 
@@ -48,10 +48,10 @@ describe("AppsPage", () => {
     renderWithRouter(<AppsPage />);
     expect((await screen.findAllByText("counter-agent")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("app_counter").length).toBeGreaterThan(0);
-    expect(screen.getByText("活跃")).toBeInTheDocument();
+    expect(screen.getAllByText("活跃").length).toBeGreaterThan(0);
     expect(screen.getAllByText("echo1").length).toBeGreaterThan(0);
-    expect(screen.getByText("在线 1")).toBeInTheDocument();
-    expect(screen.getByText("App → Runtime 关系")).toBeInTheDocument();
+    expect(screen.getAllByText("在线 1").length).toBeGreaterThan(0);
+    expect(screen.getByText("Default runtime")).toBeInTheDocument();
   });
 
   it("saves a default runtime binding", async () => {
@@ -80,6 +80,35 @@ describe("AppsPage", () => {
     );
   });
 
+  it("warns about duplicate app connections", async () => {
+    installRoutes({
+      "/admin/apps": () =>
+        jsonResponse({
+          apps: [
+            {
+              ...appFixture,
+              websocket_connections: 2,
+              connections: [
+                {
+                  connection_id: "conn-1",
+                  runner_id: "host-1",
+                  spec_name: "counter",
+                  connected_at: "2026-12-10T08:01:00Z"
+                },
+                {
+                  connection_id: "conn-2",
+                  connected_at: "2026-12-10T08:02:00Z"
+                }
+              ]
+            }
+          ]
+        })
+    });
+    renderWithRouter(<AppsPage />);
+    expect(await screen.findByText("重复连接：2")).toBeInTheDocument();
+    expect(screen.getByText(/host-1\/counter/)).toBeInTheDocument();
+  });
+
   it("runs a connectivity probe without creating a run", async () => {
     const fetchMock = installRoutes({
       "/admin/probes": () =>
@@ -106,34 +135,80 @@ describe("AppsPage", () => {
     );
   });
 
-  it("registers an app and shows the one-time API key", async () => {
+  it("connects an app through the CLI handoff", async () => {
+    const fetchMock = installRoutes();
+    renderWithRouter(<AppsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "接入 App" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("App 名称"), "counter-agent");
+    expect(within(dialog).getByText(/levier init --name counter-agent/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "我已运行，开始等待" }));
+
+    expect(await screen.findByText("已接入 counter-agent")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/apps",
+      expect.objectContaining({ method: "GET" })
+    );
+  });
+
+  it("initializes an app through a runner without writing app.py", async () => {
+    const completedTask = {
+      task_id: "task-1",
+      runner_id: "host-1",
+      app_name: "new-app",
+      project_dir: "D:/apps/new-app",
+      status: "completed",
+      app_id: "app_new",
+      credentials_path: "D:/apps/new-app/.levier/credentials.json",
+      project_config_path: "D:/apps/new-app/.levier.json",
+      created_at: "2026-12-10T08:00:00Z",
+      updated_at: "2026-12-10T08:00:01Z"
+    };
     const fetchMock = installRoutes({
-      "/admin/apps": (_url, init) =>
+      "/admin/runners": () =>
+        jsonResponse({
+          runners: [
+            {
+              runner_id: "host-1",
+              status: "online",
+              online: true,
+              hostname: "localhost",
+              process_count: 0,
+              running_processes: 0
+            }
+          ]
+        }),
+      "/admin/app-init-tasks": (_url, init) =>
         init?.method === "POST"
-          ? jsonResponse(
-              {
-                app: { ...appsFixture.apps[0], app_id: "app_new", name: "new-app" },
-                api_key: "secret-key-once"
-              },
-              201
-            )
-          : jsonResponse(appsFixture)
+          ? jsonResponse({ ...completedTask, status: "queued" }, 202)
+          : jsonResponse(completedTask),
+      "/admin/app-init-tasks/task-1": () => jsonResponse(completedTask)
     });
     renderWithRouter(<AppsPage />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "注册 App" }));
+    await userEvent.click(await screen.findByRole("button", { name: "接入 App" }));
     const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("tab", { name: "Runner 初始化" }));
+    await userEvent.type(within(dialog).getByLabelText("项目目录"), "D:/apps/new-app");
     await userEvent.type(within(dialog).getByLabelText("App 名称"), "new-app");
-    await userEvent.click(within(dialog).getByRole("button", { name: "注册" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "在 Runner 上初始化" }));
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "/admin/apps",
+      "/admin/app-init-tasks",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ name: "new-app", multiagent: false })
+        body: JSON.stringify({
+          runner_id: "host-1",
+          app_name: "new-app",
+          project_dir: "D:/apps/new-app",
+          runtime_name: "",
+          mcp_refs: ""
+        })
       })
     );
-    expect(await screen.findByText("secret-key-once")).toBeInTheDocument();
+    expect(await screen.findByText("Runner 已完成初始化。")).toBeInTheDocument();
+    expect(screen.getAllByText(/credentials.json/).length).toBeGreaterThan(0);
   });
 
   it("rotates an app key and shows the one-time replacement", async () => {
@@ -151,6 +226,7 @@ describe("AppsPage", () => {
       "/admin/apps/app_counter/rotate-key",
       expect.objectContaining({ method: "POST" })
     );
+    await userEvent.click(await screen.findByRole("button", { name: "显示" }));
     expect(await screen.findByText("secret-rotated")).toBeInTheDocument();
   });
 

@@ -260,7 +260,7 @@ class McpRuntimeClient:
 
 
 async def _open_connection(endpoint: str):
-    """Open a Unix socket or a TCP endpoint such as tcp://127.0.0.1:9091."""
+    """Open a Unix socket or a TCP endpoint such as tcp://127.0.0.1:3523."""
     value = endpoint.strip()
     if value.startswith("tcp://"):
         value = value[len("tcp://") :]

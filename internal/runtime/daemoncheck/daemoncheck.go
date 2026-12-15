@@ -53,10 +53,10 @@ func Run(cfg Config) (map[string]string, error) {
 		cfg.Timeout = 30 * time.Second
 	}
 	if cfg.GRPCAddr == "" {
-		cfg.GRPCAddr = "127.0.0.1:9090"
+		cfg.GRPCAddr = "127.0.0.1:3522"
 	}
 	if cfg.HTTPURL == "" {
-		cfg.HTTPURL = "http://127.0.0.1:8080"
+		cfg.HTTPURL = "http://127.0.0.1:3520"
 	}
 	if cfg.DaemonID == "" {
 		cfg.DaemonID = "daemon-local-1"

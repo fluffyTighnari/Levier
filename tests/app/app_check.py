@@ -224,7 +224,7 @@ def check_tool(args: argparse.Namespace, credentials: dict[str, str]) -> dict[st
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="App onboarding conformance check")
     parser.add_argument("--credentials", required=True, help="0600 JSON with app_id/app_name/api_key")
-    parser.add_argument("--mw-url", default="http://127.0.0.1:8080")
+    parser.add_argument("--mw-url", default="http://127.0.0.1:3520")
     parser.add_argument("--tools-file", default="", help="optional JSON tool list to register")
     parser.add_argument("--subscribe-run", default="", help="optional run_id for caught_up check")
     parser.add_argument("--run-tool", action="store_true", help="verify a real tool call")

@@ -8,34 +8,21 @@
 # Copyright 2026 The Levier Authors.
 
 runner_id: "local-1"
-server: "http://127.0.0.1:8080"
+server: "http://127.0.0.1:3520"
 # Prefer a 0600 token file in shared environments.
 # token: "change-me"
 token_file: "./deploy/secrets/levier_runner_token"
 interval: "2s"
 
-# One-off revision tests. The runner resolves source hashes beneath
-# workspace_root and never accepts an arbitrary host path. Docker mode is
-# offline, non-root, read-only workspace, with /tmp writable. If Docker is
-# unavailable, Python revisions fall back to a static py_compile check.
-sandbox:
-  workspace_root: "./data"
-  python: "python"
-  network: "none"
-  memory_bytes: 268435456
-  nano_cpus: 500000000
-  pids_limit: 128
-  timeout: "30s"
-
+# Host paths must already exist. kind: app points at a Levier App project and
+# requires .levier.json plus .levier/credentials.json in that directory. Until
+# the project is initialized the spec is reported as blocked and is not started.
+# Use kind: process for a generic foreground command that has no Levier identity.
 specs:
   - name: "counter-agent"
     kind: "app"
     command: ["python", "app.py"]
     cwd: "./examples/counter_agent"
-    env:
-      LEVIER_SERVER: "http://127.0.0.1:8080"
-      # Use an absolute path to the App credentials created by levier init.
-      LEVIER_CREDENTIALS: "C:/absolute/path/to/credentials.json"
     stop_timeout: "10s"
     # Supervisor policy: never (default), on-failure, or always.
     restart: "on-failure"
@@ -50,7 +37,7 @@ specs:
     command: ["python", "-m", "levier_echo_runtime", "--config", "execution/echo_runtime/runtime.yaml"]
     cwd: "."
     env:
-      LEVIER_MIDDLEWARE_ADDRESS: "127.0.0.1:9090"
+      LEVIER_MIDDLEWARE_ADDRESS: "127.0.0.1:3522"
       LEVIER_RUNTIME_NAME: "echo1"
       LEVIER_RUNTIME_INSTANCE_ID: "echo-runner-1"
       LEVIER_RUNTIME_TOKEN: "change-me"
@@ -58,3 +45,21 @@ specs:
     restart: "on-failure"
     restart_backoff: "1s"
     restart_max_backoff: "30s"
+
+# Optional hardening for Console-driven project initialization. When omitted,
+# the runner may initialize any existing directory the runner user can access.
+# app_roots:
+#   - "./apps"
+# runtime_roots:
+#   - "./runtimes"
+
+# Optional one-off revision test overrides. Defaults to ./data relative to this
+# file, network "none", 256 MiB, 0.5 CPU, 128 PIDs and 30s.
+# sandbox:
+#   workspace_root: "./data"
+#   python: "python"
+#   network: "none"
+#   memory_bytes: 268435456
+#   nano_cpus: 500000000
+#   pids_limit: 128
+#   timeout: "30s"

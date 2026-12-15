@@ -137,7 +137,7 @@ func newSandboxLauncher(t *testing.T, provider *acceptanceProvider) *SandboxLaun
 		Provider:    provider,
 		Tokens:      newFakeTokenRegistrar(),
 		Image:       "levier-react:test",
-		GatewayAddr: "gateway:9090",
+		GatewayAddr: "gateway:3522",
 		NewToken:    func() (string, error) { return "token-1", nil },
 	})
 	if err != nil {

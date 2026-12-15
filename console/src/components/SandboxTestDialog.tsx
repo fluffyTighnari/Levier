@@ -24,6 +24,8 @@ import type {
 } from "../api/types";
 import { ErrorState, LoadingState } from "./AsyncState";
 import { colors } from "../theme";
+import { t } from "../i18n";
+
 
 interface SandboxTestDialogProps {
   open: boolean;
@@ -50,13 +52,13 @@ function splitCommand(value: string): string[] {
 function taskStatus(task: AdminSandboxTaskView | null) {
   switch (task?.status) {
     case "queued":
-      return <Chip size="small" label="排队中" color="info" variant="outlined" />;
+      return <Chip size="small" label={t("排队中")} color="info" variant="outlined" />;
     case "running":
-      return <Chip size="small" label="执行中" color="warning" />;
+      return <Chip size="small" label={t("执行中")} color="warning" />;
     case "completed":
-      return <Chip size="small" label="已完成" color="success" />;
+      return <Chip size="small" label={t("已完成")} color="success" />;
     case "failed":
-      return <Chip size="small" label="执行失败" color="error" />;
+      return <Chip size="small" label={t("执行失败")} color="error" />;
     default:
       return null;
   }
@@ -65,11 +67,11 @@ function taskStatus(task: AdminSandboxTaskView | null) {
 function modeLabel(mode?: string) {
   switch (mode) {
     case "docker":
-      return "Docker 沙箱";
+      return t("Docker 沙箱");
     case "static":
-      return "静态检查";
+      return t("静态检查");
     case "unsupported":
-      return "不支持";
+      return t("不支持");
     default:
       return mode ?? "—";
   }
@@ -130,7 +132,7 @@ export default function SandboxTestDialog({
         if (!active) {
           return;
         }
-        setError(caught instanceof Error ? caught.message : "查询测试任务失败");
+        setError(caught instanceof Error ? caught.message : t("查询测试任务失败"));
         timerRef.current = window.setTimeout(() => void poll(), 2000);
       }
     };
@@ -173,7 +175,7 @@ export default function SandboxTestDialog({
       );
       setTask(created);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "创建测试任务失败");
+      setError(caught instanceof Error ? caught.message : t("创建测试任务失败"));
     } finally {
       setSubmitting(false);
     }
@@ -185,44 +187,42 @@ export default function SandboxTestDialog({
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
-        测试版本 <span className="mono">{revision?.revision_id ?? ""}</span>
+        {t("测试版本")}{" "}<span className="mono">{revision?.revision_id ?? ""}</span>
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           {!task ? (
             <>
               <Alert severity="info">
-                静态检查只编译 Python 文件，不执行代码。Docker 沙箱默认无网络、只读工作区、非 root，
-                并使用 CPU / 内存 / PID 限制。Docker 不可用时自动降级为静态检查。
-              </Alert>
+                {t("静态检查只编译 Python 文件，不执行代码。Docker 沙箱默认无网络、只读工作区、非 root，\n                并使用 CPU / 内存 / PID 限制。Docker 不可用时自动降级为静态检查。")}</Alert>
               <RadioGroup
                 row
                 value={mode}
                 onChange={(event) => setMode(event.target.value as TestMode)}
               >
-                <FormControlLabel value="static" control={<Radio />} label="静态检查" />
-                <FormControlLabel value="docker" control={<Radio />} label="Docker 沙箱" />
+                <FormControlLabel value="static" control={<Radio />} label={t("静态检查")} />
+                <FormControlLabel value="docker" control={<Radio />} label={t("Docker 沙箱")} />
               </RadioGroup>
               {mode === "docker" ? (
                 <Stack spacing={2}>
                   <TextField
                     fullWidth
-                    label="镜像"
+                    label={t("镜像")}
                     value={image}
                     onChange={(event) => setImage(event.target.value)}
-                    helperText="例如 python:3.12-slim"
+                    helperText={t("例如 python:3.12-slim")}
                   />
                   <TextField
                     fullWidth
-                    label="命令"
+                    label={t("命令")}
                     value={command}
                     onChange={(event) => setCommand(event.target.value)}
-                    helperText="空格分隔；支持双引号和单引号包裹参数。"
+                    helperText={t("空格分隔；支持双引号和单引号包裹参数。")}
                     slotProps={{ htmlInput: { spellCheck: false } }}
                   />
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                     <TextField
-                      label="内存 (MiB)"
+                      label={t("内存 (MiB)")}
                       type="number"
                       value={memoryMB}
                       onChange={(event) => setMemoryMB(event.target.value)}
@@ -237,7 +237,7 @@ export default function SandboxTestDialog({
                       slotProps={{ htmlInput: { step: 0.1, min: 0.1, max: 8 } }}
                     />
                     <TextField
-                      label="PID 上限"
+                      label={t("PID 上限")}
                       type="number"
                       value={pids}
                       onChange={(event) => setPids(event.target.value)}
@@ -247,14 +247,14 @@ export default function SandboxTestDialog({
                 </Stack>
               ) : null}
               <TextField
-                label="超时（秒）"
+                label={t("超时（秒）")}
                 type="number"
                 value={timeoutSeconds}
                 onChange={(event) => setTimeoutSeconds(event.target.value)}
                 sx={{ maxWidth: 220 }}
                 slotProps={{ htmlInput: { min: 1, max: 300 } }}
               />
-              {error ? <ErrorState title="测试任务失败" error={new Error(error)} /> : null}
+              {error ? <ErrorState title={t("测试任务失败")} error={new Error(error)} /> : null}
             </>
           ) : (
             <Stack spacing={2}>
@@ -272,7 +272,7 @@ export default function SandboxTestDialog({
                   />
                 ) : null}
               </Stack>
-              {running ? <LoadingState label={waitingLong ? "仍在等待 Runner 领取任务…" : "等待 Runner 执行…"} /> : null}
+              {running ? <LoadingState label={waitingLong ? t("仍在等待 Runner 领取任务…") : t("等待 Runner 执行…")} /> : null}
               {task.last_error ? <Alert severity="error">{task.last_error}</Alert> : null}
               {task.logs ? (
                 <Box
@@ -295,22 +295,21 @@ export default function SandboxTestDialog({
               ) : null}
               {task.status === "completed" && !task.logs ? (
                 <Typography variant="body2" color="text.secondary">
-                  测试完成，没有输出。
-                </Typography>
+                  {t("测试完成，没有输出。")}</Typography>
               ) : null}
-              {error ? <ErrorState title="查询失败" error={new Error(error)} /> : null}
+              {error ? <ErrorState title={t("查询失败")} error={new Error(error)} /> : null}
             </Stack>
           )}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>关闭</Button>
+        <Button onClick={onClose}>{t("关闭")}</Button>
         {!task ? (
           <Button variant="contained" disabled={submitting || !revision} onClick={() => void submit()}>
-            {submitting ? "提交中…" : "开始测试"}
+            {submitting ? t("提交中…") : t("开始测试")}
           </Button>
         ) : task.status === "queued" || task.status === "running" ? (
-          <Button disabled>执行中…</Button>
+          <Button disabled>{t("执行中…")}</Button>
         ) : (
           <Button
             variant="contained"
@@ -319,8 +318,7 @@ export default function SandboxTestDialog({
               setError(null);
             }}
           >
-            重新测试
-          </Button>
+            {t("重新测试")}</Button>
         )}
       </DialogActions>
     </Dialog>

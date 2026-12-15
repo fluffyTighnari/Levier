@@ -45,6 +45,7 @@ type RuntimeContainerManager interface {
 	Status(ctx context.Context, runtimeName string) (runtimecontainer.Status, error)
 	Logs(ctx context.Context, runtimeName string, tail int) (string, error)
 	EnsureWorkspace(ctx context.Context, runtime runtimestore.Runtime) (runtimecontainer.Status, error)
+	RunWorkspaceCommand(ctx context.Context, runtime runtimestore.Runtime, script string, timeout time.Duration) (runtimecontainer.WorkspaceCommandResult, error)
 	Terminal(ctx context.Context, runtime runtimestore.Runtime, cols, rows int) (runtimecontainer.TerminalSession, error)
 	TouchWorkspace(ctx context.Context, runtimeName string) error
 	StopWorkspace(ctx context.Context, runtimeName string) error

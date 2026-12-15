@@ -8,6 +8,8 @@ import { EmptyState } from "./AsyncState";
 import CopyButton from "./CopyButton";
 import JsonDisclosure from "./JsonDisclosure";
 import StatusBadge from "./StatusBadge";
+import { t } from "../i18n";
+
 
 type TimelineEntry =
   | { kind: "event"; key: string; at: number; event: RunEventView }
@@ -67,8 +69,8 @@ export default function TimelineView({ events, tools }: TimelineViewProps) {
     return (
       <EmptyState
         icon={<TimelineOutlined />}
-        title="还没有可展示的事件"
-        description="Run 开始执行后，事件和工具调用会出现在这里。"
+        title={t("还没有可展示的事件")}
+        description={t("Run 开始执行后，事件和工具调用会出现在这里。")}
       />
     );
   }
@@ -140,7 +142,7 @@ function EventCard({ event }: { event: RunEventView }) {
           attempt {event.attempt} · seq {event.seq} · {event.source}
         </Typography>
       </Stack>
-      <JsonDisclosure value={event.data} label="查看 payload" />
+      <JsonDisclosure value={event.data} label={t("查看 payload")} />
     </Box>
   );
 }
@@ -164,13 +166,13 @@ function ToolCard({ tool }: { tool: AdminToolInvocationView }) {
         <Typography variant="caption" color="text.secondary" className="mono">
           {shortId(tool.invocation_id, 12)}
         </Typography>
-        <CopyButton value={tool.invocation_id} label="复制 invocation_id" />
+        <CopyButton value={tool.invocation_id} label={t("复制 invocation_id")} />
         <Typography variant="caption" color="text.secondary">
           {formatDuration(tool.created_at, tool.completed_at)}
         </Typography>
       </Stack>
-      <JsonDisclosure value={tool.result} label="查看结果" />
-      <JsonDisclosure value={tool.error} label="查看错误" />
+      <JsonDisclosure value={tool.result} label={t("查看结果")} />
+      <JsonDisclosure value={tool.error} label={t("查看错误")} />
     </Box>
   );
 }

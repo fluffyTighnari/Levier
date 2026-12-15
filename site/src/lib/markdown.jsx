@@ -203,7 +203,7 @@ function CodeBlock({ code, language, copy }) {
   return (
     <Paper
       variant="outlined"
-      sx={{ my: 2.25, borderColor: "divider", borderRadius: 1.25, overflow: "hidden", bgcolor: "background.paper" }}
+      sx={{ my: 2.25, borderColor: "divider", borderRadius: 1.5, overflow: "hidden", bgcolor: "background.paper" }}
     >
       <Box
         sx={{
@@ -405,7 +405,7 @@ function renderBlocks(tokens, ctx) {
                 borderColor: "divider",
                 fontSize: { xs: "1.3rem", md: "1.55rem" },
                 scrollMarginTop: "90px",
-                "&:first-of-type": { mt: 0, pt: 0, borderTop: 0 }
+                "&:first-of-type": { mt: 3.5, pt: 0, borderTop: 0 }
               }}
             >
               {text}

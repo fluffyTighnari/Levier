@@ -1,23 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  AppsOutlined,
-  ArticleOutlined,
-  BuildOutlined,
-  DashboardOutlined,
-  DnsOutlined,
-  ExtensionOutlined,
-  FactCheckOutlined,
-  HistoryOutlined,
-  HubOutlined,
-  InsightsOutlined,
+  GitHub,
   Menu as MenuIcon,
-  TerminalOutlined,
-  TimelineOutlined,
-  TuneOutlined
+  MenuBookOutlined,
+  Search as SearchIcon
 } from "@mui/icons-material";
 import {
   AppBar,
   Box,
+  ButtonBase,
   Divider,
   Drawer,
   IconButton,
@@ -36,27 +27,63 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 
 import { getJSON } from "../api/client";
 import type { MetaDocument, StatusSnapshot } from "../api/types";
+import { externalLinks } from "../externalLinks";
 import { useApi } from "../hooks/useApi";
+import { setLocale, t, useLocale } from "../i18n";
 import { shortId } from "../lib/format";
-import { colors } from "../theme";
+import {
+  moduleForPath,
+  navBadgeValue,
+  navGroups,
+  routeTitle,
+  type NavItem
+} from "../navigation";
+import { colors, moduleAccents } from "../theme";
+import BrandMark from "./BrandMark";
+import CommandPalette from "./CommandPalette";
+import ModuleContextBar from "./ModuleContextBar";
 
-const DRAWER_WIDTH = 240;
 
-const NAV_ITEMS = [
-  { to: "/", label: "总览", icon: <DashboardOutlined /> },
-  { to: "/runs", label: "Runs", icon: <HistoryOutlined /> },
-  { to: "/apps", label: "Apps", icon: <AppsOutlined /> },
-  { to: "/runtimes", label: "Runtimes", icon: <DnsOutlined /> },
-  { to: "/pairs", label: "Pairs", icon: <HubOutlined /> },
-  { to: "/models", label: "Models", icon: <TuneOutlined /> },
-  { to: "/tools", label: "Tools", icon: <BuildOutlined /> },
-  { to: "/runners", label: "Runners", icon: <TerminalOutlined /> },
-  { to: "/mcp", label: "MCP", icon: <ExtensionOutlined /> },
-  { to: "/observability", label: "Metrics", icon: <InsightsOutlined /> },
-  { to: "/traces", label: "Traces", icon: <TimelineOutlined /> },
-  { to: "/logs", label: "Logs", icon: <ArticleOutlined /> },
-  { to: "/audit", label: "Audit", icon: <FactCheckOutlined /> }
-];
+const DRAWER_WIDTH = 252;
+const COMMAND_KEY =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform) ? "⌘K" : "Ctrl K";
+
+function isSelected(pathname: string, to: string) {
+  return to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+}
+
+function LanguageToggle() {
+  const locale = useLocale();
+  const next = locale === "zh" ? "en" : "zh";
+  return (
+    <Tooltip title={t("切换界面语言")}>
+      <ButtonBase
+        onClick={() => setLocale(next)}
+        aria-label={t("切换界面语言")}
+        sx={{
+          height: 28,
+          minWidth: 36,
+          px: 0.9,
+          borderRadius: 1,
+          border: `1px solid ${colors.line}`,
+          backgroundColor: colors.surface,
+          color: colors.inkMuted,
+          transition: "border-color 150ms ease, color 150ms ease, background-color 150ms ease",
+          "&:hover": {
+            borderColor: colors.lineStrong,
+            color: colors.ink,
+            backgroundColor: colors.surfaceHover
+          },
+          "&:focus-visible": { outline: `2px solid ${colors.primary}`, outlineOffset: 1 }
+        }}
+      >
+        <Typography variant="caption" className="mono" sx={{ fontSize: 10, letterSpacing: "0.04em" }}>
+          {locale === "zh" ? "EN" : "中文"}
+        </Typography>
+      </ButtonBase>
+    </Tooltip>
+  );
+}
 
 function ControlPlaneStatus() {
   const snapshot = useApi<StatusSnapshot>((signal) => getJSON("/status", signal), [], {
@@ -66,28 +93,28 @@ function ControlPlaneStatus() {
   const hasData = Boolean(snapshot.data);
   const unreachable = Boolean(snapshot.error) && !hasData;
 
-  let color = "#5f5a66";
-  let background = "rgba(95, 90, 102, 0.08)";
-  let label = "连接中…";
-  let detail = "正在读取控制面状态";
+  let color: string = colors.inkMuted;
+  let background: string = colors.surfaceSunken;
+  let label = t("连接中");
+  let detail = t("正在读取控制面状态");
   if (unreachable) {
-    color = "#c51162";
-    background = "rgba(255, 2, 102, 0.10)";
-    label = "控制面不可达";
-    detail = snapshot.error?.message ?? "控制面没有响应";
+    color = colors.error;
+    background = colors.errorSoft;
+    label = t("控制面离线");
+    detail = snapshot.error?.message ?? t("控制面没有响应");
   } else if (hasData) {
     if (snapshot.error || readiness !== "ok") {
-      color = "#8a6100";
-      background = "rgba(255, 222, 3, 0.20)";
-      label = "控制面降级";
+      color = colors.warning;
+      background = colors.warningSoft;
+      label = t("控制面降级");
     } else {
-      color = "#1b7f3a";
-      background = "rgba(0, 200, 83, 0.12)";
-      label = "控制面正常";
+      color = colors.success;
+      background = colors.successSoft;
+      label = t("控制面在线");
     }
     detail = `readiness=${readiness ?? "unknown"} · database=${
       snapshot.data?.health.database ?? "unknown"
-    }`;
+    } · uptime ${snapshot.data?.uptime_seconds ?? 0}s`;
   }
 
   return (
@@ -105,15 +132,15 @@ function ControlPlaneStatus() {
           borderRadius: 999,
           backgroundColor: background,
           color,
-          fontSize: 12,
-          fontWeight: 500,
+          fontSize: 10.5,
+          fontWeight: 600,
           whiteSpace: "nowrap"
         }}
       >
         <Box
           component="span"
           aria-hidden="true"
-          className={label === "控制面正常" ? "status-dot-live" : undefined}
+          className={label === t("控制面在线") ? "status-dot-live" : undefined}
           sx={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "currentColor" }}
         />
         {label}
@@ -124,18 +151,89 @@ function ControlPlaneStatus() {
 
 function VersionLabel() {
   const meta = useApi<MetaDocument>((signal) => getJSON("/meta", signal), [], { intervalMs: 60000 });
-  const version = meta.data?.build.version ?? "—";
-  const commit = meta.data?.build.commit;
+  const rawVersion = meta.data?.build.version?.trim();
+  const version = rawVersion ? (rawVersion.startsWith("v") ? rawVersion : `v${rawVersion}`) : "—";
+  const rawCommit = meta.data?.build.commit?.trim();
+  const commit = rawCommit && rawCommit !== "unknown" ? shortId(rawCommit, 7) : "";
   return (
-    <Stack spacing={0.25} sx={{ px: 1 }}>
-      <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.2 }}>
-        版本
+    <Stack spacing={0.35} sx={{ px: 2.5 }}>
+      <Typography
+        variant="overline"
+        sx={{ color: colors.disabled, fontSize: 8.5, letterSpacing: "0.14em", lineHeight: 1.2 }}
+      >
+        Self-hosted
       </Typography>
       <Typography variant="caption" className="mono" color="text.secondary">
         {version}
-        {commit ? ` · ${shortId(commit, 7)}` : ""}
+        {commit ? ` · ${commit}` : ""}
       </Typography>
     </Stack>
+  );
+}
+
+function NavRow({
+  item,
+  pathname,
+  accent,
+  badge,
+  onNavigate
+}: {
+  item: NavItem;
+  pathname: string;
+  accent?: string;
+  badge: number | null;
+  onNavigate: () => void;
+}) {
+  const selected = isSelected(pathname, item.to);
+  return (
+    <ListItemButton
+      component={Link}
+      to={item.to}
+      selected={selected}
+      onClick={onNavigate}
+      aria-current={selected ? "page" : undefined}
+      sx={{
+        "& .MuiListItemIcon-root": { color: selected ? accent ?? colors.primary : colors.disabled },
+        "&.Mui-selected": {
+          backgroundColor: colors.surface,
+          boxShadow: "0 1px 2px rgba(29, 27, 23, 0.06)",
+          "&:hover": { backgroundColor: colors.surface }
+        },
+        "&.Mui-selected::before": {
+          content: '""',
+          position: "absolute",
+          left: 0,
+          top: 5,
+          bottom: 5,
+          width: 2,
+          borderRadius: 2,
+          backgroundColor: accent ?? colors.primary
+        }
+      }}
+    >
+      <ListItemIcon sx={{ "& svg": { fontSize: 17 } }}>{item.icon}</ListItemIcon>
+      <ListItemText primary={item.label} />
+      {badge !== null && badge > 0 ? (
+        <Box
+          component="span"
+          sx={{
+            minWidth: 20,
+            height: 18,
+            px: 0.6,
+            borderRadius: 999,
+            display: "grid",
+            placeItems: "center",
+            backgroundColor: selected ? accent ?? colors.primary : colors.surfaceSunken,
+            color: selected ? colors.surface : colors.inkMuted,
+            fontSize: 9.5,
+            fontWeight: 600,
+            fontVariantNumeric: "tabular-nums"
+          }}
+        >
+          {badge}
+        </Box>
+      ) : null}
+    </ListItemButton>
   );
 }
 
@@ -143,57 +241,108 @@ export default function AppShell() {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const location = useLocation();
+  const locale = useLocale();
+  const groups = navGroups();
+  const currentTitle = routeTitle(location.pathname);
+  const currentModule = moduleForPath(location.pathname);
+  const snapshot = useApi<StatusSnapshot>((signal) => getJSON("/status", signal), [], {
+    intervalMs: 15000
+  });
 
-  const isSelected = (to: string) =>
-    to === "/" ? location.pathname === "/" : location.pathname === to || location.pathname.startsWith(`${to}/`);
+  useEffect(() => {
+    document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+  }, [locale]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
 
   const drawer = (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", px: 3, minHeight: 64 }}>
-        <Box
-          aria-hidden="true"
-          sx={{
-            width: 36,
-            height: 36,
-            borderRadius: 1,
-            backgroundColor: colors.primary,
-            color: "#ffffff",
-            display: "grid",
-            placeItems: "center",
-            fontSize: 18,
-            fontWeight: 700,
-            boxShadow: theme.shadows[2]
-          }}
-        >
-          L
-        </Box>
-        <Box>
-          <Typography sx={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2 }}>Levier</Typography>
-          <Typography variant="caption" color="text.secondary" component="div">
+      <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", px: 2.5, minHeight: 68 }}>
+        <BrandMark size={36} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography
+            component="div"
+            sx={{
+              fontFamily: theme.fonts.display,
+              fontSize: 23,
+              fontWeight: 500,
+              lineHeight: 1,
+              letterSpacing: "-0.02em",
+              color: colors.ink
+            }}
+          >
+            Levier<span style={{ color: colors.primary }}>.</span>
+          </Typography>
+          <Typography
+            variant="overline"
+            component="div"
+            sx={{ mt: 0.4, color: colors.inkMuted, fontSize: 8.5, letterSpacing: "0.18em" }}
+          >
             Console
           </Typography>
         </Box>
       </Stack>
       <Divider />
-      <List aria-label="主导航" sx={{ py: 1 }}>
-        {NAV_ITEMS.map((item) => (
-          <ListItemButton
-            key={item.to}
-            component={Link}
-            to={item.to}
-            selected={isSelected(item.to)}
-            onClick={() => setMobileOpen(false)}
-            aria-current={isSelected(item.to) ? "page" : undefined}
-          >
-            <ListItemIcon>{item.icon}</ListItemIcon>
-            <ListItemText primary={item.label} />
-          </ListItemButton>
-        ))}
-      </List>
-      <Box sx={{ flexGrow: 1 }} />
+      <Box sx={{ flexGrow: 1, overflowY: "auto", py: 1.5 }}>
+        {groups.map((group) => {
+          const groupAccent = group.module ? moduleAccents[group.module].color : colors.primary;
+          return (
+            <Box key={group.id} sx={{ mb: 0.75 }}>
+              <Stack
+                direction="row"
+                spacing={0.75}
+                sx={{ alignItems: "center", px: 2.5, pb: 0.4, pt: 0.25 }}
+              >
+                <Box
+                  aria-hidden="true"
+                  sx={{ width: 4, height: 4, borderRadius: "50%", backgroundColor: groupAccent }}
+                />
+                <Typography
+                  variant="overline"
+                  component="div"
+                  sx={{
+                    color: colors.inkMuted,
+                    fontSize: 8.5,
+                    letterSpacing: "0.13em",
+                    lineHeight: 1.4
+                  }}
+                >
+                  {group.label}
+                </Typography>
+              </Stack>
+              <List aria-label={group.label} sx={{ py: 0 }}>
+                {group.items.map((item) => (
+                  <NavRow
+                    key={item.to}
+                    item={item}
+                    pathname={location.pathname}
+                    accent={groupAccent}
+                    badge={navBadgeValue(item, snapshot.data)}
+                    onNavigate={() => setMobileOpen(false)}
+                  />
+                ))}
+              </List>
+            </Box>
+          );
+        })}
+      </Box>
       <Divider />
-      <Box sx={{ py: 1.5 }}>
+      <Box sx={{ py: 1.25 }}>
         <VersionLabel />
       </Box>
     </Box>
@@ -201,7 +350,7 @@ export default function AppShell() {
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh", backgroundColor: colors.canvas }}>
-      <Box component="nav" aria-label="侧栏导航" sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}>
+      <Box component="nav" aria-label={t("侧栏导航")} sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}>
         <Drawer
           variant={desktop ? "permanent" : "temporary"}
           open={desktop || mobileOpen}
@@ -225,20 +374,107 @@ export default function AppShell() {
           ml: { md: `${DRAWER_WIDTH}px` }
         }}
       >
-        <Toolbar sx={{ gap: 1 }}>
+        <Toolbar sx={{ gap: 1.25 }}>
           {!desktop ? (
-            <IconButton edge="start" onClick={() => setMobileOpen(true)} aria-label="打开导航">
+            <IconButton edge="start" onClick={() => setMobileOpen(true)} aria-label={t("打开导航")}>
               <MenuIcon />
             </IconButton>
           ) : null}
-          <Typography
-            variant="overline"
-            color="text.secondary"
-            sx={{ letterSpacing: "0.08em", display: { xs: "none", sm: "block" } }}
-          >
-            Levier Console
-          </Typography>
+          <Stack direction="row" spacing={0.9} sx={{ alignItems: "center", minWidth: 0 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: currentModule ? colors.inkMuted : colors.disabled,
+                letterSpacing: "0.11em",
+                textTransform: "uppercase",
+                fontSize: 9,
+                display: { xs: "none", sm: "block" }
+              }}
+            >
+              {currentModule?.label ?? "Workspace"}
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{ color: colors.lineStrong, display: { xs: "none", sm: "block" } }}
+            >
+              /
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{ color: colors.ink, fontWeight: 600, letterSpacing: "0.01em", fontSize: 11.5 }}
+            >
+              {currentTitle}
+            </Typography>
+          </Stack>
           <Box sx={{ flexGrow: 1 }} />
+          <ButtonBase
+            onClick={() => setPaletteOpen(true)}
+            aria-label={t("搜索或跳转")}
+            aria-keyshortcuts="Control+K Meta+K"
+            sx={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 0.75,
+              height: 30,
+              px: 1.1,
+              borderRadius: 1.25,
+              border: `1px solid ${colors.line}`,
+              backgroundColor: colors.surface,
+              color: colors.inkMuted,
+              transition: "border-color 150ms ease, color 150ms ease, background-color 150ms ease",
+              "&:hover": { borderColor: colors.lineStrong, color: colors.ink, backgroundColor: colors.surfaceHover },
+              "&:focus-visible": { outline: `2px solid ${colors.primary}`, outlineOffset: 1 }
+            }}
+          >
+            <SearchIcon sx={{ fontSize: 16 }} />
+            <Typography
+              variant="caption"
+              sx={{ display: { xs: "none", sm: "block" }, fontSize: 10.5, whiteSpace: "nowrap" }}
+            >
+              {t("搜索或跳转")}</Typography>
+            <Box
+              component="kbd"
+              sx={{
+                display: { xs: "none", sm: "block" },
+                px: 0.55,
+                py: 0.1,
+                borderRadius: 0.6,
+                border: `1px solid ${colors.line}`,
+                backgroundColor: colors.surfaceSunken,
+                color: colors.inkMuted,
+                fontFamily: theme.fonts.mono,
+                fontSize: 9,
+                lineHeight: 1.5
+              }}
+            >
+              {COMMAND_KEY}
+            </Box>
+          </ButtonBase>
+          <Tooltip title={t("文档站")}>
+            <IconButton
+              component="a"
+              href={externalLinks.docs}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t("打开文档站（新标签页）")}
+              sx={{ width: 30, height: 30 }}
+            >
+              <MenuBookOutlined sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="GitHub">
+            <IconButton
+              component="a"
+              href={externalLinks.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t("打开 GitHub 仓库（新标签页）")}
+              sx={{ width: 30, height: 30 }}
+            >
+              <GitHub sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
+          <LanguageToggle />
           <ControlPlaneStatus />
         </Toolbar>
       </AppBar>
@@ -249,13 +485,23 @@ export default function AppShell() {
           flexGrow: 1,
           minWidth: 0,
           minHeight: "100vh",
-          pt: "64px"
+          pt: "60px"
         }}
       >
-        <Box sx={{ maxWidth: 1200, mx: "auto", px: { xs: 2, sm: 3, md: 4 }, py: { xs: 3, md: 4 } }}>
+        <ModuleContextBar />
+        <Box
+          sx={{
+            maxWidth: 1560,
+            mx: "auto",
+            px: { xs: 2, sm: 3, md: 4 },
+            py: { xs: 2.5, md: 3.5 }
+          }}
+        >
           <Outlet />
         </Box>
       </Box>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </Box>
   );
 }

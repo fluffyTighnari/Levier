@@ -10,7 +10,7 @@ from levier_runtime.config import ConfigError, load_runtime_config
 
 VALID = """
 middleware:
-  address: "127.0.0.1:9090"
+  address: "127.0.0.1:3522"
   auth_token: "token"
 runtime:
   name: "echo1"
@@ -134,14 +134,14 @@ class ConfigTest(unittest.TestCase):
         config = load_runtime_config(
             self.write(""),
             environ={
-                "LEVIER_MIDDLEWARE_ADDRESS": "levier:9090",
+                "LEVIER_MIDDLEWARE_ADDRESS": "levier:3522",
                 "LEVIER_RUNTIME_TOKEN": "runtime-token",
                 "LEVIER_RUNTIME_NAME": "demo",
                 "LEVIER_RUNTIME_INSTANCE_ID": "runtime-demo",
                 "LEVIER_RUNTIME_MAX_CONCURRENT_RUNS": "2",
             },
         )
-        self.assertEqual(config.middleware.address, "levier:9090")
+        self.assertEqual(config.middleware.address, "levier:3522")
         self.assertEqual(config.middleware.auth_token, "runtime-token")
         self.assertEqual(config.runtime_name, "demo")
         self.assertEqual(config.instance_id, "runtime-demo")

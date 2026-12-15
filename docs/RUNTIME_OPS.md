@@ -11,7 +11,7 @@
 ## 1. 使用前提
 
 ```sh
-export LEVIER_SERVER=http://127.0.0.1:8080
+export LEVIER_SERVER=http://127.0.0.1:3520
 export LEVIER_ADMIN_TOKEN=...
 ```
 

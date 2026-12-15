@@ -52,6 +52,17 @@ type Spec struct {
 	Restart           string            `yaml:"restart,omitempty" json:"restart,omitempty"`
 	RestartBackoff    Duration          `yaml:"restart_backoff,omitempty" json:"-"`
 	RestartMaxBackoff Duration          `yaml:"restart_max_backoff,omitempty" json:"-"`
+
+	// AppID, AppName and AppServer are derived by host-side preflight. They are
+	// never read from runner.yaml, so a copied YAML file cannot claim another
+	// App without credentials that match it.
+	AppID     string `yaml:"-" json:"app_id,omitempty"`
+	AppName   string `yaml:"-" json:"app_name,omitempty"`
+	AppServer string `yaml:"-" json:"-"`
+	// PreflightError keeps an uninitialized or mismatched App visible as a
+	// blocked process instead of letting the runner pretend it is healthy.
+	PreflightError string `yaml:"-" json:"-"`
+	RunnerID       string `yaml:"-" json:"-"`
 }
 
 const (
@@ -61,6 +72,13 @@ const (
 	RestartOnFailure = "on-failure"
 	// RestartAlways restarts every exit, including a clean one.
 	RestartAlways = "always"
+
+	// KindApp is a Levier App project with a .levier.json locator.
+	KindApp = "app"
+	// KindRuntime is a host-local Levier Runtime process.
+	KindRuntime = "runtime"
+	// KindProcess is a generic foreground process with no Levier App identity.
+	KindProcess = "process"
 )
 
 // StopTimeoutValue returns the configured stop timeout or ten seconds.
@@ -165,13 +183,20 @@ func (s Spec) Hash() string {
 
 // Config is the host runner configuration file.
 type Config struct {
-	RunnerID  string        `yaml:"runner_id"`
-	Server    string        `yaml:"server"`
-	Token     string        `yaml:"token"`
-	TokenFile string        `yaml:"token_file"`
-	Interval  Duration      `yaml:"interval"`
-	Specs     []Spec        `yaml:"specs"`
-	Sandbox   SandboxConfig `yaml:"sandbox,omitempty"`
+	RunnerID  string   `yaml:"runner_id"`
+	Server    string   `yaml:"server"`
+	Token     string   `yaml:"token"`
+	TokenFile string   `yaml:"token_file"`
+	Interval  Duration `yaml:"interval"`
+	// AppRoots is an optional allowlist for host-side App project
+	// initialization. When empty, any existing directory may be initialized.
+	AppRoots []string `yaml:"app_roots,omitempty"`
+	// RuntimeRoots is an optional allowlist for host-side Runtime
+	// initialization. Runtime init creates executable environment state, so it
+	// should be kept separate from App projects when configured.
+	RuntimeRoots []string      `yaml:"runtime_roots,omitempty"`
+	Specs        []Spec        `yaml:"specs"`
+	Sandbox      SandboxConfig `yaml:"sandbox,omitempty"`
 }
 
 // SandboxConfig configures one-off revision checks executed by the runner.
@@ -241,20 +266,27 @@ func LoadConfig(path string) (Config, error) {
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&cfg); err != nil {
-		return Config{}, fmt.Errorf("parse runner config: %w", err)
+		return Config{}, fmt.Errorf("parse runner config: %w (check that this levier binary matches runner.yaml)", err)
 	}
-	baseDir := filepath.Dir(path)
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("resolve runner config path: %w", err)
+	}
+	baseDir := filepath.Dir(absolutePath)
+	cfg.AppRoots = normalizeRoots(cfg.AppRoots, baseDir)
+	cfg.RuntimeRoots = normalizeRoots(cfg.RuntimeRoots, baseDir)
 	if strings.TrimSpace(cfg.RunnerID) == "" {
 		hostname, _ := os.Hostname()
 		cfg.RunnerID = hostname
 	}
 	if strings.TrimSpace(cfg.Server) == "" {
-		cfg.Server = "http://127.0.0.1:8080"
+		cfg.Server = "http://127.0.0.1:3520"
 	}
 	parsed, err := url.Parse(cfg.Server)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return Config{}, fmt.Errorf("runner server must be an http(s) URL")
 	}
+	cfg.Server = strings.TrimRight(cfg.Server, "/")
 	if strings.TrimSpace(cfg.Token) == "" && strings.TrimSpace(cfg.TokenFile) != "" {
 		if !filepath.IsAbs(cfg.TokenFile) {
 			cfg.TokenFile = filepath.Join(baseDir, cfg.TokenFile)
@@ -267,15 +299,17 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("runner config must declare at least one spec")
 	}
 	seen := make(map[string]struct{}, len(cfg.Specs))
+	appIDs := make(map[string]string, len(cfg.Specs))
 	for index := range cfg.Specs {
 		spec := &cfg.Specs[index]
 		spec.Name = strings.TrimSpace(spec.Name)
 		spec.Kind = strings.TrimSpace(spec.Kind)
-		if spec.Name == "" || (spec.Kind != "app" && spec.Kind != "runtime") {
-			return Config{}, fmt.Errorf("spec %d needs a name and kind app|runtime", index)
+		if spec.Name == "" || (spec.Kind != KindApp && spec.Kind != KindRuntime && spec.Kind != KindProcess) {
+			return Config{}, fmt.Errorf("spec %d needs a name and kind app|runtime|process", index)
 		}
+		spec.RunnerID = cfg.RunnerID
 		spec.RuntimeName = strings.TrimSpace(spec.RuntimeName)
-		if spec.RuntimeName == "" && spec.Kind == "runtime" {
+		if spec.RuntimeName == "" && spec.Kind == KindRuntime {
 			spec.RuntimeName = spec.Name
 		}
 		if spec.RuntimeName != "" && !validRuntimeName(spec.RuntimeName) {
@@ -298,6 +332,16 @@ func LoadConfig(path string) (Config, error) {
 		info, err := os.Stat(spec.Cwd)
 		if err != nil || !info.IsDir() {
 			return Config{}, fmt.Errorf("spec %q cwd %q is not a directory", spec.Name, spec.Cwd)
+		}
+		if err := prepareAppSpec(spec, cfg.Server); err != nil {
+			spec.PreflightError = err.Error()
+		}
+		if spec.AppID != "" {
+			if other, exists := appIDs[spec.AppID]; exists {
+				return Config{}, fmt.Errorf("specs %q and %q both reference App %s; one App may have only one managed process per runner",
+					other, spec.Name, spec.AppID)
+			}
+			appIDs[spec.AppID] = spec.Name
 		}
 		if spec.StopTimeout.Std() <= 0 {
 			spec.StopTimeout = Duration(10 * time.Second)
@@ -328,6 +372,27 @@ func LoadConfig(path string) (Config, error) {
 	}
 	cfg.Sandbox = sandbox
 	return cfg, nil
+}
+
+func normalizeRoots(roots []string, baseDir string) []string {
+	result := make([]string, 0, len(roots))
+	seen := make(map[string]struct{}, len(roots))
+	for _, root := range roots {
+		root = strings.TrimSpace(root)
+		if root == "" {
+			continue
+		}
+		if !filepath.IsAbs(root) {
+			root = filepath.Join(baseDir, root)
+		}
+		root = filepath.Clean(root)
+		if _, exists := seen[root]; exists {
+			continue
+		}
+		seen[root] = struct{}{}
+		result = append(result, root)
+	}
+	return result
 }
 
 // ResolveToken loads token_file when no inline token is set.

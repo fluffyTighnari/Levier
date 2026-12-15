@@ -24,7 +24,7 @@ react-runtime       runtime 2：Agent 循环
 agent         counter_agent App
 ```
 
-浏览器入口是 `http://127.0.0.1:3000`。控制面的 `8080`/`9090` 只发布到
+浏览器入口是 `http://127.0.0.1:3521`。控制面的 `3520`/`3522` 只发布到
 loopback，不从局域网直接暴露。
 
 ## 1. 构建并启动
@@ -37,12 +37,12 @@ mkdir -p data/agent
 docker compose up --build -d
 
 # 打开 Web 控制台
-# http://127.0.0.1:3000
+# http://127.0.0.1:3521
 
 # 首次运行：用 canonical CLI 创建 App，credentials 写入宿主机 bind mount
 LEVIER_ADMIN_TOKEN=admin-change-me bin/levier app init \
   --name counter-agent \
-  --server http://127.0.0.1:8080 \
+  --server http://127.0.0.1:3520 \
   --credentials-out data/agent/credentials.json
 
 # 或直接使用封装
@@ -91,7 +91,7 @@ docker-smoke: PASS
 
 ```sh
 docker compose exec levier /app/levier selfcheck \
-  --server http://127.0.0.1:8080
+  --server http://127.0.0.1:3520
 ```
 
 需要主动 daemon 协议检查时，显式传入 daemon token：
@@ -137,7 +137,7 @@ DEEPSEEK_API_KEY=... docker compose up --build -d
 ```sh
 bin/levier run submit \
   --credentials data/agent/credentials.json \
-  --server http://127.0.0.1:8080 \
+  --server http://127.0.0.1:3520 \
   --runtime react1 \
   --provider deepseek \
   --model deepseek-flash \
@@ -287,9 +287,9 @@ SHA256 校验；不包含 `deploy/secrets/`。备份文件和 secret 都要限�
 默认卷名：
 
 ```text
-levier-mvp_pgdata        PostgreSQL 数据
+levier_pgdata        PostgreSQL 数据
 data/agent               Agent credentials（host bind mount）
-levier-mvp_mcp_socket    运行时 socket，不需要长期备份
+levier_mcp_socket    运行时 socket，不需要长期备份
 ```
 
 `docker compose down` 保留 volume；`docker compose down -v` 删除数据卷，只在
@@ -302,10 +302,10 @@ Admin token、daemon token、App key 和 PostgreSQL 密码的轮换步骤见
 ## 8. 单独构建镜像
 
 ```sh
-docker build -f deploy/levier.Dockerfile -t levier:dev .
-docker build -f deploy/runtime.Dockerfile -t levier-runtime:dev .
-docker build -f deploy/mcp-runtime.Dockerfile -t levier-mcp-runtime:dev .
-docker build -f deploy/agent.Dockerfile -t levier-agent:dev .
+docker build -f deploy/levier.Dockerfile -t levier:1.0.0 .
+docker build -f deploy/runtime.Dockerfile -t levier-runtime:1.0.0 .
+docker build -f deploy/mcp-runtime.Dockerfile -t levier-mcp-runtime:1.0.0 .
+docker build -f deploy/agent.Dockerfile -t levier-agent:1.0.0 .
 ```
 
 如果 Docker 内访问 `proxy.golang.org` 失败，可以用模块代理构建：
@@ -315,5 +315,5 @@ GOPROXY=https://goproxy.cn,direct docker compose build levier
 # 或
 docker build -f deploy/levier.Dockerfile \
   --build-arg GOPROXY=https://goproxy.cn,direct \
-  -t levier:dev .
+  -t levier:1.0.0 .
 ```

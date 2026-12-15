@@ -55,9 +55,9 @@ func TestEnsureLaunchesWorkspaceContainer(t *testing.T) {
 	manager, err := New(server.URL, "v1.44", Options{
 		Enabled:              true,
 		Image:                "levier-runtime:test",
-		GatewayAddr:          "levier:9090",
+		GatewayAddr:          "levier:3522",
 		Token:                "runtime-token",
-		Network:              "levier-mvp_default",
+		Network:              "levier_default",
 		HostWorkspaceRoot:    filepath.Join("host", "workspaces"),
 		HostRevisionRoot:     filepath.Join("host", "revisions"),
 		ControlWorkspaceRoot: controlRoot,
@@ -106,7 +106,7 @@ func TestEnsureLaunchesWorkspaceContainer(t *testing.T) {
 		}
 	}
 	hostConfig, _ := created["HostConfig"].(map[string]any)
-	if hostConfig["ReadonlyRootfs"] != true || hostConfig["NetworkMode"] != "levier-mvp_default" {
+	if hostConfig["ReadonlyRootfs"] != true || hostConfig["NetworkMode"] != "levier_default" {
 		t.Fatalf("host config = %+v", hostConfig)
 	}
 	mounts, _ := hostConfig["Mounts"].([]any)
@@ -126,7 +126,7 @@ func TestEnsureLaunchesWorkspaceContainer(t *testing.T) {
 
 func TestEnsureRequiresActiveRevision(t *testing.T) {
 	manager, err := New("tcp://127.0.0.1:1", "v1.44", Options{
-		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:9090",
+		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:3522",
 		Token: "runtime-token", Network: "levier_default",
 		HostWorkspaceRoot: "host/workspaces", HostRevisionRoot: "host/revisions",
 		Revisions: fakeRevisionResolver{},
@@ -203,7 +203,7 @@ func TestReconcileRemovesOrphanContainers(t *testing.T) {
 	defer server.Close()
 
 	manager, err := New(server.URL, "v1.44", Options{
-		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:9090",
+		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:3522",
 		Token: "runtime-token", Network: "levier_default",
 		HostWorkspaceRoot: "host/workspaces", HostRevisionRoot: "host/revisions",
 		Revisions: fakeRevisionResolver{},
@@ -243,7 +243,7 @@ func TestReconcileStopsIdleWorkspace(t *testing.T) {
 		ActualState: "running", LastUsedAt: time.Now().Add(-time.Hour),
 	}}}
 	manager, err := New(server.URL, "v1.44", Options{
-		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:9090",
+		Enabled: true, Image: "levier-runtime:test", GatewayAddr: "levier:3522",
 		Token: "runtime-token", Network: "levier_default",
 		HostWorkspaceRoot: "host/workspaces", HostRevisionRoot: "host/revisions",
 		WorkspaceIdleTimeout: time.Minute,

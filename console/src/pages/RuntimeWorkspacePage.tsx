@@ -13,6 +13,7 @@ import {
   Refresh as RefreshIcon,
   SaveOutlined,
   ScienceOutlined,
+  TerminalOutlined,
   WarningAmberOutlined
 } from "@mui/icons-material";
 import {
@@ -54,10 +55,13 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import RevisionDiffDialog from "../components/RevisionDiffDialog";
 import RuntimeTerminal from "../components/RuntimeTerminal";
+import RuntimeVenvDialog from "../components/RuntimeVenvDialog";
 import SandboxTestDialog from "../components/SandboxTestDialog";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatRelative } from "../lib/format";
 import { colors } from "../theme";
+import { t } from "../i18n";
+
 
 function runtimeBase(runtimeName: string) {
   return `/admin/runtimes/${encodeURIComponent(runtimeName)}`;
@@ -80,11 +84,11 @@ function formatBytes(value: number) {
 function revisionStatus(revision: AdminRuntimeRevisionView) {
   switch (revision.status) {
     case "active":
-      return <Chip size="small" color="success" label="当前版本" />;
+      return <Chip size="small" color="success" label={t("当前版本")} />;
     case "superseded":
-      return <Chip size="small" variant="outlined" label="已有新版本" />;
+      return <Chip size="small" variant="outlined" label={t("已有新版本")} />;
     default:
-      return <Chip size="small" color="info" variant="outlined" label="草稿" />;
+      return <Chip size="small" color="info" variant="outlined" label={t("草稿")} />;
   }
 }
 
@@ -148,9 +152,9 @@ function RuntimeContainerPanel({ runtimeName, onToast }: { runtimeName: string; 
     try {
       await postJSON(`${runtimeBase(runtimeName)}/container/${name}`);
       status.reload();
-      onToast({ severity: "success", message: `容器已${name === "start" ? "启动" : name === "stop" ? "停止" : "重启"}` });
+      onToast({ severity: "success", message: t("容器已{0}", [name === "start" ? "启动" : name === "stop" ? "停止" : "重启"]) });
     } catch (error) {
-      onToast({ severity: "error", message: error instanceof Error ? error.message : "容器操作失败" });
+      onToast({ severity: "error", message: error instanceof Error ? error.message : t("容器操作失败") });
     } finally {
       setBusy("");
     }
@@ -164,23 +168,23 @@ function RuntimeContainerPanel({ runtimeName, onToast }: { runtimeName: string; 
       const result = await getJSON<RuntimeContainerLogs>(
         `${runtimeBase(runtimeName)}/container/logs?tail=300`
       );
-      setLogs(result.logs || "（没有日志）");
+      setLogs(result.logs || t("（没有日志）"));
     } catch (error) {
-      setLogsError(error instanceof Error ? error.message : "读取日志失败");
+      setLogsError(error instanceof Error ? error.message : t("读取日志失败"));
     }
   };
 
   return (
     <>
       <Panel
-        title="容器"
-        subtitle={status.data?.container_id ? `id ${status.data.container_id.slice(0, 12)}` : "托管 Runtime 容器"}
+        title={t("容器")}
+        subtitle={status.data?.container_id ? `id ${status.data.container_id.slice(0, 12)}` : t("托管 Runtime 容器")}
         action={
           <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Chip
               size="small"
               color={status.data?.running ? "success" : "default"}
-              label={status.data?.running ? "运行中" : status.data?.state || "未知"}
+              label={status.data?.running ? t("运行中") : status.data?.state || t("未知")}
             />
             <Button
               size="small"
@@ -188,27 +192,23 @@ function RuntimeContainerPanel({ runtimeName, onToast }: { runtimeName: string; 
               disabled={Boolean(busy) || status.data?.running}
               onClick={() => void action("start")}
             >
-              启动
-            </Button>
+              {t("启动")}</Button>
             <Button
               size="small"
               variant="outlined"
               disabled={Boolean(busy) || !status.data?.running}
               onClick={() => void action("stop")}
             >
-              停止
-            </Button>
+              {t("停止")}</Button>
             <Button
               size="small"
               variant="contained"
               disabled={Boolean(busy)}
               onClick={() => void action("restart")}
             >
-              重启
-            </Button>
+              {t("重启")}</Button>
             <Button size="small" variant="text" onClick={() => void openLogs()}>
-              日志
-            </Button>
+              {t("日志")}</Button>
           </Stack>
         }
       >
@@ -224,7 +224,7 @@ function RuntimeContainerPanel({ runtimeName, onToast }: { runtimeName: string; 
       </Panel>
 
       <Dialog open={logsOpen} onClose={() => setLogsOpen(false)} maxWidth="lg" fullWidth>
-        <DialogTitle>容器日志 · {runtimeName}</DialogTitle>
+        <DialogTitle>{t("容器日志 ·")}{" "}{runtimeName}</DialogTitle>
         <DialogContent dividers>
           {logsError ? (
             <Alert severity="error">{logsError}</Alert>
@@ -244,15 +244,14 @@ function RuntimeContainerPanel({ runtimeName, onToast }: { runtimeName: string; 
                 whiteSpace: "pre-wrap"
               }}
             >
-              {logs || "正在读取…"}
+              {logs || t("正在读取…")}
             </Box>
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setLogsOpen(false)}>关闭</Button>
+          <Button onClick={() => setLogsOpen(false)}>{t("关闭")}</Button>
           <Button variant="outlined" onClick={() => void openLogs()}>
-            刷新
-          </Button>
+            {t("刷新")}</Button>
         </DialogActions>
       </Dialog>
     </>
@@ -314,6 +313,8 @@ export default function RuntimeWorkspacePage() {
 
   const [toast, setToast] = useState<{ severity: "success" | "warning" | "error"; message: string } | null>(null);
 
+  const [venvOpen, setVenvOpen] = useState(false);
+
   const dirty = content !== originalContent;
   const unavailable = tree.error instanceof ApiError && tree.error.status === 501;
   const files = tree.data?.files ?? [];
@@ -323,7 +324,7 @@ export default function RuntimeWorkspacePage() {
   );
 
   const loadFile = async (path: string) => {
-    if (dirty && !window.confirm("当前文件有未保存修改，继续会丢弃这些修改。")) {
+    if (dirty && !window.confirm(t("当前文件有未保存修改，继续会丢弃这些修改。"))) {
       return;
     }
     setSelectedPath(path);
@@ -336,7 +337,7 @@ export default function RuntimeWorkspacePage() {
       setOriginalContent(file.content);
       setBaseHash(file.hash);
     } catch (error) {
-      setFileError(error instanceof Error ? error.message : "读取文件失败");
+      setFileError(error instanceof Error ? error.message : t("读取文件失败"));
       setContent("");
       setOriginalContent("");
       setBaseHash("");
@@ -376,12 +377,12 @@ export default function RuntimeWorkspacePage() {
       setOriginalContent(file.content);
       setContent(file.content);
       tree.reload();
-      setToast({ severity: "success", message: `已保存 ${file.path}` });
+      setToast({ severity: "success", message: t("已保存 {0}", [file.path]) });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        setSaveError("文件已经被其他编辑修改。请先刷新文件，再重新应用你的改动。");
+        setSaveError(t("文件已经被其他编辑修改。请先刷新文件，再重新应用你的改动。"));
       } else {
-        setSaveError(error instanceof Error ? error.message : "保存失败");
+        setSaveError(error instanceof Error ? error.message : t("保存失败"));
       }
     } finally {
       setSaving(false);
@@ -391,11 +392,11 @@ export default function RuntimeWorkspacePage() {
   const assist = async () => {
     const goal = instruction.trim();
     if (!goal) {
-      setAssistError("请先描述目标逻辑。");
+      setAssistError(t("请先描述目标逻辑。"));
       return;
     }
     if (!selectedPath) {
-      setAssistError("请先选择要修改的文件。");
+      setAssistError(t("请先选择要修改的文件。"));
       return;
     }
     setAssistLoading(true);
@@ -410,7 +411,7 @@ export default function RuntimeWorkspacePage() {
       setProposal(result);
       setProposalOpen(true);
     } catch (error) {
-      setAssistError(error instanceof Error ? error.message : "AI 请求失败");
+      setAssistError(error instanceof Error ? error.message : t("AI 请求失败"));
     } finally {
       setAssistLoading(false);
     }
@@ -441,12 +442,12 @@ export default function RuntimeWorkspacePage() {
       setBaseHash(file.hash);
       closeProposal();
       tree.reload();
-      setToast({ severity: "success", message: "AI 修改已保存" });
+      setToast({ severity: "success", message: t("AI 修改已保存") });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        setAssistError("文件已被其他编辑修改，请刷新后重试。");
+        setAssistError(t("文件已被其他编辑修改，请刷新后重试。"));
       } else {
-        setAssistError(error instanceof Error ? error.message : "保存 AI 修改失败");
+        setAssistError(error instanceof Error ? error.message : t("保存 AI 修改失败"));
       }
     } finally {
       setSaving(false);
@@ -456,7 +457,7 @@ export default function RuntimeWorkspacePage() {
   const createFile = async () => {
     const path = newFilePath.trim();
     if (!path) {
-      setNewFileError("请输入文件路径。");
+      setNewFileError(t("请输入文件路径。"));
       return;
     }
     setSaving(true);
@@ -473,9 +474,9 @@ export default function RuntimeWorkspacePage() {
       setOriginalContent(file.content);
       setBaseHash(file.hash);
       tree.reload();
-      setToast({ severity: "success", message: `已创建 ${file.path}` });
+      setToast({ severity: "success", message: t("已创建 {0}", [file.path]) });
     } catch (error) {
-      setNewFileError(error instanceof Error ? error.message : "创建文件失败");
+      setNewFileError(error instanceof Error ? error.message : t("创建文件失败"));
     } finally {
       setSaving(false);
     }
@@ -492,9 +493,9 @@ export default function RuntimeWorkspacePage() {
       setRevisionMessage("");
       revisions.reload();
       tree.reload();
-      setToast({ severity: "success", message: `已创建版本 ${revision.revision_id}` });
+      setToast({ severity: "success", message: t("已创建版本 {0}", [revision.revision_id]) });
     } catch (error) {
-      setRevisionError(error instanceof Error ? error.message : "创建版本失败");
+      setRevisionError(error instanceof Error ? error.message : t("创建版本失败"));
     } finally {
       setCreatingRevision(false);
     }
@@ -507,15 +508,13 @@ export default function RuntimeWorkspacePage() {
   ) => {
     const base =
       action === "apply"
-        ? "应用只切换 active revision 标记，不会复制文件或重启 Runtime。"
-        : "回滚只切换 active revision 标记，不会复制文件或重启 Runtime。";
+        ? t("应用只切换 active revision 标记，不会复制文件或重启 Runtime。")
+        : t("回滚只切换 active revision 标记，不会复制文件或重启 Runtime。");
     const question = restart
-      ? `${base}\n\n${
-          isContainer
+      ? t("{0}\n\n{1}继续？", [base, isContainer
             ? "会启动/重启托管 Runtime 容器。"
-            : "应用并重启会把该快照写入 current 工作区，然后让 Runner 重启映射到该 Runtime 的进程。此操作需要本机批准。"
-        }继续？`
-      : `${base}继续？`;
+            : "应用并重启会把该快照写入 current 工作区，然后让 Runner 重启映射到该 Runtime 的进程。此操作需要本机批准。"])
+      : t("{0}继续？", [base]);
     if (!window.confirm(question)) {
       return;
     }
@@ -525,16 +524,18 @@ export default function RuntimeWorkspacePage() {
       const result = await postJSON<AdminRuntimeRevisionActionResponse>(
         `${runtimeBase(runtimeName)}/revisions/${encodeURIComponent(revision.revision_id)}/${action}${query}`
       );
-      const verb = action === "apply" ? "应用" : "回滚";
-      const suffix = restart ? "并重启" : "";
+      const verb = action === "apply"
+        ? (restart ? t("已应用并重启") : t("已应用"))
+        : (restart ? t("已回滚并重启") : t("已回滚"));
+      const warning = result.warning ? `: ${result.warning}` : "";
       setToast({
         severity: result.warning ? "warning" : "success",
-        message: `已${verb}${suffix} ${result.revision.revision_id}${result.warning ? `：${result.warning}` : ""}`
+        message: `${verb} ${result.revision.revision_id}${warning}`
       });
       revisions.reload();
       tree.reload();
     } catch (error) {
-      setToast({ severity: "error", message: error instanceof Error ? error.message : "操作失败" });
+      setToast({ severity: "error", message: error instanceof Error ? error.message : t("操作失败") });
     } finally {
       setBusyAction("");
     }
@@ -547,8 +548,8 @@ export default function RuntimeWorkspacePage() {
     setDiff(null);
     setDiffTitle(
       against
-        ? `版本差异：${revision.revision_id} ← ${against}`
-        : `版本差异：${revision.revision_id} ← 当前工作区`
+        ? t("版本差异：{0} ← {1}", [revision.revision_id, against])
+        : t("版本差异：{0} ← 当前工作区", [revision.revision_id])
     );
     try {
       const query = against ? `?against=${encodeURIComponent(against)}` : "";
@@ -557,7 +558,7 @@ export default function RuntimeWorkspacePage() {
       );
       setDiff(result);
     } catch (error) {
-      setDiffError(error instanceof Error ? error.message : "生成差异失败");
+      setDiffError(error instanceof Error ? error.message : t("生成差异失败"));
     } finally {
       setDiffLoading(false);
     }
@@ -571,15 +572,14 @@ export default function RuntimeWorkspacePage() {
   if (unavailable) {
     return (
       <Box>
-        <PageHeader title={`Runtime 工作区 · ${runtimeName}`} />
+        <PageHeader title={t("Runtime 工作区 · {0}", [runtimeName])} />
         <EmptyState
           icon={<FolderOpenOutlined />}
-          title="工作区未配置"
-          description="控制面没有启用 workspace.root。配置后重启 levier serve，再打开此页面。"
+          title={t("工作区未配置")}
+          description={t("控制面没有启用 workspace.root。配置后重启 levier serve，再打开此页面。")}
           action={
             <Button component={RouterLink} to="/runtimes" startIcon={<ArrowBack />}>
-              返回 Runtimes
-            </Button>
+              {t("返回 Runtimes")}</Button>
           }
         />
       </Box>
@@ -589,7 +589,7 @@ export default function RuntimeWorkspacePage() {
   if (tree.error && !tree.data) {
     return (
       <Box>
-        <PageHeader title={`Runtime 工作区 · ${runtimeName}`} />
+        <PageHeader title={t("Runtime 工作区 · {0}", [runtimeName])} />
         <ErrorState error={tree.error} onRetry={refresh} />
       </Box>
     );
@@ -598,20 +598,28 @@ export default function RuntimeWorkspacePage() {
   return (
     <Box>
       <PageHeader
+        eyebrow="Workspace editor"
         title={`Runtime · ${runtimeName}`}
         description={
           isContainer
-            ? "编辑 workspace、创建不可变版本并查看差异。应用并重启会重启托管 Runtime 容器。"
-            : "编辑 workspace、创建不可变版本并查看差异。应用版本只切换 active 标记；应用并重启仍需要本机批准。"
+            ? t("编辑 workspace、创建不可变版本并查看差异。应用并重启会重启托管 Runtime 容器。")
+            : t("编辑 workspace、创建不可变版本并查看差异。应用版本只切换 active 标记；应用并重启仍需要本机批准。")
         }
         actions={
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button component={RouterLink} to="/runtimes" size="small" startIcon={<ArrowBack />}>
-              返回
-            </Button>
+              {t("返回")}</Button>
             <Button size="small" variant="outlined" startIcon={<RefreshIcon />} onClick={refresh}>
-              刷新
-            </Button>
+              {t("刷新")}</Button>
+            {isContainer ? (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<TerminalOutlined />}
+                onClick={() => setVenvOpen(true)}
+              >
+                {t("初始化环境")}</Button>
+            ) : null}
             <Button
               size="small"
               variant="contained"
@@ -622,8 +630,7 @@ export default function RuntimeWorkspacePage() {
                 setNewFileOpen(true);
               }}
             >
-              新建文件
-            </Button>
+              {t("新建文件")}</Button>
             <Button
               size="small"
               variant="outlined"
@@ -634,8 +641,7 @@ export default function RuntimeWorkspacePage() {
                 setRevisionOpen(true);
               }}
             >
-              创建版本
-            </Button>
+              {t("创建版本")}</Button>
           </Stack>
         }
       />
@@ -650,17 +656,17 @@ export default function RuntimeWorkspacePage() {
           alignItems: "start"
         }}
       >
-        <Panel title="文件" subtitle={`${files.length} 个文件 · ${formatBytes(tree.data?.total_bytes ?? 0)}`} disablePadding>
+        <Panel title={t("文件")} subtitle={t("{0} 个文件 · {1}", [files.length, formatBytes(tree.data?.total_bytes ?? 0)])} disablePadding>
           {tree.loading && !tree.data ? (
             <LoadingState />
           ) : files.length === 0 ? (
             <EmptyState
               icon={<ArticleOutlined />}
-              title="工作区是空的"
-              description="新建一个文件开始编辑。第一次写入会创建 data/workspaces 下的 Runtime 目录。"
+              title={t("工作区是空的")}
+              description={t("新建一个文件开始编辑。第一次写入会创建 data/workspaces 下的 Runtime 目录。")}
             />
           ) : (
-            <List dense aria-label="工作区文件" sx={{ py: 0.5 }}>
+            <List dense aria-label={t("工作区文件")} sx={{ py: 0.5 }}>
               {files.map((file) => {
                 const active = file.path === selectedPath;
                 return (
@@ -681,7 +687,7 @@ export default function RuntimeWorkspacePage() {
                         <Typography variant="caption" color="text.secondary">
                           {formatBytes(file.size)}
                         </Typography>
-                        {file.too_large ? <Chip size="small" color="warning" label="过大" /> : null}
+                        {file.too_large ? <Chip size="small" color="warning" label={t("过大")} /> : null}
                       </Stack>
                     </Box>
                   </ListItemButton>
@@ -691,23 +697,22 @@ export default function RuntimeWorkspacePage() {
           )}
           {tree.data?.truncated ? (
             <Alert severity="warning" sx={{ m: 1.5 }}>
-              文件数量或总大小超过展示上限，列表已截断。
-            </Alert>
+              {t("文件数量或总大小超过展示上限，列表已截断。")}</Alert>
           ) : null}
         </Panel>
 
         <Stack spacing={2}>
           <Panel
-            title={selectedPath || "编辑器"}
+            title={selectedPath || t("编辑器")}
             subtitle={
               selectedPath
                 ? `${formatBytes(selectedFile?.size ?? content.length)} · hash ${baseHash.slice(0, 10) || "—"}`
-                : "从左侧选择一个文件"
+                : t("从左侧选择一个文件")
             }
             action={
               selectedPath ? (
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                  {dirty ? <Chip size="small" color="warning" label="未保存" /> : null}
+                  {dirty ? <Chip size="small" color="warning" label={t("未保存")} /> : null}
                   <Button
                     size="small"
                     variant="contained"
@@ -715,7 +720,7 @@ export default function RuntimeWorkspacePage() {
                     disabled={!dirty || saving}
                     onClick={() => void save()}
                   >
-                    {saving ? "保存中…" : "保存"}
+                    {saving ? t("保存中…") : t("保存")}
                   </Button>
                 </Stack>
               ) : undefined
@@ -723,13 +728,13 @@ export default function RuntimeWorkspacePage() {
             disablePadding
           >
             {fileLoading ? (
-              <LoadingState label="正在读取文件…" />
+              <LoadingState label={t("正在读取文件…")} />
             ) : fileError ? (
               <Box sx={{ p: 2 }}>
-                <ErrorState title="读取文件失败" error={new Error(fileError)} />
+                <ErrorState title={t("读取文件失败")} error={new Error(fileError)} />
               </Box>
             ) : !selectedPath ? (
-              <EmptyState icon={<FolderOpenOutlined />} title="选择文件" description="文件内容会在这里以纯文本方式打开。" />
+              <EmptyState icon={<FolderOpenOutlined />} title={t("选择文件")} description={t("文件内容会在这里以纯文本方式打开。")} />
             ) : (
               <Box sx={{ p: 2 }}>
                 {saveError ? (
@@ -738,8 +743,7 @@ export default function RuntimeWorkspacePage() {
                     sx={{ mb: 1.5 }}
                     action={
                       <Button color="inherit" size="small" onClick={() => void loadFile(selectedPath)}>
-                        刷新文件
-                      </Button>
+                        {t("刷新文件")}</Button>
                     }
                   >
                     {saveError}
@@ -747,7 +751,7 @@ export default function RuntimeWorkspacePage() {
                 ) : null}
                 <Box
                   component="textarea"
-                  aria-label="文件内容"
+                  aria-label={t("文件内容")}
                   value={content}
                   onChange={(event) => setContent(event.target.value)}
                   onKeyDown={(event) => {
@@ -776,8 +780,7 @@ export default function RuntimeWorkspacePage() {
                   }}
                 />
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-                  Ctrl/Cmd + S 保存。保存会用内容哈希做乐观锁；冲突时请先刷新文件。
-                </Typography>
+                  {t("Ctrl/Cmd + S 保存。保存会用内容哈希做乐观锁；冲突时请先刷新文件。")}</Typography>
               </Box>
             )}
           </Panel>
@@ -786,24 +789,24 @@ export default function RuntimeWorkspacePage() {
 
           {isContainer ? (
             <Panel
-              title="终端"
-              subtitle="在 workspace 容器内运行 shell；可创建 .venv、安装依赖和运行 CLI。"
+              title={t("终端")}
+              subtitle={t("在 workspace 容器内运行 shell；可创建 .venv、安装依赖和运行 CLI。")}
             >
               <RuntimeTerminal runtimeName={runtimeName} />
             </Panel>
           ) : null}
 
           <Panel
-            title="AI 生成 / 修改"
-            subtitle="描述目标逻辑，AI 返回完整文件和建议 diff；确认后才会保存。"
+            title={t("AI 生成 / 修改")}
+            subtitle={t("描述目标逻辑，AI 返回完整文件和建议 diff；确认后才会保存。")}
           >
             <Stack spacing={1.5}>
               <TextField
                 multiline
                 minRows={3}
                 fullWidth
-                label="目标逻辑"
-                placeholder="例如：把工具调用拆到 helpers/tools.py，保留现有回复行为。"
+                label={t("目标逻辑")}
+                placeholder={t("例如：把工具调用拆到 helpers/tools.py，保留现有回复行为。")}
                 value={instruction}
                 onChange={(event) => setInstruction(event.target.value)}
                 disabled={assistLoading}
@@ -817,20 +820,17 @@ export default function RuntimeWorkspacePage() {
                   disabled={assistLoading || !selectedPath}
                   onClick={() => void assist()}
                 >
-                  {assistLoading ? "生成中…" : "AI 生成 / 修改"}
+                  {assistLoading ? t("生成中…") : t("AI 生成 / 修改")}
                 </Button>
                 <Typography variant="caption" color="text.secondary">
-                  需要控制面配置默认模型 provider 和 secret。
-                </Typography>
+                  {t("需要控制面配置默认模型 provider 和 secret。")}</Typography>
               </Stack>
             </Stack>
           </Panel>
 
           <Panel
-            title="版本"
-            subtitle={`${revisions.data?.revisions.length ?? 0} 个不可变快照${
-              tree.data?.active_revision_id ? ` · active ${tree.data.active_revision_id}` : ""
-            }`}
+            title={t("版本")}
+            subtitle={t("{0} 个不可变快照{1}", [revisions.data?.revisions.length ?? 0, tree.data?.active_revision_id ? ` · active ${tree.data.active_revision_id}` : ""])}
             action={
               <Button
                 size="small"
@@ -842,8 +842,7 @@ export default function RuntimeWorkspacePage() {
                   setRevisionOpen(true);
                 }}
               >
-                创建版本
-              </Button>
+                {t("创建版本")}</Button>
             }
             disablePadding
           >
@@ -856,8 +855,8 @@ export default function RuntimeWorkspacePage() {
             ) : (revisions.data?.revisions.length ?? 0) === 0 ? (
               <EmptyState
                 icon={<HistoryOutlined />}
-                title="还没有版本"
-                description="保存当前草稿为一个不可变快照，之后可以查看差异、应用或回滚。"
+                title={t("还没有版本")}
+                description={t("保存当前草稿为一个不可变快照，之后可以查看差异、应用或回滚。")}
               />
             ) : (
               <Stack divider={<Divider />} spacing={0}>
@@ -875,15 +874,13 @@ export default function RuntimeWorkspacePage() {
                           </Typography>
                           {revisionStatus(revision)}
                           {isContainer ? (
-                            <Chip size="small" color="info" variant="outlined" label="容器 Runtime" />
+                            <Chip size="small" color="info" variant="outlined" label={t("容器 Runtime")} />
                           ) : (
                             <Tooltip
                               title={
                                 revision.approved
-                                  ? `本机已于 ${formatDate(revision.approved_at ?? revision.created_at)} 批准${
-                                      revision.approved_by ? `（${revision.approved_by}）` : ""
-                                    }`
-                                  : `在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                                  ? t("本机已于 {0} 批准{1}", [formatDate(revision.approved_at ?? revision.created_at), revision.approved_by ? `（${revision.approved_by}）` : ""])
+                                  : t("在宿主机执行：levier runner approve {0} --config runner.yaml", [revision.revision_id])
                               }
                             >
                               <Chip
@@ -891,18 +888,18 @@ export default function RuntimeWorkspacePage() {
                                 variant="outlined"
                                 color={revision.approved ? "success" : "default"}
                                 icon={revision.approved ? <CheckCircleOutlined /> : <LockOutlined />}
-                                label={revision.approved ? "本机已批准" : "待本机批准"}
+                                label={revision.approved ? t("本机已批准") : t("待本机批准")}
                               />
                             </Tooltip>
                           )}
                           <Chip
                             size="small"
                             variant="outlined"
-                            label={`${revision.file_count} 文件 · ${formatBytes(revision.total_bytes)}`}
+                            label={t("{0} 文件 · {1}", [revision.file_count, formatBytes(revision.total_bytes)])}
                           />
                         </Stack>
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                          {revision.message || "（未填写说明）"}
+                          {revision.message || t("（未填写说明）")}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
                           {revision.created_by ? `${revision.created_by} · ` : ""}
@@ -910,7 +907,7 @@ export default function RuntimeWorkspacePage() {
                             <span>{formatRelative(revision.created_at)}</span>
                           </Tooltip>
                           {revision.applied_at
-                            ? ` · 应用 ${formatRelative(revision.applied_at)}${revision.applied_by ? ` by ${revision.applied_by}` : ""}`
+                            ? t(" · 应用 {0}{1}", [formatRelative(revision.applied_at), revision.applied_by ? ` by ${revision.applied_by}` : ""])
                             : ""}
                         </Typography>
                       </Box>
@@ -921,16 +918,14 @@ export default function RuntimeWorkspacePage() {
                           startIcon={<DifferenceOutlined />}
                           onClick={() => void openDiff(revision)}
                         >
-                          对比当前
-                        </Button>
+                          {t("对比当前")}</Button>
                         <Button
                           size="small"
                           variant="outlined"
                           startIcon={<ScienceOutlined />}
                           onClick={() => setTestRevision(revision)}
                         >
-                          测试
-                        </Button>
+                          {t("测试")}</Button>
                         {revision.parent_id ? (
                           <Button
                             size="small"
@@ -938,11 +933,10 @@ export default function RuntimeWorkspacePage() {
                             startIcon={<DifferenceOutlined />}
                             onClick={() => void openDiff(revision, revision.parent_id)}
                           >
-                            对比父版本
-                          </Button>
+                            {t("对比父版本")}</Button>
                         ) : null}
                         {revision.status === "active" ? (
-                          <Chip size="small" color="success" icon={<CheckCircleOutlined />} label="已应用" />
+                          <Chip size="small" color="success" icon={<CheckCircleOutlined />} label={t("已应用")} />
                         ) : revision.status === "superseded" ? (
                           <>
                             <Button
@@ -952,15 +946,14 @@ export default function RuntimeWorkspacePage() {
                               disabled={busyAction.startsWith(revision.revision_id)}
                               onClick={() => void activate(revision, "rollback", false)}
                             >
-                              回滚
-                            </Button>
+                              {t("回滚")}</Button>
                             <Tooltip
                               title={
                                 isContainer
-                                  ? "启动/重启托管容器并回滚到该 revision"
+                                  ? t("启动/重启托管容器并回滚到该 revision")
                                   : revision.approved
-                                    ? "写入 current 工作区并让 Runner 重启对应进程"
-                                    : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                                    ? t("写入 current 工作区并让 Runner 重启对应进程")
+                                    : t("先在宿主机执行：levier runner approve {0} --config runner.yaml", [revision.revision_id])
                               }
                             >
                               <span>
@@ -971,8 +964,7 @@ export default function RuntimeWorkspacePage() {
                                   disabled={busyAction.startsWith(revision.revision_id) || (!isContainer && !revision.approved)}
                                   onClick={() => void activate(revision, "rollback", true)}
                                 >
-                                  回滚并重启
-                                </Button>
+                                  {t("回滚并重启")}</Button>
                               </span>
                             </Tooltip>
                           </>
@@ -984,15 +976,14 @@ export default function RuntimeWorkspacePage() {
                               disabled={busyAction.startsWith(revision.revision_id)}
                               onClick={() => void activate(revision, "apply", false)}
                             >
-                              应用
-                            </Button>
+                              {t("应用")}</Button>
                             <Tooltip
                               title={
                                 isContainer
-                                  ? "启动/重启托管容器并应用该 revision"
+                                  ? t("启动/重启托管容器并应用该 revision")
                                   : revision.approved
-                                    ? "写入 current 工作区并让 Runner 重启对应进程"
-                                    : `先在宿主机执行：levier runner approve ${revision.revision_id} --config runner.yaml`
+                                    ? t("写入 current 工作区并让 Runner 重启对应进程")
+                                    : t("先在宿主机执行：levier runner approve {0} --config runner.yaml", [revision.revision_id])
                               }
                             >
                               <span>
@@ -1002,8 +993,7 @@ export default function RuntimeWorkspacePage() {
                                   disabled={busyAction.startsWith(revision.revision_id) || (!isContainer && !revision.approved)}
                                   onClick={() => void activate(revision, "apply", true)}
                                 >
-                                  应用并重启
-                                </Button>
+                                  {t("应用并重启")}</Button>
                               </span>
                             </Tooltip>
                           </>
@@ -1018,18 +1008,15 @@ export default function RuntimeWorkspacePage() {
 
           {tree.data?.active_revision_id ? (
             <Alert severity="info" icon={<WarningAmberOutlined />}>
-              当前 active revision 是 <span className="mono">{tree.data.active_revision_id}</span>。
+              {t("当前 active revision 是")}{" "}<span className="mono">{tree.data.active_revision_id}</span>.{" "}
               {isContainer ? (
                 <>
-                  “应用并重启”会重启托管 Runtime 容器；容器只读挂载该 active revision 的快照，workspace 当前修改不会自动进入运行容器。
-                </>
+                  {t("“应用并重启”会重启托管 Runtime 容器；容器只读挂载该 active revision 的快照，workspace 当前修改不会自动进入运行容器。")}</>
               ) : (
                 <>
-                  “应用并重启”需要宿主机先执行{" "}
-                  <span className="mono">levier runner approve &lt;revision&gt; --config runner.yaml</span>；
-                  该操作会把快照写入 current 工作区，并按 runner.yaml 的{" "}
-                  <span className="mono">runtime_name</span> 重启对应进程。
-                </>
+                  {t("“应用并重启”需要宿主机先执行")}{" "}
+                  <span className="mono">levier runner approve &lt;revision&gt; --config runner.yaml</span>{t("；\n                  该操作会把快照写入 current 工作区，并按 runner.yaml 的")}{" "}
+                  <span className="mono">runtime_name</span> {t("重启对应进程。")}</>
               )}
             </Alert>
           ) : null}
@@ -1037,48 +1024,47 @@ export default function RuntimeWorkspacePage() {
       </Box>
 
       <Dialog open={newFileOpen} onClose={() => setNewFileOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>新建文件</DialogTitle>
+        <DialogTitle>{t("新建文件")}</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus
             fullWidth
-            label="文件路径"
-            placeholder="app.py 或 pkg/tool.py"
+            label={t("文件路径")}
+            placeholder={t("app.py 或 pkg/tool.py")}
             value={newFilePath}
             onChange={(event) => setNewFilePath(event.target.value)}
             error={Boolean(newFileError)}
-            helperText={newFileError ?? "路径相对于 Runtime 工作区，不能使用 ..、绝对路径或隐藏目录。"}
+            helperText={newFileError ?? t("路径相对于 Runtime 工作区，不能使用 ..、绝对路径或隐藏目录。")}
             sx={{ mt: 1 }}
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setNewFileOpen(false)}>取消</Button>
+          <Button onClick={() => setNewFileOpen(false)}>{t("取消")}</Button>
           <Button variant="contained" disabled={saving} onClick={() => void createFile()}>
-            创建
-          </Button>
+            {t("创建")}</Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={revisionOpen} onClose={() => setRevisionOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>创建不可变版本</DialogTitle>
+        <DialogTitle>{t("创建不可变版本")}</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus
             fullWidth
-            label="版本说明（可选）"
-            placeholder="例如：调整 counter 的输出格式"
+            label={t("版本说明（可选）")}
+            placeholder={t("例如：调整 counter 的输出格式")}
             value={revisionMessage}
             onChange={(event) => setRevisionMessage(event.target.value)}
             error={Boolean(revisionError)}
-            helperText={revisionError ?? "版本会快照当前工作区；相同内容复用同一个 snapshot 目录。"}
+            helperText={revisionError ?? t("版本会快照当前工作区；相同内容复用同一个 snapshot 目录。")}
             sx={{ mt: 1 }}
             slotProps={{ htmlInput: { maxLength: 500 } }}
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setRevisionOpen(false)}>取消</Button>
+          <Button onClick={() => setRevisionOpen(false)}>{t("取消")}</Button>
           <Button variant="contained" disabled={creatingRevision} onClick={() => void createRevision()}>
-            {creatingRevision ? "创建中…" : "创建"}
+            {creatingRevision ? t("创建中…") : t("创建")}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1091,7 +1077,7 @@ export default function RuntimeWorkspacePage() {
         fullWidth
       >
         <DialogTitle>
-          AI 建议：<span className="mono">{proposal?.path}</span>
+          {t("AI 建议：")}<span className="mono">{proposal?.path}</span>
         </DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
@@ -1105,16 +1091,24 @@ export default function RuntimeWorkspacePage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={closeProposal} disabled={saving}>
-            取消
-          </Button>
+            {t("取消")}</Button>
           <Button onClick={() => void applyProposal(false)} disabled={saving}>
-            填入编辑器
-          </Button>
+            {t("填入编辑器")}</Button>
           <Button variant="contained" disabled={saving} onClick={() => void applyProposal(true)}>
-            {saving ? "保存中…" : "应用并保存"}
+            {saving ? t("保存中…") : t("应用并保存")}
           </Button>
         </DialogActions>
       </Dialog>
+
+      <RuntimeVenvDialog
+        open={venvOpen}
+        runtimeName={runtimeName}
+        onClose={() => setVenvOpen(false)}
+        onCompleted={() => {
+          tree.reload();
+          setToast({ severity: "success", message: t("Python 环境已初始化；重启 Runtime 容器后生效。") });
+        }}
+      />
 
       <RevisionDiffDialog
         open={diffOpen}

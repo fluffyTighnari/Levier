@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 )
 
 const (
@@ -46,6 +47,9 @@ type AppConn struct {
 	cursors       map[string]runCursor
 	replays       map[string]*replayBuffer
 	closed        bool
+	runnerID      string
+	specName      string
+	connectedAt   time.Time
 
 	sendMu sync.Mutex
 }
@@ -250,6 +254,21 @@ func (c *AppConn) SetCapabilities(capabilities []string) {
 	c.mu.Lock()
 	c.capabilities = set
 	c.mu.Unlock()
+}
+
+// SetSource records the runner and local spec that launched this App.
+func (c *AppConn) SetSource(runnerID, specName string) {
+	c.mu.Lock()
+	c.runnerID = runnerID
+	c.specName = specName
+	c.mu.Unlock()
+}
+
+// Source returns the runner and local spec reported at handshake.
+func (c *AppConn) Source() (runnerID, specName string, connectedAt time.Time) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.runnerID, c.specName, c.connectedAt
 }
 
 // HasCapability reports whether the v2 client advertised a capability.

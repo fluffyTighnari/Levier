@@ -1,7 +1,7 @@
 # Levier — publish Python distributions to TestPyPI/PyPI.
 #
 # Manual runs default to TestPyPI. Stable v* tags publish to PyPI. Prerelease
-# tags (v0.1.0-rc.1, ...) are skipped so a release candidate cannot claim the
+# tags (v1.0.0-rc.1, ...) are skipped so a release candidate cannot claim the
 # final version by accident.
 name: pypi
 

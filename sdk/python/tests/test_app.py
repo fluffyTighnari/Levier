@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from levier_app.http import HttpResponse
 
 from contextlib import redirect_stdout
 from io import StringIO
 
-from levier_app import Credentials, LevierApp, Secret, ToolExecutionError
+from levier_app import Credentials, CredentialsError, LevierApp, Secret, ToolExecutionError
 from levier_app.app import PROTOCOL_VERSION, SDK_VERSION, hello_message
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -18,9 +20,32 @@ FIXTURES = Path(__file__).parent / "fixtures"
 class AdapterContractTest(unittest.TestCase):
     def test_hello_fixture_and_versions(self) -> None:
         self.assertEqual(PROTOCOL_VERSION, 2)
-        self.assertEqual(SDK_VERSION, "0.2.0")
+        self.assertEqual(SDK_VERSION, "1.0.0")
         expected = json.loads((FIXTURES / "hello.json").read_text())
-        self.assertEqual(hello_message(), expected)
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LEVIER_RUNNER_ID", None)
+            os.environ.pop("LEVIER_SPEC_NAME", None)
+            self.assertEqual(hello_message(), expected)
+
+    def test_hello_reports_runner_source(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"LEVIER_RUNNER_ID": "host-1", "LEVIER_SPEC_NAME": "counter"},
+        ):
+            message = hello_message()
+        self.assertEqual(message["runner_id"], "host-1")
+        self.assertEqual(message["spec_name"], "counter")
+
+    def test_app_id_guard_rejects_mismatched_spec(self) -> None:
+        credentials = Credentials(
+            app_id="app-1",
+            app_name="demo",
+            api_key=Secret("mw_secret"),
+            server="http://127.0.0.1:3520",
+        )
+        with patch.dict(os.environ, {"LEVIER_APP_ID": "app-2"}):
+            with self.assertRaises(CredentialsError):
+                LevierApp(credentials)
 
 
 class FakeTransport:
@@ -43,7 +68,7 @@ class AppToolTest(unittest.TestCase):
             app_id="app-1",
             app_name="demo",
             api_key=Secret("mw_secret"),
-            server="http://127.0.0.1:8080",
+            server="http://127.0.0.1:3520",
         ))
 
     def test_manifest_and_successful_dispatch(self) -> None:
@@ -108,7 +133,7 @@ class AppToolTest(unittest.TestCase):
                 app_id="app-1",
                 app_name="demo",
                 api_key=Secret("mw_secret"),
-                server="http://127.0.0.1:8080",
+                server="http://127.0.0.1:3520",
             ),
             mcp_refs=["github"],
         )
@@ -131,14 +156,14 @@ class AppToolTest(unittest.TestCase):
                 app_id="app-1",
                 app_name="demo",
                 api_key=Secret("mw_secret"),
-                server="http://127.0.0.1:8080",
+                server="http://127.0.0.1:3520",
             ),
             transport=transport,
         )
         self.assertEqual(app.list_model_providers()[0]["name"], "deepseek")
         run = app.submit_run("hello", runtime="react1", provider="deepseek")
         self.assertEqual(run["run_id"], "run-1")
-        self.assertEqual(transport.requests[1].url, "http://127.0.0.1:8080/api/v1/runs")
+        self.assertEqual(transport.requests[1].url, "http://127.0.0.1:3520/api/v1/runs")
 
     def test_submit_subscribes_and_reconnect_replays(self) -> None:
         transport = FakeTransport(
@@ -149,7 +174,7 @@ class AppToolTest(unittest.TestCase):
                 app_id="app-1",
                 app_name="demo",
                 api_key=Secret("mw_secret"),
-                server="http://127.0.0.1:8080",
+                server="http://127.0.0.1:3520",
             ),
             transport=transport,
         )

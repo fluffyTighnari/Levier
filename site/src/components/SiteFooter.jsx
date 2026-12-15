@@ -3,6 +3,9 @@ import { alpha } from "@mui/material/styles";
 
 const DOC_LINKS = [
   ["Full setup", "./docs/index.html#/onboarding"],
+  ["Web console", "./docs/index.html#/console"],
+  ["Console connections", "./docs/index.html#/console-routing"],
+  ["Console observability", "./docs/index.html#/console-observability"],
   ["Model configuration", "./docs/index.html#/pre-model"],
   ["App core workflow", "./docs/index.html#/app-core"],
   ["Install and start", "./docs/index.html#/levier-install"],
@@ -71,7 +74,7 @@ export function SiteFooter() {
 
           <Box>
             <Box component="span" sx={{ display: "inline-flex", px: 0.875, py: 0.375, border: 1, borderRadius: 0.75, borderColor: (theme) => alpha(theme.palette.terminal.fg, 0.24), fontFamily: (theme) => theme.fonts.mono, fontSize: "0.625rem", color: (theme) => alpha(theme.palette.terminal.fg, 0.72) }}>
-              2026 · MVP
+              2026 · 1.0.0
             </Box>
             <Typography sx={{ mt: 1.5, fontSize: "0.75rem", lineHeight: 1.75, color: (theme) => alpha(theme.palette.terminal.fg, 0.66) }}>
               A single-machine stack. The default Runtime and MCP components ship with the product and can be replaced against the contract.
@@ -96,7 +99,7 @@ export function SiteFooter() {
           }}
         >
           <span>© 2026 THE LEVIER AUTHORS</span>
-          <span>CONTROL PLANE · RUNTIME · CLI</span>
+          <span>CONTROL PLANE · CONSOLE · RUNTIME · CLI</span>
           <Link href="#top" underline="none" sx={{ color: (theme) => alpha(theme.palette.terminal.fg, 0.72), "&:hover": { color: "terminal.accent" } }}>
             Back to top ↑
           </Link>

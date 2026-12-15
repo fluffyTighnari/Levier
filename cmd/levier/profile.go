@@ -88,7 +88,7 @@ func defaultServerValue() string {
 	if value := strings.TrimSpace(loadProfile().Server); value != "" {
 		return value
 	}
-	return "http://127.0.0.1:8080"
+	return "http://127.0.0.1:3520"
 }
 
 func defaultCredentialsValue() string {
@@ -148,9 +148,9 @@ func defaultMiddlewareAddressValue() string {
 	server := defaultServerValue()
 	parsed, err := url.Parse(server)
 	if err != nil || parsed.Hostname() == "" {
-		return "127.0.0.1:9090"
+		return "127.0.0.1:3522"
 	}
-	return net.JoinHostPort(parsed.Hostname(), "9090")
+	return net.JoinHostPort(parsed.Hostname(), "3522")
 }
 
 func defaultAdminTokenValue() string {

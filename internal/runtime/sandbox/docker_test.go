@@ -471,7 +471,7 @@ func TestDockerProviderLaunchUsesSpecifiedNetwork(t *testing.T) {
 		Image: "levier-react:1.4.2",
 		RunID: "run-net",
 		Isolation: sandbox.Isolation{
-			Network: sandbox.NetworkPolicy{Mode: "levier_sandbox", Allowlist: []string{"levier:9090"}},
+			Network: sandbox.NetworkPolicy{Mode: "levier_sandbox", Allowlist: []string{"levier:3522"}},
 		},
 	})
 	if err != nil {

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ExpandLess, ExpandMore } from "@mui/icons-material";
 import { Box, Button } from "@mui/material";
+import { t } from "../i18n";
+
 
 interface JsonDisclosureProps {
   value: unknown;
@@ -24,7 +26,7 @@ function isEmpty(value: unknown): boolean {
   return false;
 }
 
-export default function JsonDisclosure({ value, label = "查看 payload", defaultOpen = false }: JsonDisclosureProps) {
+export default function JsonDisclosure({ value, label = t("查看 payload"), defaultOpen = false }: JsonDisclosureProps) {
   const [open, setOpen] = useState(defaultOpen);
   if (isEmpty(value)) {
     return null;
@@ -37,7 +39,7 @@ export default function JsonDisclosure({ value, label = "查看 payload", defaul
         endIcon={open ? <ExpandLess /> : <ExpandMore />}
         sx={{ minHeight: 0, py: 0.25, px: 0.5, fontSize: 12 }}
       >
-        {open ? "收起" : label}
+        {open ? t("收起") : label}
       </Button>
       {open ? <pre className="event-payload">{JSON.stringify(value, null, 2)}</pre> : null}
     </Box>

@@ -95,6 +95,7 @@ func newRunnerTestServer(t *testing.T) (*httptest.Server, *fakeRunnerStore) {
 	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
 		AdminToken:     "admin-token",
 		RunnerToken:    "runner-token",
+		RuntimeToken:   "runtime-token",
 		RunnerLeaseTTL: time.Minute,
 		Runners:        store,
 	})
@@ -103,12 +104,36 @@ func newRunnerTestServer(t *testing.T) (*httptest.Server, *fakeRunnerStore) {
 	return httpServer, store
 }
 
+func TestAdminRunnerSetupReturnsBootstrapTokens(t *testing.T) {
+	httpServer, _ := newRunnerTestServer(t)
+
+	resp := requestWithHeaders(t, http.MethodGet, httpServer.URL+"/admin/runner/setup", nil, nil)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d, want 401", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	resp = requestWithHeaders(t, http.MethodGet, httpServer.URL+"/admin/runner/setup",
+		map[string]string{"Authorization": "Bearer admin-token"}, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("setup status = %d", resp.StatusCode)
+	}
+	var setup AdminRunnerSetupResponse
+	if err := json.NewDecoder(resp.Body).Decode(&setup); err != nil {
+		t.Fatalf("decode setup: %v", err)
+	}
+	resp.Body.Close()
+	if setup.RunnerToken != "runner-token" || setup.RuntimeToken != "runtime-token" {
+		t.Fatalf("setup = %+v", setup)
+	}
+}
+
 func TestRunnerRegisterHeartbeatAndLogs(t *testing.T) {
 	httpServer, _ := newRunnerTestServer(t)
 
 	resp := requestWithHeaders(t, http.MethodPost, httpServer.URL+"/runner/register",
 		map[string]string{"Authorization": "Bearer runner-token"},
-		[]byte(`{"runner_id":"host-1","version":"0.2.0","specs":[{"name":"counter","kind":"app","spec_hash":"aaa"}]}`))
+		[]byte(`{"runner_id":"host-1","version":"1.0.0","specs":[{"name":"counter","kind":"app","spec_hash":"aaa"}]}`))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("register status = %d", resp.StatusCode)
 	}
@@ -150,6 +175,33 @@ func TestRunnerRegisterHeartbeatAndLogs(t *testing.T) {
 		t.Fatalf("wrong runner token status = %d", resp.StatusCode)
 	}
 	resp.Body.Close()
+}
+
+func TestAdminManagedProcessStartRejectsDuplicateAppBinding(t *testing.T) {
+	httpServer, store := newRunnerTestServer(t)
+	store.runner = runnerstore.Runner{RunnerID: "host-1", Status: runnerstore.StatusOnline, Online: true}
+	store.processes = []runnerstore.ManagedProcess{
+		{
+			ProcessID: "proc-first", RunnerID: "host-1", Kind: "app", Name: "first",
+			AppID: "app_1", AppName: "counter", DesiredState: runnerstore.DesiredRunning,
+			ActualState: runnerstore.StateRunning,
+		},
+		{
+			ProcessID: "proc-second", RunnerID: "host-1", Kind: "app", Name: "second",
+			AppID: "app_1", AppName: "counter", DesiredState: runnerstore.DesiredStopped,
+			ActualState: runnerstore.StateStopped,
+		},
+	}
+
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/managed-processes/second/start", "admin-token",
+		[]byte(`{"runner_id":"host-1"}`))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("duplicate start status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if store.processes[1].DesiredState != runnerstore.DesiredStopped {
+		t.Fatalf("duplicate process was started: %+v", store.processes[1])
+	}
 }
 
 func TestAdminRunnerAndManagedProcessSurface(t *testing.T) {

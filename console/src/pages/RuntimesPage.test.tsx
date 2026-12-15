@@ -127,7 +127,7 @@ describe("RuntimesPage", () => {
     expect(screen.getByText("echo1")).toBeInTheDocument();
     expect(screen.getByText("在线")).toBeInTheDocument();
     expect(screen.getAllByText("健康").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("3").length).toBeGreaterThan(0);
+    expect(screen.getByText("1 / 0 / 3")).toBeInTheDocument();
     expect(screen.getByText("counter-agent")).toBeInTheDocument();
   });
 
@@ -196,7 +196,7 @@ describe("RuntimesPage", () => {
     );
     renderWithRouter(<RuntimesPage />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "创建 Runtime" }));
+    await userEvent.click(await screen.findByRole("button", { name: "新建托管 Runtime" }));
     await userEvent.type(screen.getByLabelText("Runtime 名称"), "demo");
     await userEvent.click(screen.getByRole("button", { name: "创建" }));
 
@@ -240,6 +240,79 @@ describe("RuntimesPage", () => {
     );
   });
 
+  it("initializes a host-local Runtime through a Runner", async () => {
+    const completedTask = {
+      task_id: "runtimeinit-1",
+      runner_id: "host-1",
+      runtime_name: "my-runtime",
+      project_dir: "D:/runtimes/my-runtime",
+      entrypoint: "runtime.py",
+      requirements_path: "requirements.txt",
+      create_venv: true,
+      recreate_venv: false,
+      status: "completed",
+      entrypoint_path: "D:/runtimes/my-runtime/runtime.py",
+      venv_path: "D:/runtimes/my-runtime/.venv",
+      python_path: "D:/runtimes/my-runtime/.venv/Scripts/python.exe",
+      output: "created runtime.py\nlevier_runtime import: ok\n",
+      created_at: "2026-12-11T00:00:00Z",
+      updated_at: "2026-12-11T00:00:01Z"
+    };
+    const fetchMock = installFetch(
+      withRuntimes({
+        "/admin/daemons": () => jsonResponse({ daemons: [] }),
+        "/admin/runners": () =>
+          jsonResponse({
+            runners: [
+              {
+                runner_id: "host-1",
+                status: "online",
+                online: true,
+                hostname: "localhost",
+                process_count: 0,
+                running_processes: 0
+              }
+            ]
+          }),
+        "/admin/runtime-init-tasks": (_url, init) =>
+          init?.method === "POST"
+            ? jsonResponse({ ...completedTask, status: "queued" }, 202)
+            : jsonResponse(completedTask),
+        "/admin/runtime-init-tasks/runtimeinit-1": () => jsonResponse(completedTask)
+      })
+    );
+    renderWithRouter(<RuntimesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "宿主本地 Runtime" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByLabelText("宿主 Runtime Runner"));
+    await userEvent.click(await screen.findByRole("option", { name: /host-1/ }));
+    await userEvent.type(within(dialog).getByLabelText("Runtime 名称"), "my-runtime");
+    await userEvent.type(within(dialog).getByLabelText("项目目录"), "D:/runtimes/my-runtime");
+    await userEvent.click(within(dialog).getByRole("button", { name: "在 Runner 上初始化" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/runtime-init-tasks",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          runner_id: "host-1",
+          runtime_name: "my-runtime",
+          project_dir: "D:/runtimes/my-runtime",
+          entrypoint: "runtime.py",
+          requirements_path: "requirements.txt",
+          create_venv: true,
+          recreate_venv: false
+        })
+      })
+    );
+    expect(
+      await within(dialog).findByText(/runner.yaml spec 建议/, undefined, { timeout: 5000 })
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/kind: runtime/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/\.venv\/Scripts\/python\.exe/)).toBeInTheDocument();
+  });
+
   it("imports an allowlisted host directory", async () => {
     const fetchMock = installFetch(
       withRuntimes({
@@ -257,7 +330,7 @@ describe("RuntimesPage", () => {
     );
     renderWithRouter(<RuntimesPage />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "导入 Runtime" }));
+    await userEvent.click(await screen.findByRole("button", { name: "从宿主目录导入" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Runtime 名称"), "imported");
     await userEvent.type(within(dialog).getByLabelText("源路径"), "/data/imports/repo");

@@ -7,11 +7,11 @@ import react from "@vitejs/plugin-react";
 //
 //   levier console --allow-origin http://localhost:5173
 //
-const consoleTarget = process.env.LEVIER_CONSOLE_DEV_URL ?? "http://127.0.0.1:3000";
+const consoleTarget = process.env.LEVIER_CONSOLE_DEV_URL ?? "http://127.0.0.1:3521";
 
 const proxyPaths = ["/admin", "/api", "/status", "/healthz", "/readyz", "/metrics", "/meta"];
 const proxy = Object.fromEntries(
-  proxyPaths.map((path) => [path, { target: consoleTarget, changeOrigin: false }])
+  proxyPaths.map((path) => [path, { target: consoleTarget, changeOrigin: false, ws: true }])
 );
 
 export default defineConfig({

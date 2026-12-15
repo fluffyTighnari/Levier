@@ -30,7 +30,9 @@
 .env.*
 !.env.example
 .levier.json
+.levier/
 runner.yaml
+runner.token
 !runner.example.yaml
 
 # Python

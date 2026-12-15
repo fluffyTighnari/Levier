@@ -100,8 +100,8 @@ Docker
 Release 有两种类型：
 
 ```text
-稳定版：v0.1.0
-预发布版：v0.1.0-rc.1
+稳定版：v1.0.0
+预发布版：v1.0.0-rc.1
 ```
 
 安装器默认使用 **latest stable**：
@@ -114,7 +114,7 @@ Release 有两种类型：
 如果要安装预发布或固定版本，必须显式指定：
 
 ```sh
-sh install.sh --version v0.1.0-rc.1
+sh install.sh --version v1.0.0-rc.1
 ```
 
 如果目前只有 prerelease、没有稳定版，默认 latest 查询会失败。
@@ -151,14 +151,14 @@ sh /tmp/levier-install.sh
 ### 5.2 固定版本
 
 ```sh
-sh /tmp/levier-install.sh --version v0.1.0
+sh /tmp/levier-install.sh --version v1.0.0
 ```
 
 ### 5.3 自定义目录
 
 ```sh
 sh /tmp/levier-install.sh \
-  --version v0.1.0 \
+  --version v1.0.0 \
   --prefix "$HOME/.local/bin"
 ```
 
@@ -173,7 +173,7 @@ root 或 /usr/local/bin 可写 -> /usr/local/bin
 
 ```sh
 sh /tmp/levier-install.sh \
-  --version v0.1.0 \
+  --version v1.0.0 \
   --prefix "$HOME/.local/bin" \
   --dry-run
 ```
@@ -221,7 +221,7 @@ levier version
 然后写入全局配置：
 
 ```sh
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 默认安装器还会把 Compose 源码包放到：
@@ -260,7 +260,7 @@ Windows      %APPDATA%\levier\config.yaml
 测试或隔离环境可以用 `LEVIER_HOME` 改到任意目录：
 
 ```sh
-LEVIER_HOME=/tmp/levier-home levier setup --server http://127.0.0.1:8080
+LEVIER_HOME=/tmp/levier-home levier setup --server http://127.0.0.1:3520
 ```
 
 ---
@@ -287,7 +287,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File "$env:TEMP\levier-install.ps1" `
-  -Version v0.1.0
+  -Version v1.0.0
 ```
 
 指定目录：
@@ -295,7 +295,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File "$env:TEMP\levier-install.ps1" `
-  -Version v0.1.0 `
+  -Version v1.0.0 `
   -Prefix "$env:USERPROFILE\.local\bin"
 ```
 
@@ -310,7 +310,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File "$env:TEMP\levier-install.ps1" `
-  -Version v0.1.0 `
+  -Version v1.0.0 `
   -DryRun
 ```
 
@@ -338,7 +338,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 安装完成后写入全局配置：
 
 ```powershell
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 之后进入任意业务项目目录：
@@ -425,7 +425,7 @@ Go 1.26+
 安装：
 
 ```sh
-go install github.com/fluffyTighnari/levier/cmd/levier@v0.1.0
+go install github.com/fluffyTighnari/levier/cmd/levier@v1.0.0
 ```
 
 安装位置：
@@ -479,18 +479,18 @@ commit / built 可能显示 unknown
 Release 资产：
 
 ```text
-levier_v0.1.0_linux_amd64.tar.gz
-levier_v0.1.0_linux_arm64.tar.gz
-levier_v0.1.0_darwin_amd64.tar.gz
-levier_v0.1.0_darwin_arm64.tar.gz
-levier_v0.1.0_windows_amd64.zip
+levier_v1.0.0_linux_amd64.tar.gz
+levier_v1.0.0_linux_arm64.tar.gz
+levier_v1.0.0_darwin_amd64.tar.gz
+levier_v1.0.0_darwin_arm64.tar.gz
+levier_v1.0.0_windows_amd64.zip
 checksums.txt
 ```
 
 Linux / macOS：
 
 ```sh
-tar -xzf levier_v0.1.0_linux_amd64.tar.gz
+tar -xzf levier_v1.0.0_linux_amd64.tar.gz
 mkdir -p "$HOME/.local/bin"
 install -m 0755 levier "$HOME/.local/bin/levier"
 ```
@@ -498,7 +498,7 @@ install -m 0755 levier "$HOME/.local/bin/levier"
 Windows：
 
 ```powershell
-Expand-Archive .\levier_v0.1.0_windows_amd64.zip -DestinationPath .
+Expand-Archive .\levier_v1.0.0_windows_amd64.zip -DestinationPath .
 .\levier.exe version
 ```
 
@@ -511,10 +511,10 @@ Expand-Archive .\levier_v0.1.0_windows_amd64.zip -DestinationPath .
 发布镜像：
 
 ```text
-ghcr.io/<owner>/levier:v0.1.0
-ghcr.io/<owner>/levier-runtime:v0.1.0
-ghcr.io/<owner>/levier-mcp-runtime:v0.1.0
-ghcr.io/<owner>/levier-agent:v0.1.0
+ghcr.io/<owner>/levier:v1.0.0
+ghcr.io/<owner>/levier-runtime:v1.0.0
+ghcr.io/<owner>/levier-mcp-runtime:v1.0.0
+ghcr.io/<owner>/levier-agent:v1.0.0
 ```
 
 稳定版还会更新：
@@ -537,7 +537,7 @@ linux/amd64
 ```sh
 docker run --rm \
   --entrypoint /app/levier \
-  ghcr.io/<owner>/levier:v0.1.0 version
+  ghcr.io/<owner>/levier:v1.0.0 version
 ```
 
 Compose 中使用镜像时，把对应服务的 `build:` 替换为 `image:`，并保留原有
@@ -579,13 +579,13 @@ docker login ghcr.io
 Linux：
 
 ```sh
-grep 'levier_v0.1.0_linux_amd64.tar.gz' checksums.txt | sha256sum -c -
+grep 'levier_v1.0.0_linux_amd64.tar.gz' checksums.txt | sha256sum -c -
 ```
 
 macOS：
 
 ```sh
-grep 'levier_v0.1.0_linux_amd64.tar.gz' checksums.txt | shasum -a 256 -c -
+grep 'levier_v1.0.0_linux_amd64.tar.gz' checksums.txt | shasum -a 256 -c -
 ```
 
 注意：
@@ -605,7 +605,7 @@ checksum 用于发现损坏或误替换
 重新执行安装器并指定新版本：
 
 ```sh
-sh install.sh --version v0.2.0 --prefix "$HOME/.local/bin"
+sh install.sh --version v1.0.0 --prefix "$HOME/.local/bin"
 ```
 
 安装器会原子替换目标二进制。
@@ -614,19 +614,19 @@ sh install.sh --version v0.2.0 --prefix "$HOME/.local/bin"
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\install.ps1 -Version v0.2.0
+  -File .\install.ps1 -Version v1.0.0
 ```
 
 ### go install
 
 ```sh
-go install github.com/fluffyTighnari/levier/cmd/levier@v0.2.0
+go install github.com/fluffyTighnari/levier/cmd/levier@v1.0.0
 ```
 
 ### 容器
 
 ```sh
-docker pull ghcr.io/<owner>/levier:v0.2.0
+docker pull ghcr.io/<owner>/levier:v1.0.0
 ```
 
 生产环境使用不可变版本 tag，不建议长期使用 `latest`。
@@ -679,19 +679,19 @@ rm -f "$bin/levier"
 
 ```sh
 sh install.sh \
-  --version v0.1.0 \
-  --base-url https://mirror.example.com/levier/v0.1.0 \
+  --version v1.0.0 \
+  --base-url https://mirror.example.com/levier/v1.0.0 \
   --prefix "$HOME/.local/bin"
 ```
 
 镜像目录必须与 GitHub Release 布局相同：
 
 ```text
-levier_v0.1.0_linux_amd64.tar.gz
-levier_v0.1.0_linux_arm64.tar.gz
-levier_v0.1.0_darwin_amd64.tar.gz
-levier_v0.1.0_darwin_arm64.tar.gz
-levier_v0.1.0_windows_amd64.zip
+levier_v1.0.0_linux_amd64.tar.gz
+levier_v1.0.0_linux_arm64.tar.gz
+levier_v1.0.0_darwin_amd64.tar.gz
+levier_v1.0.0_darwin_arm64.tar.gz
+levier_v1.0.0_windows_amd64.zip
 checksums.txt
 ```
 
@@ -702,8 +702,8 @@ Windows：
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File .\install.ps1 `
-  -Version v0.1.0 `
-  -BaseUrl https://mirror.example.com/levier/v0.1.0
+  -Version v1.0.0 `
+  -BaseUrl https://mirror.example.com/levier/v1.0.0
 ```
 
 Fork 或内部镜像可覆盖默认仓库：

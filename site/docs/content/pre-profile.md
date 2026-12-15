@@ -29,15 +29,15 @@ profile 以 0600 写入。
 ### 2. 字段
 
 ```yaml
-server: http://127.0.0.1:8080
+server: http://127.0.0.1:3520
 credentials: /home/me/.config/levier/counter-agent.json
 app_name: counter-agent
 mcp_refs: echo
 runtime: react1
 runtime_token: change-me
-middleware_address: 127.0.0.1:9090
+middleware_address: 127.0.0.1:3522
 runtime_config: /path/to/runtime.yaml
-mcp_socket: tcp://127.0.0.1:9091
+mcp_socket: tcp://127.0.0.1:3523
 control_config: /path/to/levier.yaml
 stack_file: /path/to/docker-compose.yml
 ```
@@ -59,7 +59,7 @@ stack_file: /path/to/docker-compose.yml
 ### 3. setup 与 show
 
 ```sh
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 levier setup --show
 ```
 
@@ -121,7 +121,7 @@ levier init
 {
   "app_name": "counter-agent",
   "credentials": "/home/me/.config/levier/counter-agent.json",
-  "server": "http://127.0.0.1:8080",
+  "server": "http://127.0.0.1:3520",
   "runtime": "react1",
   "mcp_refs": "echo"
 }

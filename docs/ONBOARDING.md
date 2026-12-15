@@ -26,7 +26,7 @@ docker compose up --build -d
 
 ```sh
 docker compose exec levier /app/levier selfcheck \
-  --server http://127.0.0.1:8080
+  --server http://127.0.0.1:3520
 ```
 
 检查结果应包含：
@@ -191,7 +191,7 @@ chmod 600 ~/.config/levier/counter-agent.json
 如果服务不可达，先运行：
 
 ```sh
-levier selfcheck --server http://127.0.0.1:8080
+levier selfcheck --server http://127.0.0.1:3520
 ```
 
 如果 App 已创建但 key 没有写入，保留命令输出并重新轮换；不要删除数据库或凭据卷来“重新开始”。

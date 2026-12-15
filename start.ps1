@@ -46,8 +46,8 @@ Set-Location -LiteralPath $Root
 
 $ComposeFile = if ($env:LEVIER_COMPOSE_FILE) { $env:LEVIER_COMPOSE_FILE } else { "docker-compose.yml" }
 $EnvFile = if ($env:LEVIER_ENV_FILE) { $env:LEVIER_ENV_FILE } else { ".env" }
-$ConsoleUrl = if ($env:LEVIER_CONSOLE_URL) { $env:LEVIER_CONSOLE_URL } else { "http://127.0.0.1:3000" }
-$LevierUrl = if ($env:LEVIER_SERVER) { $env:LEVIER_SERVER } else { "http://127.0.0.1:8080" }
+$ConsoleUrl = if ($env:LEVIER_CONSOLE_URL) { $env:LEVIER_CONSOLE_URL } else { "http://127.0.0.1:3521" }
+$LevierUrl = if ($env:LEVIER_SERVER) { $env:LEVIER_SERVER } else { "http://127.0.0.1:3520" }
 
 $RunnerPidFile = Join-Path $Root "data\run\runner.pid"
 $RunnerTokenFile = Join-Path $Root "data\run\runner_token"
@@ -274,18 +274,18 @@ function Test-Ports {
         Write-Ok "existing console detected; skipping port checks"
         return
     }
-    foreach ($port in @(3000, 8080, 9090, 9091)) {
+    foreach ($port in @(3520, 3521, 3522, 3523)) {
         if (Test-Port $port) {
             Fail "port $port is already in use; inspect it with: Get-NetTCPConnection -LocalPort $port"
         }
     }
-    Write-Ok "ports 3000/8080/9090/9091 are available"
+    Write-Ok "ports 3520/3521/3522/3523 are available"
 }
 
 function Get-PostgresPasswordFromContainer {
-    $ids = & docker ps -a --filter "name=^/levier-mvp-postgres-1$" --format "{{.ID}}" 2>$null
+    $ids = & docker ps -a --filter "name=^/levier-postgres-1$" --format "{{.ID}}" 2>$null
     if (-not $ids) { return $null }
-    $output = & docker inspect levier-mvp-postgres-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>$null
+    $output = & docker inspect levier-postgres-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
     $line = $output | Where-Object { $_ -like "POSTGRES_PASSWORD=*" } | Select-Object -First 1
     if (-not $line) { return $null }
@@ -293,8 +293,8 @@ function Get-PostgresPasswordFromContainer {
 }
 
 function Test-PgdataVolume {
-    $names = & docker volume ls --filter "name=^levier-mvp_pgdata$" --format "{{.Name}}" 2>$null
-    return ($names -contains "levier-mvp_pgdata")
+    $names = & docker volume ls --filter "name=^levier_pgdata$" --format "{{.Name}}" 2>$null
+    return ($names -contains "levier_pgdata")
 }
 
 function Ensure-Secret([string]$Key) {
@@ -385,16 +385,14 @@ function Ensure-Env {
 
 function Test-ImagesMissing {
     $refs = & docker image ls --format "{{.Repository}}:{{.Tag}}" 2>$null
-    foreach ($image in @("levier-mvp-levier", "levier-mvp-console", "levier-mvp-mcp-runtime")) {
-        if (-not ($refs -contains "$image`:latest")) { return $true }
+    foreach ($image in @("levier:1.0.0", "levier-console:1.0.0", "levier-mcp-runtime:1.0.0")) {
+        if (-not ($refs -contains $image)) { return $true }
     }
     if ($Mode -eq "containers") {
-        foreach ($image in @("levier-mvp-react-runtime", "levier-mvp-echo-runtime")) {
-            if (-not ($refs -contains "$image`:latest")) { return $true }
-        }
+        if (-not ($refs -contains "levier-runtime:1.0.0")) { return $true }
     }
     if ($Demo) {
-        if (-not ($refs -contains "levier-mvp-agent:latest")) { return $true }
+        if (-not ($refs -contains "levier-agent:1.0.0")) { return $true }
     }
     return $false
 }

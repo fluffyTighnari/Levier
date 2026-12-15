@@ -24,10 +24,15 @@ func (f *fakeDaemonSource) List() []connection.DaemonInfo {
 }
 
 type fakeLocalAppSource struct {
-	count int
+	count       int
+	connections []connection.AppConnectionInfo
 }
 
 func (f fakeLocalAppSource) Count(string) int { return f.count }
+
+func (f fakeLocalAppSource) ListAppConnectionDetails(string) []connection.AppConnectionInfo {
+	return f.connections
+}
 
 type fakeClusterSource struct {
 	runtimes []cluster.RuntimeConnection
@@ -80,7 +85,16 @@ func TestAdminListAppsIncludesConnectionCount(t *testing.T) {
 	}
 	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
 		AdminToken: "admin-token",
-		Presence:   &probe.Inventory{LocalApps: fakeLocalAppSource{count: 2}},
+		Presence: &probe.Inventory{LocalApps: fakeLocalAppSource{
+			count: 1,
+			connections: []connection.AppConnectionInfo{{
+				ConnectionID: "conn-1",
+				AppID:        "app-1",
+				RunnerID:     "host-1",
+				SpecName:     "counter",
+				ConnectedAt:  time.Now().UTC(),
+			}},
+		}},
 	}, apps)
 	httpServer := httptest.NewServer(server.Handler())
 	t.Cleanup(httpServer.Close)
@@ -94,8 +108,13 @@ func TestAdminListAppsIncludesConnectionCount(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	resp.Body.Close()
-	if len(body.Apps) != 1 || body.Apps[0].WebSocketConnections != 2 {
+	if len(body.Apps) != 1 || body.Apps[0].WebSocketConnections != 1 {
 		t.Fatalf("apps = %+v", body.Apps)
+	}
+	if len(body.Apps[0].Connections) != 1 ||
+		body.Apps[0].Connections[0].RunnerID != "host-1" ||
+		body.Apps[0].Connections[0].SpecName != "counter" {
+		t.Fatalf("connections = %+v", body.Apps[0].Connections)
 	}
 }
 

@@ -16,6 +16,8 @@ import KpiCard from "../components/KpiCard";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import { formatRelative } from "../lib/format";
+import { t } from "../i18n";
+
 
 type Sample = {
   name: string;
@@ -90,7 +92,7 @@ export default function MetricsPage() {
       setUpdatedAt(new Date());
     } catch (loadError) {
       if (!(loadError instanceof DOMException && loadError.name === "AbortError")) {
-        setError(loadError instanceof Error ? loadError.message : "读取 metrics 失败");
+        setError(loadError instanceof Error ? loadError.message : t("读取 metrics 失败"));
       }
     } finally {
       setLoading(false);
@@ -142,12 +144,13 @@ export default function MetricsPage() {
   return (
     <Box>
       <PageHeader
+        eyebrow="Prometheus"
         title="Metrics"
-        description="控制面 Prometheus 指标。每 10 秒刷新；原始样本保留在下方。"
+        description={t("控制面 Prometheus 指标。每 10 秒刷新；原始样本保留在下方。")}
         actions={
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Typography variant="caption" color="text.secondary">
-              {updatedAt ? `更新于 ${formatRelative(updatedAt.toISOString())}` : "尚未读取"}
+              {updatedAt ? t("更新于 {0}", [formatRelative(updatedAt.toISOString())]) : t("尚未读取")}
             </Typography>
             <Button
               variant="outlined"
@@ -156,8 +159,7 @@ export default function MetricsPage() {
               onClick={() => void load()}
               disabled={loading}
             >
-              刷新
-            </Button>
+              {t("刷新")}</Button>
           </Stack>
         }
       />
@@ -185,12 +187,12 @@ export default function MetricsPage() {
       </Box>
 
       <Panel
-        title="指标族"
+        title={t("指标族")}
         subtitle={`${filteredFamilies.length} / ${families.length}`}
         action={
           <TextField
             size="small"
-            placeholder="搜索 metric"
+            placeholder={t("搜索 metric")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             sx={{ width: { xs: "100%", sm: 260 } }}
@@ -212,10 +214,10 @@ export default function MetricsPage() {
           <LoadingState />
         ) : error && !text ? (
           <Box sx={{ p: 2 }}>
-            <ErrorState title="读取 metrics 失败" error={new Error(error)} onRetry={() => void load()} />
+            <ErrorState title={t("读取 metrics 失败")} error={new Error(error)} onRetry={() => void load()} />
           </Box>
         ) : filteredFamilies.length === 0 ? (
-          <EmptyState title="没有匹配的指标" description="调整搜索条件或刷新。" />
+          <EmptyState title={t("没有匹配的指标")} description={t("调整搜索条件或刷新。")} />
         ) : (
           <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", "& th, & td": { px: 2, py: 1, borderBottom: "1px solid", borderColor: "divider" } }}>
             <thead>
@@ -238,9 +240,9 @@ export default function MetricsPage() {
         )}
       </Panel>
 
-      <Panel title="原始样本" subtitle={`${filteredSamples.length} 条`} disablePadding>
+      <Panel title={t("原始样本")} subtitle={t("{0} 条", [filteredSamples.length])} disablePadding>
         {filteredSamples.length === 0 ? (
-          <EmptyState title="没有样本" description="控制面可能还没有产生指标。" />
+          <EmptyState title={t("没有样本")} description={t("控制面可能还没有产生指标。")} />
         ) : (
           <Box sx={{ maxHeight: 520, overflow: "auto" }}>
             <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", "& th, & td": { px: 2, py: 0.75, borderBottom: "1px solid", borderColor: "divider" } }}>

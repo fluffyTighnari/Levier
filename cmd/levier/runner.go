@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -71,8 +72,30 @@ func runRunner(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
+	if strings.TrimSpace(cfg.Token) == "" && strings.TrimSpace(cfg.TokenFile) == "" {
+		if value := strings.TrimSpace(os.Getenv("LEVIER_RUNNER_TOKEN")); value != "" {
+			cfg.Token = value
+		}
+	}
+	if strings.TrimSpace(cfg.Token) == "" && strings.TrimSpace(cfg.TokenFile) == "" {
+		configDir := filepath.Dir(*configPath)
+		if absolute, err := filepath.Abs(*configPath); err == nil {
+			configDir = filepath.Dir(absolute)
+		}
+		if value := dotEnvValue(filepath.Join(configDir, ".env"), "LEVIER_RUNNER_TOKEN"); value != "" {
+			cfg.Token = value
+		} else if info, err := os.Stat(filepath.Join(configDir, "runner.token")); err == nil && !info.IsDir() {
+			cfg.TokenFile = filepath.Join(configDir, "runner.token")
+		}
+	}
+	if err := cfg.ResolveToken(); err != nil {
+		fmt.Fprintf(stderr, "runner: %v\n", err)
+		return 2
+	}
 	if strings.TrimSpace(cfg.Token) == "" {
-		fmt.Fprintln(stderr, "runner: token is required (use --token-file, --token, or runner.yaml)")
+		fmt.Fprintln(stderr, "runner: token is required")
+		fmt.Fprintln(stderr, "  Generate runner.yaml from the Console Runners page (the token is embedded automatically),")
+		fmt.Fprintln(stderr, "  or pass --token-file PATH / --token TOKEN / set LEVIER_RUNNER_TOKEN.")
 		return 2
 	}
 
@@ -127,4 +150,21 @@ func defaultRunnerConfigValue() string {
 		return value
 	}
 	return "runner.yaml"
+}
+
+func dotEnvValue(path, key string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimPrefix(line, "export ")
+		if strings.HasPrefix(line, key+"=") {
+			value := strings.TrimSpace(strings.TrimPrefix(line, key+"="))
+			value = strings.Trim(value, `"'`)
+			return value
+		}
+	}
+	return ""
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
 	"github.com/fluffyTighnari/levier/internal/runtime/internalapi"
 	"github.com/fluffyTighnari/levier/internal/state/cluster"
+	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 )
 
@@ -54,6 +55,7 @@ func runAppGatewayOnly(
 		WSTokenSecret: cfg.HTTP.WSTokenSecret,
 		PublicWSURL:   cfg.HTTP.PublicWSURL,
 		AppHub:        appHub,
+		Runners:       runnerstore.New(pool),
 		Logger:        logger,
 	})
 

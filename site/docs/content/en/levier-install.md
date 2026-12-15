@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/levier/main/scripts/
 Pin the version:
 
 ```sh
-sh scripts/install.sh --version v0.1.0
+sh scripts/install.sh --version v1.0.0
 ```
 
 Windows:
@@ -30,7 +30,7 @@ Windows:
 Pin the version and directory:
 
 ```powershell
-.\scripts\install.ps1 -Version v0.1.0 -Prefix "$env:USERPROFILE\.local\bin"
+.\scripts\install.ps1 -Version v1.0.0 -Prefix "$env:USERPROFILE\.local\bin"
 ```
 
 The installer will:
@@ -45,7 +45,7 @@ Install the Python SDK (from levier import App, tool, Runtime)
 
 ```sh
 make install
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 `setup` writes the user profile, not the project config.
@@ -55,7 +55,7 @@ levier setup --server http://127.0.0.1:8080
 Re-running the same install command is enough. For production, pin the version:
 
 ```sh
-sh scripts/install.sh --version v0.1.0
+sh scripts/install.sh --version v1.0.0
 ```
 
 After upgrading, confirm:
@@ -72,7 +72,7 @@ levier version
 
 > [!OUTPUT]
 > ```text
-> levier v0.1.0
+> levier v1.0.0
 > commit: ...
 > platform: ...
 > ```
@@ -114,7 +114,7 @@ The example agent container is not started by default.
 
 > [!OUTPUT]
 > ```text
-> waiting for http://127.0.0.1:8080 ...
+> waiting for http://127.0.0.1:3520 ...
 > levier is ready
 > next:
 >   levier model connect ...
@@ -175,7 +175,7 @@ This is an advanced entry point; for everyday local stacks, use `levier up`.
 ### 1. levier setup
 
 ```sh
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 Writes the user profile. After that, `init`, `model connect` and `run` read it automatically.
@@ -215,11 +215,11 @@ levier setup --show
 > [!OUTPUT]
 > ```text
 > profile      /home/me/.config/levier/config.yaml
-> server       http://127.0.0.1:8080
+> server       http://127.0.0.1:3520
 > runtime      react1
-> grpc         127.0.0.1:9090
+> grpc         127.0.0.1:3522
 > credentials  /home/me/.config/levier/counter-agent.json
-> mcp_socket   tcp://127.0.0.1:9091
+> mcp_socket   tcp://127.0.0.1:3523
 > ```
 
 ### 4. reset

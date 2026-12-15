@@ -81,6 +81,30 @@ func TestInitWritesDefaultsWithoutCredentialFlags(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, "demo.json")); err != nil {
 		t.Fatalf("credentials not written: %v", err)
 	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = runCLI([]string{
+		"init", "demo", "--runtime", "react1",
+		"--credentials-out", ".levier/credentials.json",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("init --credentials-out = %d, stderr = %s", code, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(".levier", "credentials.json")); err != nil {
+		t.Fatalf("project credentials not written: %v", err)
+	}
+	projectRaw, err := os.ReadFile(".levier.json")
+	if err != nil {
+		t.Fatalf("read .levier.json: %v", err)
+	}
+	if !strings.Contains(string(projectRaw), `"app_id": "app_1"`) ||
+		!strings.Contains(string(projectRaw), `"credentials": ".levier/credentials.json"`) {
+		t.Fatalf(".levier.json = %s", projectRaw)
+	}
+	if !filepath.IsAbs(loadProfile().Credentials) {
+		t.Fatalf("profile credentials = %q, want absolute", loadProfile().Credentials)
+	}
 }
 
 func TestRunOnceSplitsPromptFromFlags(t *testing.T) {

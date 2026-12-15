@@ -70,7 +70,7 @@ registration.
 
 ## 3. Runtime
 
-`levier up` exposes the shared MCP Runtime on `tcp://127.0.0.1:9091` for host
+`levier up` exposes the shared MCP Runtime on `tcp://127.0.0.1:3523` for host
 runtimes, and keeps the Unix socket for containers. A runtime does not need to
 choose: `ctx.toolbox()` reads the address from the profile.
 

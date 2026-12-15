@@ -16,7 +16,7 @@
 | 磁盘 | 40 GB，剩余 33 GB |
 | 预装 | PostgreSQL 16、Python 3.12、git、psql |
 | 验收时安装 | Go 1.26.4、make、python3.12-venv、Docker 29 + Compose v2 |
-| 端口占用 | 8080 已被其他服务占用，验收使用 18080 / 9090 |
+| 端口占用 | 3520 已被其他服务占用，验收使用 18080 / 3522 |
 
 > 1.6 GB 内存可以完成全部测试，但建议加 swap；Go 编译和 pip 安装峰值较高。
 
@@ -177,7 +177,7 @@ LEVIER_URL=http://127.0.0.1:18080 \
 2. 迁移数据库并写入 provider `deepseek`，`base_url` 指向 stub，`secret_ref=fake`，环境变量 `LEVIER_SECRET_FAKE=dummy`；
 3. 运行 `tests/e2e/fault_matrix.py`，结束后停止 stub。
 
-如果控制面配置仍监听 `127.0.0.1:8080`，可以省略 `LEVIER_URL`。如果端口被占用，复制一份配置并把 `http.addr` 改成空闲端口，同时设置 `LEVIER_URL`。
+如果控制面配置仍监听 `127.0.0.1:3520`，可以省略 `LEVIER_URL`。如果端口被占用，复制一份配置并把 `http.addr` 改成空闲端口，同时设置 `LEVIER_URL`。
 
 ---
 
@@ -203,7 +203,7 @@ LEVIER_URL=http://127.0.0.1:18080 \
 
 - **真实模型路径**仍需可用 key。fault matrix 的 stub 只验证调度、重试、租约、事件和工具桥，不验证模型质量。
 - **Docker Hub 可能被墙**：镜像用 `docker save/load` 或先在其他机器拉取。
-- **8080 常被占用**：验收配置应使用空闲端口，并同步设置 `LEVIER_URL`。
+- **3520 常被占用**：验收配置应使用空闲端口，并同步设置 `LEVIER_URL`。
 - **Windows 打包必须转 LF**，否则 `make lint` 会误报。
 - **1.6 GB 内存**建议加 2 GB swap，否则 Go 编译和 pip 安装可能 OOM。
 - 服务器上的密码/密钥不要写进仓库；本文件不记录任何凭据。

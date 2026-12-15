@@ -32,7 +32,7 @@ levier doctor
 | health fail | control plane logs |
 | ready fail | database / migrations |
 | daemons connected=0 | whether the Runtime is started |
-| port in use | 8080 / 9090 |
+| port in use | 3520 / 3522 |
 
 ## 3. Models
 

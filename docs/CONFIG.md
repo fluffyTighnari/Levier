@@ -72,7 +72,7 @@ CLI
 
 | YAML | 环境变量 | 类型 | 默认 | 必填 | 秘密 | 现状 |
 |---|---|---|---|---|---|---|
-| `http.addr` | `LEVIER_HTTP_ADDR` | host:port | `:8080` | 是 | 否 | 支持 env |
+| `http.addr` | `LEVIER_HTTP_ADDR` | host:port | `:3520` | 是 | 否 | 支持 env |
 | `http.read_timeout` | `LEVIER_HTTP_READ_TIMEOUT` | duration | `15s` | 是 | 否 | 支持 env |
 | `http.write_timeout` | `LEVIER_HTTP_WRITE_TIMEOUT` | duration | `30s` | 是 | 否 | 支持 env |
 | `http.shutdown_timeout` | `LEVIER_HTTP_SHUTDOWN_TIMEOUT` | duration | `10s` | 是 | 否 | 支持 env |
@@ -92,7 +92,7 @@ CLI
 
 | YAML | 环境变量 | 类型 | 默认 | 必填 | 秘密 | 现状 |
 |---|---|---|---|---|---|---|
-| `grpc.addr` | `LEVIER_GRPC_ADDR` | host:port | `:9090` | 是 | 否 | 支持 env |
+| `grpc.addr` | `LEVIER_GRPC_ADDR` | host:port | `:3522` | 是 | 否 | 支持 env |
 | `grpc.max_recv_msg_bytes` | `LEVIER_GRPC_MAX_RECV_MSG_BYTES` | int | `16777216` | 是 | 否 | 支持 env |
 | `grpc.max_send_msg_bytes` | `LEVIER_GRPC_MAX_SEND_MSG_BYTES` | int | `16777216` | 是 | 否 | 支持 env |
 | `grpc.shutdown_timeout` | `LEVIER_GRPC_SHUTDOWN_TIMEOUT` | duration | `10s` | 是 | 否 | 支持 env |
@@ -200,7 +200,7 @@ not have a private `daemon:` parser.
 
 ```yaml
 middleware:
-  address: "127.0.0.1:9090"
+  address: "127.0.0.1:3522"
   auth_token: "change-me"
 
 runtime:
@@ -330,7 +330,7 @@ Runtime 地址；MCP Runtime 自身的 `--socket` / `--addr` 仍然只决定它�
 | `mcp.timeout` | `LEVIER_MCP_TIMEOUT` | duration | `5s` | `health`、`open`、`close` 的总超时 |
 
 Compose 默认把控制面的 `LEVIER_MCP_RUNTIME_ADDR` 设为
-`tcp://mcp-runtime:9091`，因此不依赖共享 Unix socket 卷。
+`tcp://mcp-runtime:3523`，因此不依赖共享 Unix socket 卷。
 
 ### 5.2 控制面 Runner 配置
 
@@ -352,6 +352,38 @@ Runner 规格的监督选项：
 | `restart` | string | `never` | `never`、`on-failure`、`always` |
 | `restart_backoff` | duration | `1s` | 首次自动重启延迟 |
 | `restart_max_backoff` | duration | `30s` | 指数退避上限；进程稳定运行 1 分钟后重置 |
+
+Runner 的 App 项目初始化配置：
+
+| YAML | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `app_roots` | string list | 空 | 可选限制：只允许 Console 在这些根目录下初始化 App 项目。留空表示允许任意已存在的宿主目录；配置后项目目录必须在根下且不能是根本身 |
+
+`app init` 只写 `<project>/.levier.json`、`<project>/.levier/credentials.json` 和
+`<project>/.levier/.gitignore`，不写 `app.py`、requirements 或 venv。
+
+`kind: app` 规格在启动前会做本机预检：Runner 读取项目 `.levier.json`，必要时回退到
+`.levier/credentials.json`，核对 `app_id`、`app_name` 和 `server`，但只把
+`app_id`/`app_name` 上报控制面，不上传 API key。缺失 locator、缺失凭据、server
+与控制面不一致，或两个 spec 绑定同一个 `app_id` 时，进程状态为 `blocked`，错误写入
+`last_error`，不会启动；Runner 仍可接收 App 初始化任务，成功后自动重新预检并按期望状态
+启动。没有 Levier App 身份的普通脚本使用 `kind: process`。
+
+Runner 还会为启动的 App 注入 `LEVIER_RUNNER_ID`、`LEVIER_SPEC_NAME` 和（已知时）
+`LEVIER_APP_ID`。App SDK 在 WebSocket hello 中回传 runner/spec，控制面据此把连接与
+`managed_processes` 精确关联；显示名称不参与身份匹配。同一宿主机上同一个 `runner_id`
+只允许一个 `levier runner` 进程；第二个进程会因本机锁文件直接退出，避免重复启动 App。
+
+Runner 的宿主本地 Runtime 初始化配置：
+
+| YAML | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `runtime_roots` | string list | 空 | 可选限制：只允许 Console 在这些根目录下初始化宿主本地 Runtime。留空表示允许任意已存在的宿主目录；配置后项目目录必须在根下且不能是根本身 |
+
+`runtime init` 只写 `<project>/<entrypoint>`（默认 `runtime.py`）、可选的
+`<project>/.venv` 和 `<project>/.levier-runtime.json`；不会修改 `runner.yaml`。
+创建 venv 时使用 `sandbox.python`，并从项目内 `requirements.txt` 安装依赖；
+项目需要在该文件中包含 `levier` / `levier-runtime`，否则只完成 scaffold 并给出警告。
 
 Runner 的一次性沙箱测试配置：
 
@@ -437,8 +469,8 @@ data/revisions/<source_hash>/
 | YAML | 环境变量 | 类型 | 默认 | 说明 |
 |---|---|---|---|---|
 | `runtime.enabled` | `LEVIER_RUNTIME_CONTAINER_ENABLED` | bool | `false` | 是否允许控制面创建 Runtime 容器 |
-| `runtime.image` | `LEVIER_RUNTIME_CONTAINER_IMAGE` | string | `levier-runtime:dev` | 通用 Runtime 基础镜像 |
-| `runtime.gateway_addr` | `LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR` | string | 空 | 容器回连地址，如 `levier:9090` |
+| `runtime.image` | `LEVIER_RUNTIME_CONTAINER_IMAGE` | string | `levier-runtime:1.0.0` | 通用 Runtime 基础镜像 |
+| `runtime.gateway_addr` | `LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR` | string | 空 | 容器回连地址，如 `levier:3522` |
 | `runtime.token` | `LEVIER_RUNTIME_CONTAINER_TOKEN` | string | 空 | Runtime Gateway token |
 | `runtime.docker_host` | `LEVIER_RUNTIME_CONTAINER_DOCKER_HOST` | string | 空 | Docker Engine / socket proxy |
 | `runtime.network` | `LEVIER_RUNTIME_CONTAINER_NETWORK` | string | 空 | 容器加入的网络 |
@@ -485,8 +517,19 @@ python -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
+Runtime 镜像已经内置 `levier` 和 `levier_runtime`；`.venv` 只用于额外依赖，不是 SDK 的来源。
 Runtime 容器优先使用 `.venv/bin/python`；如果 venv 无法 import `levier_runtime`，会自动回退
 系统 Python。Docker socket proxy 需要 `EXEC=1`，仅用于 workspace 容器终端。
+
+Console 的 Runtime 工作区提供“初始化环境”，也可以直接调用：
+
+```http
+POST /admin/runtimes/{name}/workspace/venv
+{"requirements_path":"requirements.txt","recreate":false}
+```
+
+请求返回 `202` 和环境任务；轮询 `GET /admin/runtime-env-tasks/{task_id}` 获取有界输出。
+创建/重建 `.venv` 后需要重启 Runtime 容器，运行入口才会切换到 `.venv/bin/python`。
 
 **容器状态与 Reconcile**
 
@@ -522,7 +565,7 @@ Compose 默认把 `./data/imports` 只读挂载到 `/data/imports`，并把
 | 变量/参数 | 类型 | 默认 | 必填 | 秘密 |
 |---|---|---|---|---|
 | `LEVIER_CREDENTIALS` / `LEVIER_APP_CREDENTIALS` | path | `~/.config/levier/app.json` | 运行时是 | 文件内容秘密 |
-| `LEVIER_SERVER` / `LEVIER_APP_URL` / 旧 `LEVIER_URL` | URL | 凭据中的 `server` 或 `http://127.0.0.1:8080` | 否 | 否 |
+| `LEVIER_SERVER` / `LEVIER_APP_URL` / 旧 `LEVIER_URL` | URL | 凭据中的 `server` 或 `http://127.0.0.1:3520` | 否 | 否 |
 | `LEVIER_APP_NAME` | string | `counter-agent` | 仅 `app init` 时 | 否 |
 | `LEVIER_ADMIN_TOKEN` | string | 空 | 仅 `app init` 时 | **是** |
 
@@ -592,13 +635,13 @@ server、runtime 和 MCP 引用。它不含 key，并已在仓库 `.gitignore` �
 | `POSTGRES_PASSWORD` | postgres / levier | `change-me` | **是** | 仅本地开发 |
 | `LEVIER_DATABASE_URL` | 本地 CLI / 测试 | 示例 DSN | **是** | 仅本地开发 |
 | `LEVIER_HTTP_ADMIN_TOKEN` | levier | `admin-change-me` | **是** | 来自 `LEVIER_ADMIN_TOKEN`，仅开发 |
-| `LEVIER_VERSION` / `LEVIER_COMMIT` / `LEVIER_BUILD_TIME` | levier build args | dev | 否 | 构建元数据 |
+| `LEVIER_VERSION` / `LEVIER_COMMIT` / `LEVIER_BUILD_TIME` | levier build args | v1.0.0 / unknown / unknown | 否 | 构建元数据 |
 | `LEVIER_LOG_LEVEL` / `LEVIER_LOG_FORMAT` | levier | info/json | 否 | 日志 |
-| `LEVIER_MIDDLEWARE_ADDRESS` | react-runtime | `levier:9090` | 否 | 连接地址 |
+| `LEVIER_MIDDLEWARE_ADDRESS` | react-runtime | `levier:3522` | 否 | 连接地址 |
 | `LEVIER_RUNTIME_INSTANCE_ID` | react-runtime | `daemon-local-1` | 否 | daemon 身份 |
 | `LEVIER_RUNTIME_TOKEN` | react-runtime | `change-me` | **是** | 仅开发 |
 | `LEVIER_MCP_RUNTIME_SOCKET` | react-runtime | socket path | 否 | MCP socket |
-| `LEVIER_APP_URL` | agent / smoke | `http://levier:8080` | 否 | HTTP 地址 |
+| `LEVIER_APP_URL` | agent / smoke | `http://levier:3520` | 否 | HTTP 地址 |
 | `LEVIER_APP_CREDENTIALS` | agent | `/data/credentials.json` | 文件秘密 | 由 host `levier app init` 写入 `data/agent` |
 | `DEEPSEEK_API_KEY` | react-runtime / baseline | 空 | **是** | 模型 key |
 | `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` | react-runtime | DeepSeek 默认 | 否 | 模型配置 |

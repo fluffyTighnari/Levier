@@ -30,6 +30,8 @@ import Panel from "../components/Panel";
 import StatusBadge from "../components/StatusBadge";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatRelative, shortId } from "../lib/format";
+import { t } from "../i18n";
+
 
 function LogLine({ entry }: { entry: LogEntry }) {
   return (
@@ -154,27 +156,27 @@ export default function TracesPage() {
         <Stack spacing={0.25}>
           <Typography variant="body2" className="mono">{run.runtime_name || "—"}</Typography>
           <Typography variant="caption" color="text.secondary">
-            {run.assigned_daemon_id ? shortId(run.assigned_daemon_id) : "未分配"}
+            {run.assigned_daemon_id ? shortId(run.assigned_daemon_id) : t("未分配")}
           </Typography>
         </Stack>
       )
     },
     {
       id: "status",
-      label: "状态",
+      label: t("状态"),
       width: 110,
       render: (run) => <StatusBadge status={run.status} />
     },
     {
       id: "created",
-      label: "创建时间",
+      label: t("创建时间"),
       width: 130,
       hideOnSmall: true,
       render: (run) => formatRelative(run.created_at)
     },
     {
       id: "actions",
-      label: "操作",
+      label: t("操作"),
       width: 110,
       render: (run) => (
         <Button
@@ -184,8 +186,7 @@ export default function TracesPage() {
           variant="outlined"
           startIcon={<TimelineOutlined />}
         >
-          时间线
-        </Button>
+          {t("时间线")}</Button>
       )
     }
   ];
@@ -195,13 +196,14 @@ export default function TracesPage() {
     setSelectedRunID("");
   };
 
-  const title = traceID ? `Trace ${traceID}` : "最近 Run";
+  const title = traceID ? `Trace ${traceID}` : t("最近 Run");
 
   return (
     <Box>
       <PageHeader
+        eyebrow="Trace explorer"
         title="Traces"
-        description="按 trace_id 聚合 Run，并查看该 Trace 的日志。Run 详情页提供完整事件时间线和工具调用。"
+        description={t("按 trace_id 聚合 Run，并查看该 Trace 的日志。Run 详情页提供完整事件时间线和工具调用。")}
         actions={
           <Button
             variant="outlined"
@@ -215,12 +217,11 @@ export default function TracesPage() {
             }}
             disabled={runs.loading}
           >
-            刷新
-          </Button>
+            {t("刷新")}</Button>
         }
       />
 
-      <Panel title="Trace 查询" sx={{ mb: 2 }}>
+      <Panel title={t("Trace 查询")} sx={{ mb: 2 }}>
         <Stack
           component="form"
           direction={{ xs: "column", sm: "row" }}
@@ -234,7 +235,7 @@ export default function TracesPage() {
             fullWidth
             size="small"
             label="trace_id"
-            placeholder="留空查看最近 Run"
+            placeholder={t("留空查看最近 Run")}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             slotProps={{
@@ -248,8 +249,7 @@ export default function TracesPage() {
             }}
           />
           <Button type="submit" variant="contained" sx={{ flexShrink: 0 }}>
-            查询
-          </Button>
+            {t("查询")}</Button>
           {traceID ? (
             <Button
               variant="text"
@@ -260,8 +260,7 @@ export default function TracesPage() {
                 setSelectedRunID("");
               }}
             >
-              清除
-            </Button>
+              {t("清除")}</Button>
           ) : null}
         </Stack>
       </Panel>
@@ -272,8 +271,8 @@ export default function TracesPage() {
         title={title}
         subtitle={
           runs.data
-            ? `${runList.length} 个 Run${statusCounts.length > 0 ? ` · ${statusCounts.map(([status, count]) => `${status} ${count}`).join(" · ")}` : ""}`
-            : "正在读取"
+            ? t("{0} 个 Run{1}", [runList.length, statusCounts.length > 0 ? ` · ${statusCounts.map(([status, count]) => `${status} ${count}`).join(" · ")}` : ""])
+            : t("正在读取")
         }
         disablePadding
         sx={{ mb: 2 }}
@@ -287,23 +286,23 @@ export default function TracesPage() {
         ) : runList.length === 0 ? (
           <EmptyState
             icon={<HistoryOutlined />}
-            title={traceID ? "该 Trace 没有 Run" : "还没有 Run"}
-            description={traceID ? "检查 trace_id 是否正确，或清除查询查看最近 Run。" : "提交一个 Run 后，这里会显示它的 Trace。"}
+            title={traceID ? t("该 Trace 没有 Run") : t("还没有 Run")}
+            description={traceID ? t("检查 trace_id 是否正确，或清除查询查看最近 Run。") : t("提交一个 Run 后，这里会显示它的 Trace。")}
           />
         ) : (
           <DataTable
             columns={columns}
             rows={runList}
             getRowKey={(run) => run.run_id}
-            ariaLabel="Trace Run 列表"
+            ariaLabel={t("Trace Run 列表")}
             minWidth={860}
           />
         )}
       </Panel>
 
       <Panel
-        title="Trace 日志"
-        subtitle={selectedRun ? `Run ${shortId(selectedRun.run_id)} · ${logs.data?.logs.length ?? 0} 条` : "选择一个 Run"}
+        title={t("Trace 日志")}
+        subtitle={selectedRun ? t("Run {0} · {1} 条", [shortId(selectedRun.run_id), logs.data?.logs.length ?? 0]) : t("选择一个 Run")}
         action={
           runList.length > 1 ? (
             <FormControl size="small" sx={{ minWidth: 260 }}>
@@ -326,7 +325,7 @@ export default function TracesPage() {
         disablePadding
       >
         {!selectedRun ? (
-          <EmptyState title="没有可显示的日志" description="查询一个 Trace 或选择最近 Run。" />
+          <EmptyState title={t("没有可显示的日志")} description={t("查询一个 Trace 或选择最近 Run。")} />
         ) : logs.loading && !logs.data ? (
           <LoadingState />
         ) : logs.error && !logs.data ? (
@@ -334,7 +333,7 @@ export default function TracesPage() {
             <ErrorState error={logs.error} onRetry={logs.reload} />
           </Box>
         ) : (logs.data?.logs.length ?? 0) === 0 ? (
-          <EmptyState title="这个 Run 没有日志" description="日志环可能已轮转，或该 Run 尚未产生日志。" />
+          <EmptyState title={t("这个 Run 没有日志")} description={t("日志环可能已轮转，或该 Run 尚未产生日志。")} />
         ) : (
           <Box sx={{ maxHeight: 560, overflow: "auto" }}>
             {(logs.data?.logs ?? []).map((entry, index) => (
@@ -346,8 +345,7 @@ export default function TracesPage() {
 
       {traceID ? (
         <Alert severity="info" sx={{ mt: 2 }}>
-          当前 Trace 过滤使用 `trace_id`；若 Trace 包含多个 Run，可在上方切换 Run 查看日志。
-        </Alert>
+          {t("当前 Trace 过滤使用 `trace_id`；若 Trace 包含多个 Run，可在上方切换 Run 查看日志。")}</Alert>
       ) : null}
     </Box>
   );

@@ -117,7 +117,7 @@ LEVIER_RUNTIME_CAPABILITIES
 镜像内 `execution/react_runtime/react.example.yaml` 的默认值是：
 
 ```text
-middleware.address: 127.0.0.1:9090
+middleware.address: 127.0.0.1:3522
 auth_token: change-me
 instance_id: daemon-local-1
 runtime.name: react1

@@ -15,6 +15,8 @@ import {
 } from "@mui/material";
 
 import type { MCPCheckResult } from "../api/types";
+import { t } from "../i18n";
+
 
 interface MCPCheckDialogProps {
   open: boolean;
@@ -41,20 +43,19 @@ export default function MCPCheckDialog({
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", py: 2 }}>
             <CircularProgress size={22} />
             <Typography variant="body2" color="text.secondary">
-              正在通过 MCP Runtime 打开临时会话并列出工具…
-            </Typography>
+              {t("正在通过 MCP Runtime 打开临时会话并列出工具…")}</Typography>
           </Stack>
         ) : error ? (
           <Alert severity="error">{error}</Alert>
         ) : result ? (
           <Stack spacing={1.5}>
             <Alert severity={result.reachable ? "success" : "error"}>
-              {result.reachable ? "MCP Runtime 与 MCP Server 握手成功。" : "检查失败。"}
+              {result.reachable ? t("MCP Runtime 与 MCP Server 握手成功。") : t("检查失败。")}
             </Alert>
             {result.error ? <Alert severity="error">{result.error}</Alert> : null}
             {result.fix ? (
               <Typography variant="body2" color="text.secondary">
-                修复：{result.fix}
+                {t("修复：")}{result.fix}
               </Typography>
             ) : null}
             {result.tools.length > 0 ? (
@@ -91,23 +92,21 @@ export default function MCPCheckDialog({
             </Stack>
             {result.rejected.length > 0 ? (
               <Typography variant="caption" color="text.secondary">
-                rejected：{result.rejected.join(", ")}
+                rejected: {result.rejected.join(", ")}
               </Typography>
             ) : null}
             <Typography variant="caption" color="text.secondary">
-              未调用任何 MCP 工具。检查耗时 {result.duration_ms} ms。
+              {t("未调用任何 MCP 工具。检查耗时")}{" "}{result.duration_ms} ms.
             </Typography>
           </Stack>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            尚无检查结果。
-          </Typography>
+            {t("尚无检查结果。")}</Typography>
         )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={loading}>
-          关闭
-        </Button>
+          {t("关闭")}</Button>
       </DialogActions>
     </Dialog>
   );

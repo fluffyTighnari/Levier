@@ -15,6 +15,7 @@ export const DOCS_COPY = {
       { slug: "pre-model", label: "Configuration" },
       { slug: "app-core", label: "App" },
       { slug: "levier-install", label: "Levier" },
+      { slug: "console", label: "Console" },
       { slug: "runtime-core", label: "Runtime" },
       { slug: "cli", label: "Reference" }
     ],
@@ -73,7 +74,7 @@ export const DOCS_COPY = {
       body: "Add pages to manifest.json and the Markdown files under docs/content."
     },
     footer: {
-      label: "Levier documentation · MVP",
+      label: "Levier documentation",
       home: "Home",
       github: "GitHub",
       scope: "SCOPE"
@@ -100,7 +101,7 @@ export const DOCS_COPY = {
     },
     routeAnnounce: (title, section) => `${title}. ${section}.`,
     docsTitle: (title) => `${title} — Levier Documentation`,
-    metaDescription: "Levier documentation: setup, configuration, App, Levier, Runtime and the CLI / SDK / environment reference."
+    metaDescription: "Levier documentation: setup, configuration, App, Levier, console, Runtime and the CLI / SDK / environment reference."
   },
   zh: {
     htmlLang: "zh-CN",
@@ -118,6 +119,7 @@ export const DOCS_COPY = {
       { slug: "pre-model", label: "配置" },
       { slug: "app-core", label: "App" },
       { slug: "levier-install", label: "Levier" },
+      { slug: "console", label: "控制台" },
       { slug: "runtime-core", label: "Runtime" },
       { slug: "cli", label: "总览" }
     ],
@@ -176,7 +178,7 @@ export const DOCS_COPY = {
       body: "在 manifest.json 中添加页面，并将 Markdown 文件放入 docs/content。"
     },
     footer: {
-      label: "Levier 文档 · MVP",
+      label: "Levier 文档",
       home: "首页",
       github: "GitHub",
       scope: "SCOPE"
@@ -203,6 +205,6 @@ export const DOCS_COPY = {
     },
     routeAnnounce: (title, section) => `${title}。${section}。`,
     docsTitle: (title) => `${title} — Levier 文档`,
-    metaDescription: "Levier 文档：接入、配置、App 端、Levier 端、Runtime 端与 CLI / SDK / 环境变量总览。"
+    metaDescription: "Levier 文档：接入、配置、App 端、Levier 端、控制台、Runtime 端与 CLI / SDK / 环境变量总览。"
   }
 };

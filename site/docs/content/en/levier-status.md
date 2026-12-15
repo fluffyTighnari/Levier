@@ -15,7 +15,7 @@ levier status
 
 > [!OUTPUT]
 > ```text
-> server      http://127.0.0.1:8080
+> server      http://127.0.0.1:3520
 > status      ok
 > version     ...
 > uptime      ...

@@ -16,7 +16,8 @@ import { MobileDrawer } from "./MobileDrawer";
 const NAV = [
   { id: "runtime", label: "Runtime" },
   { id: "surface", label: "One run" },
-  { id: "integration", label: "CLI control plane" },
+  { id: "integration", label: "CLI" },
+  { id: "console", label: "Console" },
   { id: "scope", label: "Boundaries" }
 ];
 

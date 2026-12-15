@@ -27,7 +27,7 @@ Optional App credentials
 Outputs `PASS` / `FAIL` per item; failed items include a `fix`.
 
 ```sh
-levier doctor --server http://127.0.0.1:8080
+levier doctor --server http://127.0.0.1:3520
 levier doctor --config ./levier.yaml
 levier doctor --json
 ```

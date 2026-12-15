@@ -24,6 +24,8 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import RunTable from "../components/RunTable";
 import { useApi } from "../hooks/useApi";
+import { t } from "../i18n";
+
 
 const FILTERS = [
   { value: "", label: "全部" },
@@ -116,8 +118,9 @@ export default function RunsPage() {
   return (
     <Box>
       <PageHeader
+        eyebrow="Run explorer"
         title="Runs"
-        description="按状态和 App 过滤，点击一行查看任务与事件。列表只读；取消和恢复操作在后续里程碑接入。"
+        description={t("按状态和 App 筛选；点击一行查看事件、工具调用、失败解释与取消/恢复操作。")}
         actions={
           <Button
             variant="outlined"
@@ -126,14 +129,13 @@ export default function RunsPage() {
             onClick={page.reload}
             disabled={page.loading}
           >
-            刷新
-          </Button>
+            {t("刷新")}</Button>
         }
       />
 
       <Panel
-        title="执行记录"
-        subtitle={page.data ? `已加载 ${runs.length} 条${nextCursor ? "，还有更多" : ""}` : "正在读取"}
+        title={t("执行记录")}
+        subtitle={page.data ? t("已加载 {0} 条{1}", [runs.length, nextCursor ? t("，还有更多") : ""]) : t("正在读取")}
         action={
           <FormControl size="small" sx={{ minWidth: 180 }}>
             <InputLabel id="app-filter-label">App</InputLabel>
@@ -143,7 +145,7 @@ export default function RunsPage() {
               label="App"
               onChange={(event) => setAppFilter(String(event.target.value))}
             >
-              <MenuItem value="">全部 App</MenuItem>
+              <MenuItem value="">{t("全部 App")}</MenuItem>
               {(apps.data?.apps ?? []).map((app) => (
                 <MenuItem key={app.app_id} value={app.app_id}>
                   {app.name}
@@ -159,7 +161,7 @@ export default function RunsPage() {
           onChange={(_, value: string) => setStatusFilter(value)}
           variant="scrollable"
           scrollButtons="auto"
-          aria-label="Run 状态过滤"
+          aria-label={t("Run 状态过滤")}
           sx={{ px: 1, borderBottom: 1, borderColor: "divider" }}
         >
           {FILTERS.map((filter) => {
@@ -168,7 +170,7 @@ export default function RunsPage() {
               <Tab
                 key={filter.value || "all"}
                 value={filter.value}
-                label={count === undefined ? filter.label : `${filter.label} ${count}`}
+                label={count === undefined ? t(filter.label) : `${t(filter.label)} ${count}`}
               />
             );
           })}
@@ -184,17 +186,16 @@ export default function RunsPage() {
         ) : runs.length === 0 ? (
           <EmptyState
             icon={<HistoryOutlined />}
-            title={hasFilter ? "没有匹配的 Run" : "还没有 Run"}
+            title={hasFilter ? t("没有匹配的 Run") : t("还没有 Run")}
             description={
               hasFilter
-                ? "当前状态或 App 过滤条件下没有记录。清除筛选可以查看全部 Run。"
-                : "App 提交 Run 后，执行记录会出现在这里。"
+                ? t("当前状态或 App 过滤条件下没有记录。清除筛选可以查看全部 Run。")
+                : t("App 提交 Run 后，执行记录会出现在这里。")
             }
             action={
               hasFilter ? (
                 <Button variant="outlined" size="small" onClick={clearFilters}>
-                  清除筛选
-                </Button>
+                  {t("清除筛选")}</Button>
               ) : undefined
             }
           />
@@ -206,8 +207,7 @@ export default function RunsPage() {
                 <Stack spacing={1} sx={{ alignItems: "center" }}>
                   <StaleNotice error={loadMoreError} onRetry={loadMore} />
                   <Button variant="outlined" size="small" onClick={loadMore}>
-                    重试加载更多
-                  </Button>
+                    {t("重试加载更多")}</Button>
                 </Stack>
               ) : nextCursor ? (
                 <Button
@@ -217,12 +217,11 @@ export default function RunsPage() {
                   disabled={loadingMore}
                   startIcon={loadingMore ? <CircularProgress size={14} /> : undefined}
                 >
-                  {loadingMore ? "加载中…" : "加载更多"}
+                  {loadingMore ? t("加载中…") : t("加载更多")}
                 </Button>
               ) : (
                 <Box component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
-                  已到列表末尾
-                </Box>
+                  {t("已到列表末尾")}</Box>
               )}
             </Box>
           </>

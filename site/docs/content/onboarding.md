@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/levier/main/scripts/
 
 ```sh
 make install
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 确认命令可用：
@@ -31,7 +31,7 @@ levier version
 
 > [!OUTPUT]
 > ```text
-> levier v0.1.0
+> levier v1.0.0
 > ```
 
 细节：[安装与升级](levier-install.md)
@@ -44,7 +44,7 @@ levier up
 
 > [!OUTPUT]
 > ```text
-> waiting for http://127.0.0.1:8080 ...
+> waiting for http://127.0.0.1:3520 ...
 > levier is ready
 > ```
 
@@ -179,7 +179,7 @@ levier init
 > ```text
 > ready: counter-agent
 > app:     app_01...
-> server:  http://127.0.0.1:8080
+> server:  http://127.0.0.1:3520
 > runtime: react1
 > ```
 
@@ -274,7 +274,7 @@ levier runtime start
 > ```text
 > runtime: counter-runtime
 > file:    /path/to/runtime.py
-> server:  127.0.0.1:9090
+> server:  127.0.0.1:3522
 > ```
 
 Runtime 里未捕获的异常会自动变成：
@@ -321,6 +321,8 @@ levier logs --follow
 ```
 
 细节：[状态](levier-status.md) · [查看与取消 Run](levier-run.md) · [Runtime 列表](levier-runtime-list.md) · [日志与进程](levier-status.md)
+
+浏览器替代：[Web 控制台](console.md)，查看实时路由、Runs、Traces、Metrics、Logs 和 Audit。
 
 ## 6. 更多
 

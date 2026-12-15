@@ -27,6 +27,8 @@ import type {
   Runtime,
   RuntimeContainerStatus
 } from "../api/types";
+import { t } from "../i18n";
+
 
 type StepStatus = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -41,10 +43,10 @@ function initialSteps(runtime: Runtime | null): LaunchStep[] {
   return [
     {
       id: "runtime",
-      label: runtime?.execution_kind === "container" ? "启动 Runtime 容器" : "检查 Runtime 类型",
+      label: runtime?.execution_kind === "container" ? t("启动 Runtime 容器") : t("检查 Runtime 类型"),
       status: "pending"
     },
-    { id: "daemon", label: "等待 Daemon 健康", status: "pending" },
+    { id: "daemon", label: t("等待 Daemon 健康"), status: "pending" },
     { id: "probe", label: "Pair Probe", status: "pending" }
   ];
 }
@@ -123,14 +125,14 @@ export default function PairLaunchDialog({
           await sleep(2000);
         }
         if (!running) {
-          throw new Error("Runtime 容器启动超时");
+          throw new Error(t("Runtime 容器启动超时"));
         }
-        setStep("runtime", "done", "容器 running");
+        setStep("runtime", "done", t("容器 running"));
       } else {
         setStep(
           "runtime",
           "skipped",
-          runtime ? `execution_kind=${runtime.execution_kind}` : "Runtime 元数据不可用"
+          runtime ? `execution_kind=${runtime.execution_kind}` : t("Runtime 元数据不可用")
         );
       }
 
@@ -154,9 +156,9 @@ export default function PairLaunchDialog({
         await sleep(2000);
       }
       if (!healthy) {
-        throw new Error("等待 Runtime Daemon 健康超时");
+        throw new Error(t("等待 Runtime Daemon 健康超时"));
       }
-      setStep("daemon", "done", "健康且有可用容量");
+      setStep("daemon", "done", t("健康且有可用容量"));
 
       setStep("probe", "running");
       const result = await postJSON<ProbeResponse>(
@@ -166,16 +168,16 @@ export default function PairLaunchDialog({
         return;
       }
       setProbe(result);
-      setStep("probe", result.ok ? "done" : "failed", result.ok ? "连接检查通过" : "连接检查未通过");
+      setStep("probe", result.ok ? "done" : "failed", result.ok ? t("连接检查通过") : t("连接检查未通过"));
       if (!result.ok) {
-        setError("Pair Probe 未通过，请查看下方检查项。");
+        setError(t("Pair Probe 未通过，请查看下方检查项。"));
       }
       setBusy(false);
     } catch (caught) {
       if (cancelled()) {
         return;
       }
-      setError(caught instanceof Error ? caught.message : "启动 Pair 失败");
+      setError(caught instanceof Error ? caught.message : t("启动 Pair 失败"));
       setSteps((current) =>
         current.map((step) => (step.status === "running" ? { ...step, status: "failed" } : step))
       );
@@ -206,14 +208,13 @@ export default function PairLaunchDialog({
       <DialogTitle>
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <RocketLaunchOutlined color="primary" />
-          <span>启动 Pair · {pair?.app_name} → {pair?.runtime_name}</span>
+          <span>{t("启动 Pair ·")}{" "}{pair?.app_name} → {pair?.runtime_name}</span>
         </Stack>
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Typography variant="body2" color="text.secondary">
-            容器 Runtime 会先启动；其它 Runtime 只等待在线 daemon。健康后再执行 Pair Probe。
-          </Typography>
+            {t("容器 Runtime 会先启动；其它 Runtime 只等待在线 daemon。健康后再执行 Pair Probe。")}</Typography>
 
           <Stack spacing={1}>
             {steps.map((step) => (
@@ -238,8 +239,7 @@ export default function PairLaunchDialog({
           {probe ? (
             <Box>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                Probe 检查项
-              </Typography>
+                {t("Probe 检查项")}</Typography>
               <Stack spacing={0.75}>
                 {probe.checks.map((check) => (
                   <Stack key={check.name} direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
@@ -267,9 +267,9 @@ export default function PairLaunchDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>关闭</Button>
+        <Button onClick={close}>{t("关闭")}</Button>
         <Button variant="outlined" disabled={busy} onClick={() => void launch()}>
-          {busy ? "启动中…" : "重新启动"}
+          {busy ? t("启动中…") : t("重新启动")}
         </Button>
         <Button
           variant="contained"
@@ -281,8 +281,7 @@ export default function PairLaunchDialog({
             }
           }}
         >
-          测试 Run
-        </Button>
+          {t("测试 Run")}</Button>
       </DialogActions>
     </Dialog>
   );

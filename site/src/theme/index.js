@@ -23,6 +23,11 @@ export const theme = createTheme({
       main: colors.info,
       contrastText: colors.onAccent
     },
+    navy: {
+      main: colors.navy,
+      light: colors.navySoft,
+      contrastText: colors.onAccent
+    },
     success: { main: colors.success },
     warning: { main: colors.warning },
     error: { main: colors.error },
@@ -316,7 +321,23 @@ export const theme = createTheme({
           padding: "12px 14px",
           alignItems: "flex-start",
           fontSize: "0.875rem",
-          lineHeight: 1.7
+          lineHeight: 1.7,
+          "&.MuiAlert-standardSuccess": {
+            backgroundColor: alpha(colors.success, 0.07),
+            borderColor: alpha(colors.success, 0.18)
+          },
+          "&.MuiAlert-standardWarning": {
+            backgroundColor: alpha(colors.warning, 0.07),
+            borderColor: alpha(colors.warning, 0.18)
+          },
+          "&.MuiAlert-standardError": {
+            backgroundColor: alpha(colors.error, 0.07),
+            borderColor: alpha(colors.error, 0.18)
+          },
+          "&.MuiAlert-standardInfo": {
+            backgroundColor: colors.infoSoft,
+            borderColor: alpha(colors.info, 0.16)
+          }
         },
         icon: { marginTop: 2, marginRight: 10, padding: 0 },
         message: { padding: 0, width: "100%" },

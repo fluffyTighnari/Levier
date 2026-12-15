@@ -148,7 +148,7 @@ Keep the connection open
 > ```text
 > runtime: my-runtime
 > file:    /path/to/runtime.py
-> server:  127.0.0.1:9090
+> server:  127.0.0.1:3522
 > ```
 
 ### 2. Options
@@ -207,7 +207,7 @@ Remote deployments require an explicit token:
 
 ```sh
 levier runtime start \
-  --grpc levier.example.com:9090 \
+  --grpc levier.example.com:3522 \
   --token <runtime-token>
 ```
 

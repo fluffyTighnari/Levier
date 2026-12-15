@@ -35,11 +35,12 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	mcpRefs := flags.String("mcp-ref", "", "comma-separated MCP server names")
 	rotate := flags.Bool("rotate", false, "replace a lost App key")
 	force := flags.Bool("force", false, "overwrite an existing credentials file")
+	credentialsOut := flags.String("credentials-out", "", "credentials file path (use .levier/credentials.json for a portable project)")
 	asJSON := flags.Bool("json", false, "print JSON")
 	timeout := flags.Duration("timeout", 10*time.Second, "per-request timeout")
 	flagArgs, positionals := splitArgs(args, map[string]bool{
 		"name": true, "server": true, "admin-token": true,
-		"runtime": true, "mcp-ref": true, "timeout": true,
+		"runtime": true, "mcp-ref": true, "timeout": true, "credentials-out": true,
 	})
 	if ok, code := parseFlagSet(flags, flagArgs, stdout, stderr); !ok {
 		return code
@@ -68,7 +69,10 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		name = "my-app"
 	}
 
-	credentialsPath := strings.TrimSpace(os.Getenv("LEVIER_CREDENTIALS"))
+	credentialsPath := strings.TrimSpace(*credentialsOut)
+	if credentialsPath == "" {
+		credentialsPath = strings.TrimSpace(os.Getenv("LEVIER_CREDENTIALS"))
+	}
 	if credentialsPath == "" {
 		path, err := defaultCredentialsPath(name)
 		if err != nil {
@@ -172,6 +176,11 @@ func saveInitResult(stdout, stderr io.Writer, result initResult, asJSON bool, ru
 	profile := loadProfile()
 	profile.Server = result.Server
 	profile.Credentials = result.Credentials
+	if strings.TrimSpace(result.Credentials) != "" {
+		if absolute, err := filepath.Abs(result.Credentials); err == nil {
+			profile.Credentials = absolute
+		}
+	}
 	profile.AppName = result.AppName
 	profile.Runtime = runtimeName
 	if value := strings.TrimSpace(mcpRefs); value != "" {
@@ -190,8 +199,9 @@ func saveInitResult(stdout, stderr io.Writer, result initResult, asJSON bool, ru
 		return 1
 	}
 	project := loadProjectConfig()
+	project.AppID = result.AppID
 	project.AppName = result.AppName
-	project.Credentials = result.Credentials
+	project.Credentials = projectRelativePath(result.Credentials)
 	project.Server = result.Server
 	project.Runtime = runtimeName
 	if value := strings.TrimSpace(mcpRefs); value != "" {

@@ -61,6 +61,38 @@ describe("PairsPage", () => {
     expect(await screen.findByText("还没有 App 或 Runtime")).toBeInTheDocument();
   });
 
+  it("filters the graph and table to the selected app", async () => {
+    const secondApp = { ...appsFixture.apps[0], app_id: "app_second", name: "second-app" };
+    const secondRuntime = { ...containerRuntime, runtime_name: "react1" };
+    const secondPair = {
+      ...pair,
+      pair_id: "pair-2",
+      app_id: secondApp.app_id,
+      app_name: secondApp.name,
+      runtime_name: "react1"
+    };
+    installRoutes({
+      "/admin/apps": () => jsonResponse({ apps: [appsFixture.apps[0], secondApp] }),
+      "/admin/runtimes": () => jsonResponse({ runtimes: [containerRuntime, secondRuntime] }),
+      "/admin/pairs": () => jsonResponse({ pairs: [pair, secondPair] })
+    });
+    renderWithRouter(<PairsPage />);
+
+    const table = await screen.findByLabelText("Pair 列表");
+    expect(within(table).getByText("echo1")).toBeInTheDocument();
+    expect(within(table).queryByText("react1")).not.toBeInTheDocument();
+    expect(await screen.findByText("w3 · 默认")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText("选择 App"));
+    await userEvent.click(await screen.findByRole("option", { name: /second-app/ }));
+
+    await waitFor(() => {
+      const scoped = screen.getByLabelText("Pair 列表");
+      expect(within(scoped).getByText("react1")).toBeInTheDocument();
+      expect(within(scoped).queryByText("echo1")).not.toBeInTheDocument();
+    });
+  });
+
   it("updates a pair weight and enabled state", async () => {
     const fetchMock = installRoutes({
       "/admin/pairs": (_url, init) =>
@@ -116,6 +148,38 @@ describe("PairsPage", () => {
       "/admin/pairs/pair-1/probe",
       expect.objectContaining({ method: "POST" })
     );
+  });
+
+  it("creates a candidate route by clicking a target runtime", async () => {
+    const fetchMock = installRoutes({
+      "/admin/pairs": (_url, init) =>
+        init?.method === "POST"
+          ? jsonResponse(
+              {
+                ...pair,
+                pair_id: "pair-new",
+                runtime_name: "echo1",
+                app_id: "app_counter",
+                app_name: "counter-agent"
+              },
+              201
+            )
+          : jsonResponse({ pairs: [] })
+    });
+    renderWithRouter(<PairsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Runtime echo1" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/admin/pairs",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ app_id: "app_counter", runtime_name: "echo1", weight: 1 })
+        })
+      )
+    );
+    expect(await screen.findByText("已连接 counter-agent → echo1")).toBeInTheDocument();
   });
 
   it("submits a routed test run without an explicit runtime", async () => {

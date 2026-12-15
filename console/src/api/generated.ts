@@ -577,6 +577,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runner/{runner_id}/app-init/{task_id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim the one-time App identity for a host init task */
+        post: operations["claimRunnerAppInitIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runner/{runner_id}/app-init/{task_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report the host-side App init result */
+        post: operations["completeRunnerAppInitTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runner/{runner_id}/runtime-init/{task_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report the host-side local Runtime init result */
+        post: operations["completeRunnerRuntimeInitTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runner/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get bootstrap tokens for a host Runner configuration */
+        get: operations["getAdminRunnerSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runners": {
         parameters: {
             query?: never;
@@ -781,6 +849,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtimes/{name}/workspace/venv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or rebuild a workspace-local virtual environment */
+        post: operations["createAdminRuntimeVenv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtime-env-tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll one workspace environment task */
+        get: operations["getAdminRuntimeEnvTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runtimes/{name}/workspace": {
         parameters: {
             query?: never;
@@ -911,6 +1013,74 @@ export interface paths {
         };
         /** Poll one sandbox task */
         get: operations["getAdminSandboxTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/app-init-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a host-side App project initialization */
+        post: operations["createAdminAppInitTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/app-init-tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll one host-side App init task */
+        get: operations["getAdminAppInitTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtime-init-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a host-side local Runtime initialization */
+        post: operations["createAdminRuntimeInitTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/runtime-init-tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll one host-side local Runtime init task */
+        get: operations["getAdminRuntimeInitTask"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1588,10 +1758,19 @@ export interface components {
             status: string;
             /** @description Live App WebSocket connections; populated by the admin list. */
             websocket_connections?: number;
+            /** @description Live connection source metadata; populated by the admin list. */
+            connections?: components["schemas"]["AppConnectionView"][];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        AppConnectionView: {
+            connection_id: string;
+            runner_id?: string;
+            spec_name?: string;
+            /** Format: date-time */
+            connected_at: string;
         };
         CreateAppResponse: {
             app: components["schemas"]["AppView"];
@@ -1735,9 +1914,91 @@ export interface components {
         RunnerSpec: {
             name: string;
             /** @enum {string} */
-            kind: "app" | "runtime";
+            kind: "app" | "runtime" | "process";
             runtime_name?: string;
+            app_id?: string;
+            app_name?: string;
             spec_hash: string;
+        };
+        AdminAppInitTaskRequest: {
+            runner_id: string;
+            app_name: string;
+            project_dir: string;
+            runtime_name?: string;
+            mcp_refs?: string;
+        };
+        AppInitResult: {
+            credentials_path?: string;
+            project_config_path?: string;
+            error?: string;
+        };
+        AppInitTask: {
+            task_id: string;
+            runner_id: string;
+            app_name: string;
+            project_dir: string;
+            runtime_name?: string;
+            mcp_refs?: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed";
+            app_id?: string;
+            credentials_path?: string;
+            project_config_path?: string;
+            error?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            claimed_at?: string;
+            /** Format: date-time */
+            completed_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        RunnerAppInitIdentityResponse: {
+            app_id: string;
+            app_name: string;
+            api_key: string;
+        };
+        AdminRuntimeInitTaskRequest: {
+            runner_id: string;
+            runtime_name: string;
+            project_dir: string;
+            entrypoint?: string;
+            requirements_path?: string;
+            create_venv?: boolean;
+            recreate_venv?: boolean;
+        };
+        RuntimeInitResult: {
+            entrypoint_path?: string;
+            venv_path?: string;
+            python_path?: string;
+            output?: string;
+            error?: string;
+        };
+        RuntimeInitTask: {
+            task_id: string;
+            runner_id: string;
+            runtime_name: string;
+            project_dir: string;
+            entrypoint?: string;
+            requirements_path?: string;
+            create_venv?: boolean;
+            recreate_venv?: boolean;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed";
+            entrypoint_path?: string;
+            venv_path?: string;
+            python_path?: string;
+            output?: string;
+            error?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            claimed_at?: string;
+            /** Format: date-time */
+            completed_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
         };
         RunnerView: {
             runner_id: string;
@@ -1764,14 +2025,16 @@ export interface components {
             process_id: string;
             runner_id: string;
             /** @enum {string} */
-            kind: "app" | "runtime";
+            kind: "app" | "runtime" | "process";
             name: string;
             runtime_name?: string;
+            app_id?: string;
+            app_name?: string;
             spec_hash?: string;
             /** @enum {string} */
             desired_state: "running" | "stopped";
             /** @enum {string} */
-            actual_state: "unknown" | "stopped" | "starting" | "running" | "stopping" | "exited" | "failed";
+            actual_state: "unknown" | "stopped" | "starting" | "running" | "stopping" | "exited" | "failed" | "blocked";
             pid: number;
             exit_code?: number;
             last_error?: string;
@@ -1783,6 +2046,8 @@ export interface components {
             restart_requested_at?: string;
             restart_revision_id?: string;
             restart_source_hash?: string;
+            /** Format: date-time */
+            desired_updated_at?: string;
             /** Format: date-time */
             updated_at?: string;
         };
@@ -1820,8 +2085,10 @@ export interface components {
             sandbox_busy?: boolean;
             processes?: {
                 name?: string;
+                app_id?: string;
+                app_name?: string;
                 /** @enum {string} */
-                actual_state?: "unknown" | "stopped" | "starting" | "running" | "stopping" | "exited" | "failed";
+                actual_state?: "unknown" | "stopped" | "starting" | "running" | "stopping" | "exited" | "failed" | "blocked";
                 pid?: number;
                 exit_code?: number;
                 last_error?: string;
@@ -1924,6 +2191,24 @@ export interface components {
             /** Format: date-time */
             modified_at: string;
             too_large?: boolean;
+        };
+        AdminRuntimeVenvRequest: {
+            requirements_path?: string;
+            recreate?: boolean;
+        };
+        RuntimeEnvTask: {
+            task_id: string;
+            runtime_name: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed";
+            requirements_path?: string;
+            recreate?: boolean;
+            output?: string;
+            error?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string;
         };
         AdminRuntimeWorkspaceTree: {
             runtime_name: string;
@@ -3243,6 +3528,110 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    claimRunnerAppInitIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One-time App identity and API key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerAppInitIdentityResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    completeRunnerAppInitTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppInitResult"];
+            };
+        };
+        responses: {
+            /** @description App init task completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppInitTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    completeRunnerRuntimeInitTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuntimeInitResult"];
+            };
+        };
+        responses: {
+            /** @description Runtime init task completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeInitTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRunnerSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runner bootstrap tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runner_token: string;
+                        runtime_token?: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listAdminRunners: {
         parameters: {
             query?: never;
@@ -3539,6 +3928,56 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    createAdminRuntimeVenv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeVenvRequest"];
+            };
+        };
+        responses: {
+            /** @description Environment task queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeEnvTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRuntimeEnvTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Environment task state and bounded output */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeEnvTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getAdminRuntimeWorkspace: {
         parameters: {
             query?: never;
@@ -3799,6 +4238,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSandboxTaskView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createAdminAppInitTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAppInitTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Task queued for the selected runner */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppInitTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminAppInitTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description App init task state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppInitTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createAdminRuntimeInitTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeInitTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Task queued for the selected runner */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeInitTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminRuntimeInitTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runtime init task state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeInitTask"];
                 };
             };
             default: components["responses"]["Error"];

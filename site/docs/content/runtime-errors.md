@@ -121,7 +121,7 @@ checkpoint 的格式由 Runtime 自己定义，SDK 只负责传输。
 
 ### 4. 边界
 
-当前 MVP：
+当前版本：
 
 ```text
 checkpoint 传输与保存可用

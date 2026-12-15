@@ -20,7 +20,7 @@ Develop from source:
 
 ```sh
 make install
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 Confirm the command is available:
@@ -31,7 +31,7 @@ levier version
 
 > [!OUTPUT]
 > ```text
-> levier v0.1.0
+> levier v1.0.0
 > ```
 
 Details: [Install and upgrade](levier-install.md)
@@ -44,7 +44,7 @@ levier up
 
 > [!OUTPUT]
 > ```text
-> waiting for http://127.0.0.1:8080 ...
+> waiting for http://127.0.0.1:3520 ...
 > levier is ready
 > ```
 
@@ -179,7 +179,7 @@ levier init
 > ```text
 > ready: counter-agent
 > app:     app_01...
-> server:  http://127.0.0.1:8080
+> server:  http://127.0.0.1:3520
 > runtime: react1
 > ```
 
@@ -274,7 +274,7 @@ levier runtime start
 > ```text
 > runtime: counter-runtime
 > file:    /path/to/runtime.py
-> server:  127.0.0.1:9090
+> server:  127.0.0.1:3522
 > ```
 
 Uncaught exceptions in the Runtime automatically become:
@@ -321,6 +321,8 @@ levier logs --follow
 ```
 
 Details: [Status](levier-status.md) · [Inspect and cancel runs](levier-run.md) · [Runtime list](levier-runtime-list.md) · [Logs and processes](levier-status.md)
+
+Browser alternative: [Web console](console.md) for live routing, runs, traces, metrics, logs and audit.
 
 ## 6. More
 

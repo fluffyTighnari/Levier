@@ -179,6 +179,14 @@ type SessionView struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
+// AppConnectionView is one live App WebSocket connection source.
+type AppConnectionView struct {
+	ConnectionID string    `json:"connection_id"`
+	RunnerID     string    `json:"runner_id,omitempty"`
+	SpecName     string    `json:"spec_name,omitempty"`
+	ConnectedAt  time.Time `json:"connected_at"`
+}
+
 // AppView is the App registration projection.
 type AppView struct {
 	AppID      string `json:"app_id"`
@@ -188,9 +196,12 @@ type AppView struct {
 	Status     string `json:"status"`
 	// WebSocketConnections is populated by the admin list only; the public
 	// projection and an older control plane omit it.
-	WebSocketConnections int       `json:"websocket_connections"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	WebSocketConnections int `json:"websocket_connections"`
+	// Connections carries non-secret source metadata for live connections. It
+	// is populated by the admin list only.
+	Connections []AppConnectionView `json:"connections,omitempty"`
+	CreatedAt   time.Time           `json:"created_at"`
+	UpdatedAt   time.Time           `json:"updated_at"`
 }
 
 // ToolDefinition is one local tool declared by an App.

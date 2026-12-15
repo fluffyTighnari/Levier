@@ -18,8 +18,81 @@ import (
 	"golang.org/x/net/websocket"
 
 	"github.com/fluffyTighnari/levier/internal/runtime/connection"
+	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 	"github.com/fluffyTighnari/levier/internal/state/runstore"
 )
+
+func TestWebSocketRejectsNonAppSource(t *testing.T) {
+	store := newFakeStore()
+	appHub := connection.NewAppHub()
+	runners := &fakeRunnerStore{processes: []runnerstore.ManagedProcess{{
+		RunnerID: "host-1", Name: "worker", Kind: "process",
+	}}}
+	server := NewServer(store, &fakeQueue{}, Config{
+		BearerToken:       "legacy-token",
+		AllowLegacyBearer: true,
+		AppHub:            appHub,
+		Runners:           runners,
+	})
+	httpServer := httptest.NewServer(server.Handler())
+	defer httpServer.Close()
+
+	token := server.wsTokens.Issue("app-1")
+	wsURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") +
+		"/api/v1/ws?app_id=app-1&token=" + token
+	conn, err := websocket.Dial(wsURL, "", httpServer.URL)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+
+	hello, _ := json.Marshal(HelloMessage{
+		Type: contract.WSMessageHello, Protocol: contract.WSProtocolVersionV2,
+		ProtocolVersion: contract.WSProtocolVersionV2, AppID: "app-1",
+		RunnerID: "host-1", SpecName: "worker",
+	})
+	if err := websocket.Message.Send(conn, string(hello)); err != nil {
+		t.Fatalf("Send(hello) error = %v", err)
+	}
+	var raw string
+	if err := websocket.Message.Receive(conn, &raw); err != nil {
+		t.Fatalf("Receive(error) error = %v", err)
+	}
+	if !strings.Contains(raw, "want app") {
+		t.Fatalf("error frame = %s", raw)
+	}
+	if err := websocket.Message.Receive(conn, &raw); err == nil {
+		t.Fatal("rejected hello connection remained open")
+	}
+}
+
+func TestValidateConnectionSource(t *testing.T) {
+	store := &fakeRunnerStore{processes: []runnerstore.ManagedProcess{
+		{RunnerID: "host-1", Name: "counter", Kind: "app", AppID: "app-1"},
+		{RunnerID: "host-1", Name: "worker", Kind: "process"},
+	}}
+	server := &Server{cfg: Config{Runners: store}}
+	ctx := context.Background()
+
+	if err := server.validateConnectionSource(ctx, "app-1", "host-1", "counter"); err != nil {
+		t.Fatalf("matching app source rejected: %v", err)
+	}
+	if err := server.validateConnectionSource(ctx, "", "", ""); err != nil {
+		t.Fatalf("empty source rejected: %v", err)
+	}
+	if err := server.validateConnectionSource(ctx, "app-1", "host-1", "worker"); err == nil ||
+		!strings.Contains(err.Error(), "want app") {
+		t.Fatalf("process source error = %v", err)
+	}
+	if err := server.validateConnectionSource(ctx, "app-2", "host-1", "counter"); err == nil ||
+		!strings.Contains(err.Error(), "not app-2") {
+		t.Fatalf("mismatched app source error = %v", err)
+	}
+	if err := server.validateConnectionSource(ctx, "app-1", "host-1", "missing"); err == nil ||
+		!strings.Contains(err.Error(), "not an approved") {
+		t.Fatalf("missing source error = %v", err)
+	}
+}
 
 func TestWebSocketSubscribeAndPublish(t *testing.T) {
 	store := newFakeStore()
@@ -97,6 +170,8 @@ func TestWebSocketV2HelloAndResume(t *testing.T) {
 		Type: contract.WSMessageHello, Protocol: contract.WSProtocolVersionV2,
 		ProtocolVersion: contract.WSProtocolVersionV2,
 		AppID:           "app-1",
+		RunnerID:        "host-1",
+		SpecName:        "counter",
 		Capabilities:    []string{contract.WSCapabilityToolCallV2},
 		ResumeCursor:    &ResumeCursor{RunID: "run-1", Attempt: 1, Seq: 0},
 	})
@@ -117,6 +192,10 @@ func TestWebSocketV2HelloAndResume(t *testing.T) {
 	}
 	if ack.ConnectionID == "" || ack.AppID != "app-1" {
 		t.Fatalf("hello_ack identity = %+v", ack)
+	}
+	details := appHub.ListAppConnectionDetails("app-1")
+	if len(details) != 1 || details[0].RunnerID != "host-1" || details[0].SpecName != "counter" {
+		t.Fatalf("connection details = %+v", details)
 	}
 
 	if err := websocket.Message.Receive(conn, &raw); err != nil {

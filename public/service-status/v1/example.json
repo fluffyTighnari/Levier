@@ -4,7 +4,7 @@
   "as_of": "2026-11-18T12:34:56Z",
   "uptime_seconds": 3600,
   "build": {
-    "version": "v0.1.0",
+    "version": "v1.0.0",
     "commit": "abc1234"
   },
   "health": {

@@ -60,7 +60,7 @@ should use `levier admin ...`.
 
 ```sh
 levier up                      # control plane + console + runtimes
-# console: http://127.0.0.1:3000
+# console: http://127.0.0.1:3521
 levier model connect --url https://api.deepseek.com --key sk-... --model deepseek-chat
 levier init --runtime echo1    # App name defaults to the current directory
 levier dev                     # serves ./app.py with profile defaults
@@ -92,8 +92,8 @@ never receives it.
 
 ```sh
 LEVIER_ADMIN_TOKEN=... levier console \
-  --listen 127.0.0.1:3000 \
-  --upstream http://127.0.0.1:8080
+  --listen 127.0.0.1:3521 \
+  --upstream http://127.0.0.1:3520
 ```
 
 - `--admin-token-file PATH` is preferred over `--admin-token`; otherwise
@@ -115,7 +115,7 @@ state; it never sends a command line.
 
 ```sh
 levier runner --config runner.yaml \
-  --server http://127.0.0.1:8080 \
+  --server http://127.0.0.1:3520 \
   --token-file ./deploy/secrets/levier_runner_token
 ```
 
@@ -123,6 +123,27 @@ levier runner --config runner.yaml \
 - `--server` overrides the config file.
 - `--token` / `--token-file` override the config token.
 - `--id` overrides the runner id; `--interval` overrides the heartbeat interval.
+- `token_file` in `runner.yaml` is resolved relative to the config file; the
+  `--token-file` flag overrides it.
+- `app_roots` is an optional restriction. When omitted, the Console’s “Runner
+  初始化” may initialize any existing host project directory. The runner writes
+  only `.levier.json`, `.levier/credentials.json`, and `.levier/.gitignore`
+  beneath that directory, never `app.py`, requirements, or a virtual
+  environment. Set a root only when you want to harden a shared host.
+- `runtime_roots` is the same optional restriction for host-local Runtime
+  initialization. The runner writes `runtime.py`, an optional host `.venv` from
+  the project’s `requirements.txt`, and `.levier-runtime.json` into the chosen
+  directory. It never edits `runner.yaml`; the operator approves the generated
+  spec locally. The project must include the Levier runtime SDK in its
+  requirements if the venv is expected to run it.
+- The Console Runners page can generate a ready-to-run `runner.yaml` from the
+  host App/Runtime paths you add. It embeds the Runner token and Runtime token
+  automatically; copy or download it, then run `levier runner --config runner.yaml`.
+  The builder also offers a `Process` kind for a generic `python app.py`; edit
+  the generated command for any other entrypoint.
+  For manual configs, `token`, `token_file`, `--token-file`, `LEVIER_RUNNER_TOKEN`,
+  and a `.env` file next to `runner.yaml` are also accepted. The file contains
+  secrets, so keep it private (0600).
 - The control plane must configure the same `runner.token` / `LEVIER_RUNNER_TOKEN`.
 - Start/stop is available from the Runners page; the runner keeps the approved
   command, cwd, and environment locally.
@@ -133,7 +154,32 @@ levier runner --config runner.yaml \
   source hash; the runner resolves it beneath this root. Docker mode is offline
   and read-only; `sandbox.python` is used for the static `py_compile` fallback.
 - `runtime_name` maps a `kind: runtime` spec to the control-plane Runtime name
-  used by “apply and restart”. It defaults to the spec `name`.
+  used by "apply and restart". It defaults to the spec `name`.
+- `kind: app` means the working directory is a Levier App project. The runner
+  reads `.levier.json` (falling back to `.levier/credentials.json` for older
+  projects), compares its `server` with the runner server, and reports the
+  non-secret `app_id`/`app_name`. It never reads or uploads the API key to the
+  control plane. A missing locator, missing credentials, a server mismatch, or
+  a duplicate `app_id` leaves the process `blocked` with an actionable
+  `last_error` instead of starting it. This lets the same runner receive an App
+  init task and re-check the spec afterwards.
+- For a portable Runner project, initialize with
+  `levier init --credentials-out .levier/credentials.json`. Without that flag,
+  `levier init` keeps using the profile/default credentials path; the locator
+  records that absolute path.
+- Use `kind: process` for a generic foreground command. It has no Levier App
+  identity and is intentionally not shown as an App in the Console.
+- For every started App the runner injects `LEVIER_RUNNER_ID`,
+  `LEVIER_SPEC_NAME`, and (when known) `LEVIER_APP_ID`. The Python SDK reports
+  the runner/spec pair in its WebSocket hello, and the control plane joins the
+  live connection to the Runner process. This is the authoritative link; folder
+  and App names are never used to match identities.
+- Duplicate live connections for the same `app_id` are visible as multiple
+  connection sources in the Console. Starting a second managed process for the
+  same App is rejected; stop the existing process first.
+- A host may run only one `levier runner` process per `runner_id`. A second
+  invocation exits with a lock error; this prevents two runners from starting
+  duplicate App processes with the same identity.
 - `levier runner approve <revision-id> --config runner.yaml` writes a host-local
   approval under `data/approvals/`; `revoke` removes it. The Console cannot
   create approvals. `POST .../apply?restart=true` checks this file and writes a
@@ -165,7 +211,7 @@ to submit and inspect that App's Runs.
 ## Setup
 
 ```sh
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 levier setup --show
 levier setup --credentials ~/.config/levier/my-app.json
 levier setup --stack-file /path/to/docker-compose.yml

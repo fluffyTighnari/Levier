@@ -9,7 +9,7 @@ already here.
 ```yaml
 # langgraph.yaml
 middleware:
-  address: "levier:9090"
+  address: "levier:3522"
   auth_token: "change-me"
 
 runtime:

@@ -290,7 +290,7 @@ longterm run
   - 安全/正确性缺陷。
 - 范围变更必须更新：
   1. 本 ADR；
-  2. `docs/MVP.md`；
+  2. `docs/SINGLE_NODE.md`；
   3. `DESIGN.md`（如涉及架构）；
   4. 验收脚本。
 - 未更新文档的实现变更不合并。

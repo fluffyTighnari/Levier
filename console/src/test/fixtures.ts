@@ -16,7 +16,7 @@ export const statusFixture: StatusSnapshot = {
   service: "levier",
   as_of: "2026-12-10T08:01:00Z",
   uptime_seconds: 3600,
-  build: { version: "0.2.0", commit: "abc1234" },
+  build: { version: "1.0.0", commit: "abc1234" },
   health: { liveness: "ok", readiness: "ok", database: "up" },
   daemons: {
     connected: 1,
@@ -232,5 +232,5 @@ export const logsFixture: AdminLogListResponse = {
 export const metaFixture: MetaDocument = {
   meta_version: 1,
   service: "levier",
-  build: { version: "0.2.0", commit: "abc1234" }
+  build: { version: "1.0.0", commit: "abc1234" }
 };

@@ -15,7 +15,7 @@ from levier_react_runtime.__main__ import main
 
 VALID_YAML = """
 middleware:
-  address: "127.0.0.1:9090"
+  address: "127.0.0.1:3522"
   auth_token: "token"
 
 runtime:

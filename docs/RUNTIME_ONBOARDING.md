@@ -34,7 +34,7 @@ explicit YAML file.
 
 ```yaml
 middleware:
-  address: "127.0.0.1:9090"
+  address: "127.0.0.1:3522"
   tls: false
   auth_token_file: "/run/secrets/runtime_token"
 

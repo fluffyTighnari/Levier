@@ -1,13 +1,34 @@
-const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "medium",
-  timeStyle: "medium"
-});
 
-const timeFormatter = new Intl.DateTimeFormat("zh-CN", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit"
-});
+import { getLocale, t } from "../i18n";
+
+const dateFormatters = {
+  zh: new Intl.DateTimeFormat("zh-CN", {
+    dateStyle: "medium",
+    timeStyle: "medium"
+  }),
+  en: new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "medium"
+  })
+};
+
+const timeFormatters = {
+  zh: new Intl.DateTimeFormat("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  }),
+  en: new Intl.DateTimeFormat("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  })
+};
+
+const relativeFormatters = {
+  zh: new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" }),
+  en: new Intl.RelativeTimeFormat("en-US", { numeric: "auto" })
+};
 
 export function formatDate(value?: string): string {
   if (!value) {
@@ -17,7 +38,7 @@ export function formatDate(value?: string): string {
   if (Number.isNaN(date.getTime())) {
     return "—";
   }
-  return dateFormatter.format(date);
+  return dateFormatters[getLocale()].format(date);
 }
 
 export function formatTimestamp(value?: string | number): string {
@@ -56,7 +77,7 @@ export function formatTime(value?: string | number): string {
   if (Number.isNaN(date.getTime())) {
     return "—";
   }
-  return timeFormatter.format(date);
+  return timeFormatters[getLocale()].format(date);
 }
 
 export function formatRelative(value?: string): string {
@@ -86,7 +107,7 @@ export function formatRelative(value?: string): string {
     valueNumber = Math.round(valueNumber / limit);
     unit = candidate;
   }
-  return new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" }).format(valueNumber, unit);
+  return relativeFormatters[getLocale()].format(valueNumber, unit);
 }
 
 export function formatDuration(start?: string, end?: string): string {
@@ -100,14 +121,14 @@ export function formatDuration(start?: string, end?: string): string {
   }
   const seconds = Math.round((to - from) / 1000);
   if (seconds < 60) {
-    return `${seconds} 秒`;
+    return t("{0} 秒", [seconds]);
   }
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) {
-    return `${minutes} 分 ${seconds % 60} 秒`;
+    return t("{0} 分 {1} 秒", [minutes, seconds % 60]);
   }
   const hours = Math.floor(minutes / 60);
-  return `${hours} 小时 ${minutes % 60} 分`;
+  return t("{0} 小时 {1} 分", [hours, minutes % 60]);
 }
 
 export function formatUptime(seconds?: number): string {
@@ -118,12 +139,12 @@ export function formatUptime(seconds?: number): string {
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (days > 0) {
-    return `${days} 天 ${hours} 小时`;
+    return t("{0} 天 {1} 小时", [days, hours]);
   }
   if (hours > 0) {
-    return `${hours} 小时 ${minutes} 分`;
+    return t("{0} 小时 {1} 分", [hours, minutes]);
   }
-  return `${minutes} 分`;
+  return t("{0} 分", [minutes]);
 }
 
 export function shortId(value?: string, length = 10): string {

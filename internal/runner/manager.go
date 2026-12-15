@@ -49,6 +49,7 @@ type Manager struct {
 	lastRestart  map[string]time.Time
 	restartGuard func(revisionID string) error
 	checkout     func(runtimeName, sourceHash string) error
+	preflight    string
 	shuttingDown bool
 }
 
@@ -72,9 +73,16 @@ func NewManager(specs []Spec, launcher Launcher, logger *slog.Logger) *Manager {
 	for _, spec := range specs {
 		manager.specs[spec.Name] = spec
 		manager.order = append(manager.order, spec.Name)
+		state := runnerstore.StateUnknown
+		lastError := ""
+		if spec.Kind == KindApp && spec.PreflightError != "" {
+			state = runnerstore.StateBlocked
+			lastError = spec.PreflightError
+		}
 		manager.processes[spec.Name] = &managedProcess{
-			spec:  spec,
-			state: runnerstore.StateUnknown,
+			spec:      spec,
+			state:     state,
+			lastError: lastError,
 		}
 	}
 	return manager
@@ -89,6 +97,8 @@ func (m *Manager) SpecInfos() []runnerstore.Spec {
 			Name:        spec.Name,
 			Kind:        spec.Kind,
 			RuntimeName: spec.RuntimeName,
+			AppID:       spec.AppID,
+			AppName:     spec.AppName,
 			SpecHash:    spec.Hash(),
 		})
 	}
@@ -104,6 +114,8 @@ func (m *Manager) Statuses() []runnerstore.ProcessStatus {
 		process := m.processes[name]
 		statuses = append(statuses, runnerstore.ProcessStatus{
 			Name:        name,
+			AppID:       process.spec.AppID,
+			AppName:     process.spec.AppName,
 			ActualState: process.state,
 			PID:         process.pid,
 			ExitCode:    process.exitCode,
@@ -135,7 +147,12 @@ func (m *Manager) Apply(desired []runnerstore.ManagedProcess) {
 		}
 		record := m.processes[spec.Name]
 		previousUpdated := m.lastUpdated[spec.Name]
-		updated := process.UpdatedAt
+		updated := process.DesiredUpdatedAt
+		if updated.IsZero() {
+			// Older control planes and in-memory test doubles may only provide
+			// updated_at. Heartbeats must not advance the desired timestamp.
+			updated = process.UpdatedAt
+		}
 		if process.RestartRequestedAt != nil &&
 			process.RestartRequestedAt.After(m.lastRestart[spec.Name]) &&
 			process.DesiredState == runnerstore.DesiredRunning {
@@ -150,9 +167,11 @@ func (m *Manager) Apply(desired []runnerstore.ManagedProcess) {
 			})
 			continue
 		}
-		// Desired state is authoritative only when its updated_at advances.
-		// This ignores a heartbeat response that was generated before a Start or
-		// Stop and arrives after it, which would otherwise restart or stop twice.
+		// Desired state is authoritative only when its desired timestamp advances.
+		// Heartbeat status updates change actual_state and updated_at, but not
+		// desired_updated_at, so they must not start an exited process again.
+		// This also ignores a heartbeat response generated before a Start or Stop
+		// that arrives after it, which would otherwise restart or stop twice.
 		if !updated.After(previousUpdated) {
 			continue
 		}
@@ -196,6 +215,81 @@ func (m *Manager) SetRestartGuard(guard func(revisionID string) error) {
 	m.mu.Lock()
 	m.restartGuard = guard
 	m.mu.Unlock()
+}
+
+// SetPreflightServer enables re-checking blocked kind: app specs after an App
+// initialization task writes their project locator and credentials.
+func (m *Manager) SetPreflightServer(server string) {
+	m.mu.Lock()
+	m.preflight = server
+	m.mu.Unlock()
+}
+
+// RecheckBlocked retries host-side preflight for blocked App specs. A spec
+// whose locator is still missing stays blocked with a refreshed last_error; one
+// that is now valid becomes startable and starts if the control plane still
+// wants it running.
+func (m *Manager) RecheckBlocked() {
+	m.mu.Lock()
+	server := m.preflight
+	if server == "" {
+		m.mu.Unlock()
+		return
+	}
+	names := make([]string, 0)
+	for name, record := range m.processes {
+		if record.spec.Kind != KindApp || record.spec.PreflightError == "" {
+			continue
+		}
+		if record.state == runnerstore.StateStarting || record.state == runnerstore.StateRunning ||
+			record.state == runnerstore.StateStopping {
+			continue
+		}
+		names = append(names, name)
+	}
+	m.mu.Unlock()
+
+	for _, name := range names {
+		m.mu.Lock()
+		record := m.processes[name]
+		if record == nil {
+			m.mu.Unlock()
+			continue
+		}
+		spec := record.spec
+		m.mu.Unlock()
+
+		err := prepareAppSpec(&spec, server)
+
+		m.mu.Lock()
+		record = m.processes[name]
+		if record == nil {
+			m.mu.Unlock()
+			continue
+		}
+		record.spec = spec
+		if err != nil {
+			record.spec.PreflightError = err.Error()
+			if record.state == runnerstore.StateBlocked {
+				record.lastError = err.Error()
+			}
+			m.mu.Unlock()
+			continue
+		}
+		record.spec.PreflightError = ""
+		if record.state == runnerstore.StateBlocked {
+			record.state = runnerstore.StateStopped
+			record.lastError = ""
+		}
+		desired := record.desired
+		state := record.state
+		m.mu.Unlock()
+
+		if desired == runnerstore.DesiredRunning &&
+			(state == runnerstore.StateStopped || state == runnerstore.StateExited || state == runnerstore.StateFailed) {
+			go m.Start(name)
+		}
+	}
 }
 
 // SetCheckout installs the snapshot checkout used after a process stops and
@@ -281,6 +375,21 @@ func (m *Manager) start(name string, automatic bool) {
 		return
 	}
 	spec := record.spec
+	if spec.Kind == KindApp && spec.PreflightError != "" {
+		now := time.Now().UTC()
+		record.state = runnerstore.StateBlocked
+		record.lastError = spec.PreflightError
+		record.pid = 0
+		record.exitCode = nil
+		record.stoppedAt = &now
+		if record.done != nil {
+			close(record.done)
+			record.done = nil
+		}
+		m.mu.Unlock()
+		m.logger.Warn("managed process blocked by App preflight", "spec", name, "err", spec.PreflightError)
+		return
+	}
 	record.state = runnerstore.StateStarting
 	record.lastError = ""
 	record.stopping = false

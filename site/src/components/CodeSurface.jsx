@@ -18,7 +18,7 @@ export function CodeSurface({
       sx={[
         {
           borderColor: "divider",
-          borderRadius: 1.25,
+          borderRadius: 1.5,
           overflow: "hidden",
           bgcolor: "background.paper",
           boxShadow: 1,

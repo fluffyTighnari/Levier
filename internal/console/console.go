@@ -33,10 +33,10 @@ const (
 
 	// DefaultListenAddr keeps the console on loopback unless an operator
 	// deliberately exposes it to the LAN.
-	DefaultListenAddr = "127.0.0.1:3000"
+	DefaultListenAddr = "127.0.0.1:3521"
 
 	// DefaultUpstream is the local control-plane HTTP address.
-	DefaultUpstream = "http://127.0.0.1:8080"
+	DefaultUpstream = "http://127.0.0.1:3520"
 )
 
 const contentSecurityPolicy = "default-src 'self'; " +

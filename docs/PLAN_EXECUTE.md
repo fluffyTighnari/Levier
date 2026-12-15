@@ -44,7 +44,7 @@ levier provider check --name deepseek
 ```sh
 levier app init \
   --name counter-agent \
-  --server http://127.0.0.1:8080 \
+  --server http://127.0.0.1:3520 \
   --credentials-out ./data/agent/credentials.json
 ```
 

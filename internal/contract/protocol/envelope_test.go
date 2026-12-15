@@ -32,7 +32,7 @@ func validHello() *runtimev1.Hello {
 		AuthToken:         "token",
 		RuntimeType:       runtimev1.RuntimeType_NORMAL,
 		MaxConcurrentRuns: 4,
-		Version:           "0.1.0",
+		Version:           "1.0.0",
 		RunningRuns: []*runtimev1.RunningRun{
 			{RunId: "run-1", LeaseEpoch: 1},
 		},

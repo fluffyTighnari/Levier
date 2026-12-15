@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 
 import AppShell from "./components/AppShell";
+import { useLocale } from "./i18n";
 import AppsPage from "./pages/AppsPage";
 import AuditPage from "./pages/AuditPage";
 import LogsPage from "./pages/LogsPage";
@@ -19,6 +20,7 @@ import RuntimeWorkspacePage from "./pages/RuntimeWorkspacePage";
 import RuntimesPage from "./pages/RuntimesPage";
 
 export default function App() {
+  useLocale();
   return (
     <Routes>
       <Route element={<AppShell />}>

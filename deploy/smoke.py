@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-MW_URL = (os.environ.get("LEVIER_URL") or os.environ.get("MW_URL") or "http://levier:8080").rstrip("/")
+MW_URL = (os.environ.get("LEVIER_URL") or os.environ.get("MW_URL") or "http://levier:3520").rstrip("/")
 MCP_SOCKET = os.environ.get("MCP_SOCKET", "/run/levier/mcp.sock")
 CREDENTIALS = os.environ.get("CREDENTIALS", "/data/credentials.json")
 DAEMON_ID = os.environ.get("DAEMON_ID", "echo-local-1")

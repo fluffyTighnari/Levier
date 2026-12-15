@@ -18,7 +18,7 @@ export function Terminal({ step, animate = false }) {
       sx={{
         border: 1,
         borderColor: "terminal.bg",
-        borderRadius: 1.25,
+        borderRadius: 1.5,
         bgcolor: "terminal.bg",
         color: "terminal.fg",
         overflow: "hidden",

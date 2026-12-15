@@ -7,7 +7,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-SERVER=${LEVIER_E2E_SERVER:-http://127.0.0.1:8080}
+SERVER=${LEVIER_E2E_SERVER:-http://127.0.0.1:3520}
 ADMIN=${LEVIER_ADMIN_TOKEN:-}
 RUNTIME=${LEVIER_E2E_RUNTIME:-echo1}
 

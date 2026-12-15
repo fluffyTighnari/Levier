@@ -20,8 +20,8 @@ cd "$ROOT_DIR"
 
 COMPOSE_FILE=${LEVIER_COMPOSE_FILE:-docker-compose.yml}
 ENV_FILE=${LEVIER_ENV_FILE:-.env}
-CONSOLE_URL=${LEVIER_CONSOLE_URL:-http://127.0.0.1:3000}
-LEVIER_URL=${LEVIER_SERVER:-http://127.0.0.1:8080}
+CONSOLE_URL=${LEVIER_CONSOLE_URL:-http://127.0.0.1:3521}
+LEVIER_URL=${LEVIER_SERVER:-http://127.0.0.1:3520}
 
 COMMAND=up
 MODE=containers
@@ -292,12 +292,12 @@ check_ports() {
 		ok "existing console detected; skipping port checks"
 		return 0
 	fi
-	for port in 3000 8080 9090 9091; do
+	for port in 3520 3521 3522 3523; do
 		if port_in_use "$port"; then
 			die "port $port is already in use; inspect it with: lsof -nP -iTCP:$port -sTCP:LISTEN"
 		fi
 	done
-	ok "ports 3000/8080/9090/9091 are available"
+	ok "ports 3520/3521/3522/3523 are available"
 }
 
 get_env() {
@@ -344,12 +344,12 @@ gen_secret() {
 }
 
 existing_postgres_password() {
-	docker inspect levier-mvp-postgres-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null |
+	docker inspect levier-postgres-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null |
 		sed -n 's/^POSTGRES_PASSWORD=//p' | head -n 1
 }
 
 pgdata_exists() {
-	docker volume inspect levier-mvp_pgdata >/dev/null 2>&1
+	docker volume inspect levier_pgdata >/dev/null 2>&1
 }
 
 ensure_postgres_password() {
@@ -443,16 +443,14 @@ ensure_env() {
 }
 
 images_missing() {
-	for image in levier-mvp-levier levier-mvp-console levier-mvp-mcp-runtime; do
+	for image in levier:1.0.0 levier-console:1.0.0 levier-mcp-runtime:1.0.0; do
 		docker image inspect "$image" >/dev/null 2>&1 || return 0
 	done
 	if [ "$MODE" = containers ]; then
-		for image in levier-mvp-react-runtime levier-mvp-echo-runtime; do
-			docker image inspect "$image" >/dev/null 2>&1 || return 0
-		done
+		docker image inspect levier-runtime:1.0.0 >/dev/null 2>&1 || return 0
 	fi
 	if [ "$DEMO" = 1 ]; then
-		docker image inspect levier-mvp-agent >/dev/null 2>&1 || return 0
+		docker image inspect levier-agent:1.0.0 >/dev/null 2>&1 || return 0
 	fi
 	return 1
 }

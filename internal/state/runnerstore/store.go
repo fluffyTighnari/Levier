@@ -32,6 +32,7 @@ const (
 	StateStopping = "stopping"
 	StateExited   = "exited"
 	StateFailed   = "failed"
+	StateBlocked  = "blocked"
 
 	DesiredRunning = "running"
 	DesiredStopped = "stopped"
@@ -67,6 +68,8 @@ type Spec struct {
 	Name        string `json:"name"`
 	Kind        string `json:"kind"`
 	RuntimeName string `json:"runtime_name,omitempty"`
+	AppID       string `json:"app_id,omitempty"`
+	AppName     string `json:"app_name,omitempty"`
 	SpecHash    string `json:"spec_hash"`
 }
 
@@ -82,6 +85,8 @@ type Registration struct {
 // ProcessStatus is the state one runner reports for a managed process.
 type ProcessStatus struct {
 	Name        string     `json:"name"`
+	AppID       string     `json:"app_id,omitempty"`
+	AppName     string     `json:"app_name,omitempty"`
 	ActualState string     `json:"actual_state"`
 	PID         int        `json:"pid"`
 	ExitCode    *int       `json:"exit_code,omitempty"`
@@ -105,6 +110,8 @@ type ManagedProcess struct {
 	Kind               string     `json:"kind"`
 	Name               string     `json:"name"`
 	RuntimeName        string     `json:"runtime_name,omitempty"`
+	AppID              string     `json:"app_id,omitempty"`
+	AppName            string     `json:"app_name,omitempty"`
 	SpecHash           string     `json:"spec_hash"`
 	DesiredState       string     `json:"desired_state"`
 	ActualState        string     `json:"actual_state"`
@@ -116,6 +123,7 @@ type ManagedProcess struct {
 	RestartRequestedAt *time.Time `json:"restart_requested_at,omitempty"`
 	RestartRevisionID  string     `json:"restart_revision_id,omitempty"`
 	RestartSourceHash  string     `json:"restart_source_hash,omitempty"`
+	DesiredUpdatedAt   time.Time  `json:"desired_updated_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
@@ -169,10 +177,10 @@ const runnerColumns = `
 	registered_at, last_seen_at, lease_expires_at, updated_at`
 
 const managedProcessColumns = `
-	process_id, runner_id, kind, name, runtime_name, spec_hash,
+	process_id, runner_id, kind, name, runtime_name, app_id, app_name, spec_hash,
 	desired_state, actual_state, pid, exit_code, last_error,
 	started_at, stopped_at, restart_requested_at, restart_revision_id,
-	restart_source_hash, updated_at`
+	restart_source_hash, desired_updated_at, updated_at`
 
 // Register creates or takes over a runner registration and upserts its specs.
 func (s *Store) Register(ctx context.Context, registration Registration, ttl time.Duration) (Runner, []ManagedProcess, error) {
@@ -191,8 +199,8 @@ func (s *Store) Register(ctx context.Context, registration Registration, ttl tim
 	names := make([]string, 0, len(registration.Specs))
 	for _, spec := range registration.Specs {
 		name := strings.TrimSpace(spec.Name)
-		if name == "" || (spec.Kind != "app" && spec.Kind != "runtime") {
-			return Runner{}, nil, fmt.Errorf("%w: spec name and kind are required", ErrInvalidRegistration)
+		if name == "" || (spec.Kind != "app" && spec.Kind != "runtime" && spec.Kind != "process") {
+			return Runner{}, nil, fmt.Errorf("%w: spec name and kind app|runtime|process are required", ErrInvalidRegistration)
 		}
 		if _, exists := seen[name]; exists {
 			return Runner{}, nil, fmt.Errorf("%w: duplicate spec %q", ErrInvalidRegistration, name)
@@ -234,16 +242,19 @@ func (s *Store) Register(ctx context.Context, registration Registration, ttl tim
 	for _, spec := range registration.Specs {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO managed_processes (
-				process_id, runner_id, kind, name, runtime_name, spec_hash,
+				process_id, runner_id, kind, name, runtime_name, app_id, app_name, spec_hash,
 				desired_state, actual_state, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, 'stopped', 'unknown', now())
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'stopped', 'unknown', now())
 			ON CONFLICT (runner_id, name) DO UPDATE SET
 				kind = EXCLUDED.kind,
 				runtime_name = EXCLUDED.runtime_name,
+				app_id = EXCLUDED.app_id,
+				app_name = EXCLUDED.app_name,
 				spec_hash = EXCLUDED.spec_hash,
 				updated_at = now()
 		`, "proc_"+id.New(), registration.RunnerID,
-			spec.Kind, strings.TrimSpace(spec.Name), strings.TrimSpace(spec.RuntimeName), spec.SpecHash)
+			spec.Kind, strings.TrimSpace(spec.Name), strings.TrimSpace(spec.RuntimeName),
+			strings.TrimSpace(spec.AppID), strings.TrimSpace(spec.AppName), spec.SpecHash)
 		if err != nil {
 			return Runner{}, nil, fmt.Errorf("runnerstore: upsert process: %w", err)
 		}
@@ -297,6 +308,8 @@ func (s *Store) Heartbeat(ctx context.Context, heartbeat Heartbeat, ttl time.Dur
 		}
 		_, err := s.pool.Exec(ctx, `
 			UPDATE managed_processes SET
+				app_id = CASE WHEN $9 <> '' THEN $9 ELSE app_id END,
+				app_name = CASE WHEN $10 <> '' THEN $10 ELSE app_name END,
 				actual_state = $3,
 				pid = $4,
 				exit_code = CASE WHEN $3 IN ('starting', 'running') THEN NULL::bigint ELSE $5::bigint END,
@@ -313,7 +326,8 @@ func (s *Store) Heartbeat(ctx context.Context, heartbeat Heartbeat, ttl time.Dur
 				updated_at = now()
 			WHERE runner_id = $1 AND name = $2
 		`, heartbeat.RunnerID, status.Name, status.ActualState, status.PID,
-			status.ExitCode, status.LastError, status.StartedAt, status.StoppedAt)
+			status.ExitCode, status.LastError, status.StartedAt, status.StoppedAt,
+			strings.TrimSpace(status.AppID), strings.TrimSpace(status.AppName))
 		if err != nil {
 			return Runner{}, nil, fmt.Errorf("runnerstore: update process status: %w", err)
 		}
@@ -428,7 +442,7 @@ func (s *Store) SetDesiredState(ctx context.Context, runnerID, name, desired str
 		return ManagedProcess{}, fmt.Errorf("%w: desired_state must be running or stopped", ErrInvalidRegistration)
 	}
 	process, err := scanProcess(s.pool.QueryRow(ctx, `
-		UPDATE managed_processes SET desired_state = $3, updated_at = now()
+		UPDATE managed_processes SET desired_state = $3, desired_updated_at = now(), updated_at = now()
 		WHERE runner_id = $1 AND name = $2
 		RETURNING `+managedProcessColumns+`
 	`, runnerID, name, desired))
@@ -457,6 +471,7 @@ func (s *Store) SetRestartRequest(ctx context.Context, runnerID, name, revisionI
 			restart_requested_at = now(),
 			restart_revision_id = $3,
 			restart_source_hash = $4,
+			desired_updated_at = now(),
 			updated_at = now()
 		WHERE runner_id = $1 AND name = $2
 		RETURNING `+managedProcessColumns+`
@@ -611,11 +626,12 @@ func scanRunnerCounts(row pgx.Row) (Runner, error) {
 func scanProcess(row pgx.Row) (ManagedProcess, error) {
 	var process ManagedProcess
 	err := row.Scan(&process.ProcessID, &process.RunnerID, &process.Kind, &process.Name,
-		&process.RuntimeName, &process.SpecHash, &process.DesiredState, &process.ActualState,
+		&process.RuntimeName, &process.AppID, &process.AppName, &process.SpecHash,
+		&process.DesiredState, &process.ActualState,
 		&process.PID, &process.ExitCode, &process.LastError,
 		&process.StartedAt, &process.StoppedAt,
 		&process.RestartRequestedAt, &process.RestartRevisionID,
-		&process.RestartSourceHash, &process.UpdatedAt)
+		&process.RestartSourceHash, &process.DesiredUpdatedAt, &process.UpdatedAt)
 	if err != nil {
 		return ManagedProcess{}, err
 	}
@@ -639,7 +655,7 @@ func scanProcesses(rows pgx.Rows) ([]ManagedProcess, error) {
 
 func validActualState(state string) bool {
 	switch state {
-	case StateUnknown, StateStopped, StateStarting, StateRunning, StateStopping, StateExited, StateFailed:
+	case StateUnknown, StateStopped, StateStarting, StateRunning, StateStopping, StateExited, StateFailed, StateBlocked:
 		return true
 	default:
 		return false

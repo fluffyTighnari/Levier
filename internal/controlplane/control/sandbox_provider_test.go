@@ -40,7 +40,7 @@ func TestDispatchLaunchesSandboxProviderOnAMiss(t *testing.T) {
 		Provider:    provider,
 		Tokens:      tokens,
 		Image:       "levier-react:test",
-		GatewayAddr: "gateway:9090",
+		GatewayAddr: "gateway:3522",
 		NewToken:    func() (string, error) { return "token-1", nil },
 	})
 	if err != nil {
@@ -75,8 +75,8 @@ func TestDispatchLaunchesSandboxProviderOnAMiss(t *testing.T) {
 	if got := launched.Env[envRuntimeCredential]; got != "token-1" {
 		t.Fatalf("%s = %q, want token-1", envRuntimeCredential, got)
 	}
-	if got := launched.Env[envMiddlewareAddress]; got != "gateway:9090" {
-		t.Fatalf("%s = %q, want gateway:9090", envMiddlewareAddress, got)
+	if got := launched.Env[envMiddlewareAddress]; got != "gateway:3522" {
+		t.Fatalf("%s = %q, want gateway:3522", envMiddlewareAddress, got)
 	}
 	if got := launched.Env[envRuntimeName]; got != "echo1" {
 		t.Fatalf("%s = %q, want echo1", envRuntimeName, got)
@@ -316,7 +316,7 @@ func TestSandboxContainerEnvContract(t *testing.T) {
 		Provider:    provider,
 		Tokens:      tokens,
 		Image:       "levier-react:test",
-		GatewayAddr: "levier:9090",
+		GatewayAddr: "levier:3522",
 		NewToken:    func() (string, error) { return "token-1", nil },
 	})
 	if err != nil {
@@ -335,7 +335,7 @@ func TestSandboxContainerEnvContract(t *testing.T) {
 	want := map[string]string{
 		envRuntimeInstanceID:    sandboxDaemonID("run-1"),
 		envRuntimeCredential:    "token-1",
-		envMiddlewareAddress:    "levier:9090",
+		envMiddlewareAddress:    "levier:3522",
 		envRuntimeName:          "react-sandbox",
 		envRuntimeSandbox:       "true",
 		sandbox.EnvSessionStore: sandbox.SessionStoreFile,
@@ -367,7 +367,7 @@ func TestSandboxLauncherAppliesNetworkPolicy(t *testing.T) {
 			Image:    "levier-react:test",
 			Network: sandbox.NetworkPolicy{
 				Mode:      "levier_sandbox",
-				Allowlist: []string{"levier:9090"},
+				Allowlist: []string{"levier:3522"},
 			},
 			NewToken: func() (string, error) { return "token-1", nil },
 		})
@@ -383,8 +383,8 @@ func TestSandboxLauncherAppliesNetworkPolicy(t *testing.T) {
 		if got.Mode != "levier_sandbox" {
 			t.Fatalf("launched network mode = %q, want levier_sandbox", got.Mode)
 		}
-		if len(got.Allowlist) != 1 || got.Allowlist[0] != "levier:9090" {
-			t.Fatalf("launched allowlist = %v, want [levier:9090]", got.Allowlist)
+		if len(got.Allowlist) != 1 || got.Allowlist[0] != "levier:3522" {
+			t.Fatalf("launched allowlist = %v, want [levier:3522]", got.Allowlist)
 		}
 	})
 

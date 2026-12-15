@@ -51,7 +51,7 @@ func TestSessionSpecForcesStoreToMatchVolume(t *testing.T) {
 		Env: map[string]string{
 			EnvSessionStore:             "none",
 			EnvSessionPath:              "/tmp/elsewhere",
-			"LEVIER_MIDDLEWARE_ADDRESS": "levier:9090",
+			"LEVIER_MIDDLEWARE_ADDRESS": "levier:3522",
 		},
 	})
 	if err != nil {
@@ -63,7 +63,7 @@ func TestSessionSpecForcesStoreToMatchVolume(t *testing.T) {
 	if got := spec.Env[EnvSessionPath]; got != SessionPath {
 		t.Fatalf("%s = %q, want %q (caller override must not win)", EnvSessionPath, got, SessionPath)
 	}
-	if got := spec.Env["LEVIER_MIDDLEWARE_ADDRESS"]; got != "levier:9090" {
+	if got := spec.Env["LEVIER_MIDDLEWARE_ADDRESS"]; got != "levier:3522" {
 		t.Fatalf("caller env was dropped: got %q", got)
 	}
 }
@@ -227,7 +227,7 @@ func TestSessionSpecKeepsCallerIsolationOverrides(t *testing.T) {
 			Tmpfs: map[string]string{WorkspacePath: "rw,noexec,nosuid,nodev,size=1g"},
 			Network: NetworkPolicy{
 				Mode:      "levier_sandbox",
-				Allowlist: []string{"levier:9090"},
+				Allowlist: []string{"levier:3522"},
 			},
 		},
 	})
@@ -274,7 +274,7 @@ func TestValidateRejectsUnsafeIsolation(t *testing.T) {
 		"no capabilities":     func(s *Spec) { s.Isolation.CapDrop = nil },
 		"empty security opt":  func(s *Spec) { s.Isolation.SecurityOpt = []string{" "} },
 		"empty ipc":           func(s *Spec) { s.Isolation.IpcMode = " " },
-		"allowlist no filter": func(s *Spec) { s.Isolation.Network.Allowlist = []string{"levier:9090"} },
+		"allowlist no filter": func(s *Spec) { s.Isolation.Network.Allowlist = []string{"levier:3522"} },
 		"empty allowlist": func(s *Spec) {
 			s.Isolation.Network.Mode = "levier_sandbox"
 			s.Isolation.Network.Allowlist = []string{" "}
@@ -285,7 +285,7 @@ func TestValidateRejectsUnsafeIsolation(t *testing.T) {
 		},
 		"allowlist with path": func(s *Spec) {
 			s.Isolation.Network.Mode = "levier_sandbox"
-			s.Isolation.Network.Allowlist = []string{"levier/9090"}
+			s.Isolation.Network.Allowlist = []string{"levier/3522"}
 		},
 	}
 	for name, mutate := range cases {
@@ -299,7 +299,7 @@ func TestValidateRejectsUnsafeIsolation(t *testing.T) {
 	}
 
 	allowlisted := newValid(t)
-	allowlisted.Isolation.Network = NetworkPolicy{Mode: "levier_sandbox", Allowlist: []string{"levier:9090"}}
+	allowlisted.Isolation.Network = NetworkPolicy{Mode: "levier_sandbox", Allowlist: []string{"levier:3522"}}
 	if err := allowlisted.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v, want an allowlisted dedicated network to be accepted", err)
 	}
@@ -312,7 +312,7 @@ func TestRunArgsRenderIsolation(t *testing.T) {
 			User: "10001:10001",
 			Network: NetworkPolicy{
 				Mode:      "levier_sandbox",
-				Allowlist: []string{"levier:9090"},
+				Allowlist: []string{"levier:3522"},
 			},
 		},
 	})

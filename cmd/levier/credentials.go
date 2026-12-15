@@ -170,7 +170,7 @@ func resolveServer(flag string, credentials *appCredentials) string {
 	if credentials != nil && strings.TrimSpace(credentials.Server) != "" {
 		return serverBase(credentials.Server)
 	}
-	return "http://127.0.0.1:8080"
+	return "http://127.0.0.1:3520"
 }
 
 func defaultCredentialsPath(name string) (string, error) {

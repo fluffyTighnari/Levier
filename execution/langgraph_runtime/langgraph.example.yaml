@@ -3,7 +3,7 @@
 #   python -m levier_langgraph_runtime --config langgraph.example.yaml
 
 middleware:
-  address: "levier:9090"
+  address: "levier:3522"
   auth_token: "change-me"
 
 runtime:

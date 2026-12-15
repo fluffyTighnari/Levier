@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_CREDENTIAL_VERSION = 1
-DEFAULT_SERVER = "http://127.0.0.1:8080"
+DEFAULT_SERVER = "http://127.0.0.1:3520"
 
 
 class CredentialsError(ValueError):

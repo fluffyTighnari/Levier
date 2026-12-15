@@ -42,6 +42,8 @@ import StatusBadge from "../components/StatusBadge";
 import TimelineView from "../components/TimelineView";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatDuration, formatUptime } from "../lib/format";
+import { t } from "../i18n";
+
 
 function MetaItem({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -127,7 +129,7 @@ export default function RunDetailPage() {
   const back = () => navigate("/runs");
 
   if (!runId) {
-    return <ErrorState title="Run 不存在" error={new Error("URL 中没有 Run ID")} />;
+    return <ErrorState title={t("Run 不存在")} error={new Error(t("URL 中没有 Run ID"))} />;
   }
 
   if (timeline.error && !timeline.data) {
@@ -135,10 +137,9 @@ export default function RunDetailPage() {
     return (
       <Box>
         <Button startIcon={<ArrowBack />} onClick={back} sx={{ mb: 2 }}>
-          返回 Runs
-        </Button>
+          {t("返回 Runs")}</Button>
         <ErrorState
-          title={notFound ? "Run 不存在" : "加载 Run 失败"}
+          title={notFound ? t("Run 不存在") : t("加载 Run 失败")}
           error={timeline.error}
           onRetry={timeline.reload}
         />
@@ -150,9 +151,8 @@ export default function RunDetailPage() {
     return (
       <Box>
         <Button startIcon={<ArrowBack />} onClick={back} sx={{ mb: 2 }}>
-          返回 Runs
-        </Button>
-        <LoadingState label="正在加载 Run…" />
+          {t("返回 Runs")}</Button>
+        <LoadingState label={t("正在加载 Run…")} />
       </Box>
     );
   }
@@ -179,7 +179,7 @@ export default function RunDetailPage() {
     } catch (error) {
       setToast({
         severity: "error",
-        message: error instanceof Error ? error.message : "操作失败"
+        message: error instanceof Error ? error.message : t("操作失败")
       });
       return false;
     } finally {
@@ -198,7 +198,7 @@ export default function RunDetailPage() {
       });
       setExplainResult(result);
     } catch (error) {
-      setExplainError(error instanceof Error ? error.message : "AI 解释失败");
+      setExplainError(error instanceof Error ? error.message : t("AI 解释失败"));
     } finally {
       setExplainLoading(false);
     }
@@ -207,14 +207,14 @@ export default function RunDetailPage() {
   const resumeRun = () => {
     void runAction(
       () => postJSON(`/admin/runs/${encodeURIComponent(runId)}/resume`, {}),
-      "已提交恢复请求"
+      t("已提交恢复请求")
     );
   };
 
   const cancelRun = async () => {
     const ok = await runAction(
       () => postJSON(`/admin/runs/${encodeURIComponent(runId)}/cancel`, { reason: "console" }),
-      "已提交取消请求"
+      t("已提交取消请求")
     );
     if (ok) {
       setConfirmCancel(false);
@@ -224,13 +224,13 @@ export default function RunDetailPage() {
   const taskColumns: Array<Column<AdminTaskView>> = [
     {
       id: "type",
-      label: "任务",
+      label: t("任务"),
       width: 160,
       render: (task) => <span className="mono">{task.task_type}</span>
     },
     {
       id: "status",
-      label: "状态",
+      label: t("状态"),
       width: 110,
       render: (task) => <StatusBadge status={task.status.toLowerCase()} size="small" />
     },
@@ -265,21 +265,20 @@ export default function RunDetailPage() {
   return (
     <Box>
       <Button startIcon={<ArrowBack />} onClick={back} sx={{ mb: 2 }}>
-        返回 Runs
-      </Button>
+        {t("返回 Runs")}</Button>
       <PageHeader
-        title="Run 详情"
+        eyebrow="Run trace"
+        title={t("Run 详情")}
         description={
           <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
             <Typography component="span" variant="body2" className="mono">
               {runId}
             </Typography>
-            <CopyButton value={runId} label="复制 Run ID" />
+            <CopyButton value={runId} label={t("复制 Run ID")} />
             {run ? <StatusBadge status={run.status} /> : null}
             {timeline.loading ? (
               <Typography component="span" variant="caption" color="text.secondary">
-                正在刷新…
-              </Typography>
+                {t("正在刷新…")}</Typography>
             ) : null}
           </Stack>
         }
@@ -293,13 +292,12 @@ export default function RunDetailPage() {
                 onClick={() => void explainRun()}
                 disabled={explainLoading}
               >
-                {explainLoading ? "分析中…" : "AI 解释"}
+                {explainLoading ? t("分析中…") : t("AI 解释")}
               </Button>
             ) : null}
             {canResume ? (
               <Button variant="outlined" size="small" onClick={resumeRun} disabled={actionBusy}>
-                恢复 Run
-              </Button>
+                {t("恢复 Run")}</Button>
             ) : null}
             {canCancel ? (
               <Button
@@ -309,8 +307,7 @@ export default function RunDetailPage() {
                 onClick={() => setConfirmCancel(true)}
                 disabled={actionBusy}
               >
-                取消 Run
-              </Button>
+                {t("取消 Run")}</Button>
             ) : null}
             <Button
               variant="outlined"
@@ -319,8 +316,7 @@ export default function RunDetailPage() {
               onClick={timeline.reload}
               disabled={timeline.loading}
             >
-              刷新
-            </Button>
+              {t("刷新")}</Button>
           </Stack>
         }
       />
@@ -330,16 +326,16 @@ export default function RunDetailPage() {
       <Tabs
         value={tab}
         onChange={(_, value: string) => setTab(value)}
-        aria-label="Run 详情标签"
+        aria-label={t("Run 详情标签")}
         sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
       >
-        <Tab value="overview" label="概览" />
-        <Tab value="timeline" label={`时间线 ${events.length + tools.length}`} />
+        <Tab value="overview" label={t("概览")} />
+        <Tab value="timeline" label={t("时间线 {0}", [events.length + tools.length])} />
       </Tabs>
 
       {tab === "overview" ? (
         <Stack spacing={2}>
-          <Panel title="状态与归属">
+          <Panel title={t("状态与归属")}>
             <Box
               sx={{
                 display: "grid",
@@ -391,7 +387,7 @@ export default function RunDetailPage() {
           </Panel>
 
           {run?.input || run?.model || run?.params ? (
-            <Panel title="输入与模型" subtitle="服务端已脱敏">
+            <Panel title={t("输入与模型")} subtitle={t("服务端已脱敏")}>
               <Stack spacing={2}>
                 {run?.input ? (
                   <Box>
@@ -404,19 +400,19 @@ export default function RunDetailPage() {
                   </Box>
                 ) : null}
                 <Box>
-                  <JsonDisclosure value={run?.model} label="查看 model" />
-                  <JsonDisclosure value={run?.params} label="查看 params" />
+                  <JsonDisclosure value={run?.model} label={t("查看 model")} />
+                  <JsonDisclosure value={run?.params} label={t("查看 params")} />
                 </Box>
               </Stack>
             </Panel>
           ) : null}
 
-          <Panel title="Workflow tasks" subtitle={`${tasks.length} 个任务`} disablePadding>
+          <Panel title="Workflow tasks" subtitle={t("{0} 个任务", [tasks.length])} disablePadding>
             {tasks.length === 0 ? (
               <EmptyState
                 icon={<InboxOutlined />}
-                title="没有 workflow task"
-                description="这个 Run 可能还没有进入调度，或任务记录已被清理。"
+                title={t("没有 workflow task")}
+                description={t("这个 Run 可能还没有进入调度，或任务记录已被清理。")}
               />
             ) : (
               <DataTable
@@ -431,19 +427,19 @@ export default function RunDetailPage() {
         </Stack>
       ) : (
         <Panel
-          title="事件与工具调用"
-          subtitle={`${events.length} 条事件 · ${tools.length} 次工具调用`}
+          title={t("事件与工具调用")}
+          subtitle={t("{0} 条事件 · {1} 次工具调用", [events.length, tools.length])}
           action={
             eventTypes.length > 0 ? (
               <FormControl size="small" sx={{ minWidth: 180 }}>
-                <InputLabel id="event-filter-label">事件类型</InputLabel>
+                <InputLabel id="event-filter-label">{t("事件类型")}</InputLabel>
                 <Select
                   labelId="event-filter-label"
                   value={eventFilter}
-                  label="事件类型"
+                  label={t("事件类型")}
                   onChange={(event) => setEventFilter(String(event.target.value))}
                 >
-                  <MenuItem value="">全部类型</MenuItem>
+                  <MenuItem value="">{t("全部类型")}</MenuItem>
                   {eventTypes.map((type) => (
                     <MenuItem key={type} value={type}>
                       {type}
@@ -457,24 +453,21 @@ export default function RunDetailPage() {
         >
           {timeline.data?.has_more ? (
             <Alert severity="info" sx={{ m: 2, mb: 0 }}>
-              当前视图最多展示 1000 条事件；更早或更晚的事件需要分页。
-            </Alert>
+              {t("当前视图最多展示 1000 条事件；更早或更晚的事件需要分页。")}</Alert>
           ) : null}
           {timeline.data?.tool_invocations_truncated ? (
             <Alert severity="warning" sx={{ m: 2, mb: 0 }}>
-              工具调用超过 1000 条，当前视图已截断。
-            </Alert>
+              {t("工具调用超过 1000 条，当前视图已截断。")}</Alert>
           ) : null}
           {eventFilter && visibleEvents.length === 0 ? (
             <Box sx={{ p: 2 }}>
               <EmptyState
                 icon={<TimelineOutlined />}
-                title="没有匹配的事件"
-                description="换一个事件类型；工具调用仍然显示在下方。"
+                title={t("没有匹配的事件")}
+                description={t("换一个事件类型；工具调用仍然显示在下方。")}
                 action={
                   <Button variant="outlined" size="small" onClick={() => setEventFilter("")}>
-                    清除筛选
-                  </Button>
+                    {t("清除筛选")}</Button>
                 }
               />
             </Box>
@@ -484,51 +477,48 @@ export default function RunDetailPage() {
       )}
 
       <Dialog open={confirmCancel} onClose={() => (actionBusy ? undefined : setConfirmCancel(false))}>
-        <DialogTitle>取消这个 Run？</DialogTitle>
+        <DialogTitle>{t("取消这个 Run？")}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            取消会终止当前执行，并取消该 Run 的剩余 workflow task。该操作不可撤销。
-          </DialogContentText>
+            {t("取消会终止当前执行，并取消该 Run 的剩余 workflow task。该操作不可撤销。")}</DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmCancel(false)} disabled={actionBusy}>
-            保留
-          </Button>
+            {t("保留")}</Button>
           <Button variant="contained" color="error" onClick={cancelRun} disabled={actionBusy}>
-            {actionBusy ? "提交中…" : "确认取消"}
+            {actionBusy ? t("提交中…") : t("确认取消")}
           </Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={explainOpen} onClose={() => setExplainOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>AI 解释 · {runId}</DialogTitle>
+        <DialogTitle>{t("AI 解释 ·")}{" "}{runId}</DialogTitle>
         <DialogContent>
           {explainLoading ? (
             <Stack spacing={2} sx={{ py: 2, alignItems: "center" }}>
               <CircularProgress size={28} />
               <Typography variant="body2" color="text.secondary">
-                正在读取事件、工具调用和日志并生成解释…
-              </Typography>
+                {t("正在读取事件、工具调用和日志并生成解释…")}</Typography>
             </Stack>
           ) : explainError ? (
             <Alert severity="error" sx={{ mt: 1 }}>{explainError}</Alert>
           ) : explainResult ? (
             <Stack spacing={2} sx={{ mt: 1 }}>
               <Box>
-                <Typography variant="overline" color="text.secondary">可能原因</Typography>
+                <Typography variant="overline" color="text.secondary">{t("可能原因")}</Typography>
                 <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                  {explainResult.likely_cause || "模型未给出明确原因"}
+                  {explainResult.likely_cause || t("模型未给出明确原因")}
                 </Typography>
               </Box>
               <Box>
-                <Typography variant="overline" color="text.secondary">解释</Typography>
+                <Typography variant="overline" color="text.secondary">{t("解释")}</Typography>
                 <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
-                  {explainResult.explanation || "模型未返回解释"}
+                  {explainResult.explanation || t("模型未返回解释")}
                 </Typography>
               </Box>
               {explainResult.next_steps.length > 0 ? (
                 <Box>
-                  <Typography variant="overline" color="text.secondary">下一步</Typography>
+                  <Typography variant="overline" color="text.secondary">{t("下一步")}</Typography>
                   <Box component="ol" sx={{ m: 0, pl: 2.5 }}>
                     {explainResult.next_steps.map((step, index) => (
                       <Typography component="li" variant="body2" key={`${step}-${index}`} sx={{ mb: 0.5 }}>
@@ -540,7 +530,7 @@ export default function RunDetailPage() {
               ) : null}
               {explainResult.citations.length > 0 ? (
                 <Box>
-                  <Typography variant="overline" color="text.secondary">引用</Typography>
+                  <Typography variant="overline" color="text.secondary">{t("引用")}</Typography>
                   <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", mt: 0.5 }}>
                     {explainResult.citations.map((citation, index) => (
                       <Chip key={`${citation}-${index}`} size="small" variant="outlined" label={citation} />
@@ -555,13 +545,13 @@ export default function RunDetailPage() {
           ) : null}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setExplainOpen(false)}>关闭</Button>
+          <Button onClick={() => setExplainOpen(false)}>{t("关闭")}</Button>
           <Button
             variant="outlined"
             onClick={() => void explainRun()}
             disabled={explainLoading}
           >
-            {explainLoading ? "分析中…" : "重新解释"}
+            {explainLoading ? t("分析中…") : t("重新解释")}
           </Button>
         </DialogActions>
       </Dialog>

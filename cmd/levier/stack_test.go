@@ -67,7 +67,7 @@ func TestSetupDetectsInstalledComposeBundle(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := runCLI([]string{"setup", "--server", "http://127.0.0.1:8080"}, &stdout, &stderr)
+	code := runCLI([]string{"setup", "--server", "http://127.0.0.1:3520"}, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("setup = %d, stderr = %s", code, stderr.String())
 	}

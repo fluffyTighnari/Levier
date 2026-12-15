@@ -40,7 +40,7 @@ levier runtime start --name my-runtime --token ...
 RuntimeConfig(
     runtime_name="my-runtime",
     instance_id="daemon-local-1",
-    middleware=MiddlewareConfig("127.0.0.1:9090", auth_token="..."),
+    middleware=MiddlewareConfig("127.0.0.1:3522", auth_token="..."),
     max_concurrent_runs=4,
 )
 ```
@@ -75,7 +75,7 @@ levier logs
 
 ```sh
 levier runtime start \
-  --grpc levier.example.com:9090 \
+  --grpc levier.example.com:3522 \
   --token <runtime-token> \
   --name my-runtime
 ```
@@ -83,7 +83,7 @@ levier runtime start \
 或环境变量：
 
 ```sh
-export LEVIER_MIDDLEWARE_ADDRESS=levier.example.com:9090
+export LEVIER_MIDDLEWARE_ADDRESS=levier.example.com:3522
 export LEVIER_RUNTIME_TOKEN=...
 export LEVIER_RUNTIME_NAME=my-runtime
 levier runtime start
@@ -103,7 +103,7 @@ export LEVIER_MIDDLEWARE_TLS=true
 
 ```yaml
 middleware:
-  address: "levier.example.com:9090"
+  address: "levier.example.com:3522"
   auth_token: "..."
 
 runtime:

@@ -351,7 +351,7 @@ func TestUpstreamUnavailableDoesNotLeakCredentials(t *testing.T) {
 }
 
 func TestNewHandlerValidation(t *testing.T) {
-	validURL, _ := url.Parse("http://127.0.0.1:8080")
+	validURL, _ := url.Parse("http://127.0.0.1:3520")
 	tests := []struct {
 		name string
 		cfg  Config

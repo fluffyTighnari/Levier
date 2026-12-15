@@ -38,7 +38,7 @@ python -c "import levier; print(levier.__version__)"
 建议在项目里固定版本：
 
 ```text
-levier==0.1.0
+levier==1.0.0
 ```
 
 ### 4. 验证

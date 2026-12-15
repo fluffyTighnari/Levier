@@ -5,8 +5,8 @@ This is a read-only end-to-end check for the deployed console/control-plane
 pair. It verifies the trust boundary, CSRF protection, secret redaction,
 path traversal rejection, and local approval gates.
 
-    LEVIER_CONSOLE_URL=http://127.0.0.1:3000 \
-    LEVIER_ADMIN_URL=http://127.0.0.1:8080 \
+    LEVIER_CONSOLE_URL=http://127.0.0.1:3521 \
+    LEVIER_ADMIN_URL=http://127.0.0.1:3520 \
     LEVIER_ADMIN_TOKEN=... \
         python tests/e2e/console_security.py
 
@@ -26,8 +26,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-CONSOLE = os.environ.get("LEVIER_CONSOLE_URL", "http://127.0.0.1:3000").rstrip("/")
-ADMIN = os.environ.get("LEVIER_ADMIN_URL", "http://127.0.0.1:8080").rstrip("/")
+CONSOLE = os.environ.get("LEVIER_CONSOLE_URL", "http://127.0.0.1:3521").rstrip("/")
+ADMIN = os.environ.get("LEVIER_ADMIN_URL", "http://127.0.0.1:3520").rstrip("/")
 TOKEN = os.environ.get("LEVIER_ADMIN_TOKEN", "")
 
 SUSPICIOUS_KEYS = {

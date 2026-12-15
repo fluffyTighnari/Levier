@@ -3,8 +3,8 @@
 #
 # Usage:
 #   sh scripts/install.sh
-#   sh scripts/install.sh --version v0.1.0 --prefix ~/.local/bin
-#   sh scripts/install.sh --version v0.1.0 --base-url http://127.0.0.1:8000
+#   sh scripts/install.sh --version v1.0.0 --prefix ~/.local/bin
+#   sh scripts/install.sh --version v1.0.0 --base-url http://127.0.0.1:8000
 set -eu
 
 DEFAULT_REPO="fluffyTighnari/levier"
@@ -22,7 +22,7 @@ usage() {
 usage: install.sh [options]
 
 options:
-  --version <tag>     install a specific release, for example v0.1.0
+  --version <tag>     install a specific release, for example v1.0.0
   --prefix <dir>      install directory; defaults to /usr/local/bin or ~/.local/bin
   --repo <owner/repo> GitHub repository; default fluffyTighnari/levier
   --base-url <url>    mirror/release directory URL; requires --version

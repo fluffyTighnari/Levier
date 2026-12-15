@@ -71,7 +71,7 @@ levier runtime start
 > ```text
 > runtime: my-runtime
 > file:    /path/to/runtime.py
-> server:  127.0.0.1:9090
+> server:  127.0.0.1:3522
 > ```
 
 By default, the runtime name, gRPC address and token are read from the profile.

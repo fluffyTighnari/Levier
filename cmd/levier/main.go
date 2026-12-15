@@ -637,6 +637,7 @@ func runServer(args []string) {
 		MCPCheck:           mcpChecks,
 		Runners:            runnerStore,
 		RunnerToken:        cfg.Runner.Token,
+		RuntimeToken:       cfg.Runtime.Token,
 		RunnerLeaseTTL:     cfg.Runner.LeaseTTL.Std(),
 		Workspace:          workspaceManager,
 		Revisions:          registry,

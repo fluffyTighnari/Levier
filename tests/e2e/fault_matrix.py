@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Levier — single-node MVP fault matrix.
+"""Levier — single-node fault matrix.
 
 Runs real Levier, real React Runtime, and the Counter App, then injects:
 
@@ -40,7 +40,7 @@ def _env(name: str, legacy: str, default: str = "") -> str:
     return os.environ.get(name) or os.environ.get(legacy) or default
 
 
-MW_URL = _env("LEVIER_URL", "MW_URL", "http://127.0.0.1:8080")
+MW_URL = _env("LEVIER_URL", "MW_URL", "http://127.0.0.1:3520")
 CONFIG = _env("LEVIER_CONFIG", "MIDDLEWARE_CONFIG", "levier.example.yaml")
 REACT_RUNTIME_CONFIG = os.environ.get("REACT_RUNTIME_CONFIG", "execution/react_runtime/react.example.yaml")
 REACT_RUNTIME_PYTHON = ROOT / os.environ.get("REACT_RUNTIME_PYTHON", "execution/react_runtime/.venv/bin/python")
@@ -306,7 +306,7 @@ def start_middleware() -> None:
 def start_react_runtime() -> None:
     env = {
         "PYTHONPATH": "execution/agent_core/src:execution/runtime_sdk/src:execution/react_runtime/src",
-        "LEVIER_MIDDLEWARE_ADDRESS": "127.0.0.1:9090",
+        "LEVIER_MIDDLEWARE_ADDRESS": "127.0.0.1:3522",
         "LEVIER_RUNTIME_INSTANCE_ID": "daemon-local-1",
         "LEVIER_RUNTIME_TOKEN": DAEMON_TOKEN,
     }

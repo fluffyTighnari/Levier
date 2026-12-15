@@ -9,6 +9,11 @@ export default defineConfig({
   root,
   base: "./",
   plugins: [react()],
+  server: {
+    host: "127.0.0.1",
+    port: 5174,
+    strictPort: true
+  },
   build: {
     outDir: "dist",
     emptyOutDir: true,

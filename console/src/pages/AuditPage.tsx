@@ -18,6 +18,8 @@ import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { formatDate, shortId } from "../lib/format";
+import { t } from "../i18n";
+
 
 export default function AuditPage() {
   const [action, setAction] = useState("");
@@ -51,7 +53,7 @@ export default function AuditPage() {
   const columns: Array<Column<AdminAuditEntry>> = [
     {
       id: "at",
-      label: "时间",
+      label: t("时间"),
       width: 180,
       render: (entry) => (
         <Typography variant="caption" className="mono">
@@ -61,13 +63,13 @@ export default function AuditPage() {
     },
     {
       id: "action",
-      label: "动作",
+      label: t("动作"),
       width: 190,
       render: (entry) => <Chip size="small" label={entry.action} />
     },
     {
       id: "actor",
-      label: "操作者",
+      label: t("操作者"),
       width: 160,
       render: (entry) => (
         <Stack spacing={0.25}>
@@ -80,7 +82,7 @@ export default function AuditPage() {
     },
     {
       id: "target",
-      label: "目标",
+      label: t("目标"),
       width: 230,
       render: (entry) => (
         <Stack spacing={0.25}>
@@ -95,7 +97,7 @@ export default function AuditPage() {
     },
     {
       id: "detail",
-      label: "详情",
+      label: t("详情"),
       width: 280,
       hideOnSmall: true,
       render: (entry) => (
@@ -125,8 +127,9 @@ export default function AuditPage() {
   return (
     <Box>
       <PageHeader
+        eyebrow="Admin actions"
         title="Audit"
-        description="持久化的管理员操作记录。高危写操作会记录动作、目标、操作者、来源 IP 和 request_id。"
+        description={t("持久化的管理员操作记录。高危写操作会记录动作、目标、操作者、来源 IP 和 request_id。")}
         actions={
           <Button
             variant="outlined"
@@ -135,14 +138,13 @@ export default function AuditPage() {
             onClick={audit.reload}
             disabled={audit.loading}
           >
-            刷新
-          </Button>
+            {t("刷新")}</Button>
         }
       />
 
       {audit.data ? <StaleNotice error={audit.error} onRetry={audit.reload} /> : null}
 
-      <Panel title="过滤" sx={{ mb: 2 }}>
+      <Panel title={t("过滤")} sx={{ mb: 2 }}>
         <Box
           sx={{
             display: "grid",
@@ -152,39 +154,39 @@ export default function AuditPage() {
         >
           <TextField
             size="small"
-            label="动作"
+            label={t("动作")}
             placeholder="app.status"
             value={action}
             onChange={(event) => setAction(event.target.value)}
           />
           <TextField
             size="small"
-            label="目标类型"
+            label={t("目标类型")}
             placeholder="app / runtime"
             value={targetType}
             onChange={(event) => setTargetType(event.target.value)}
           />
           <TextField
             size="small"
-            label="目标 ID"
+            label={t("目标 ID")}
             value={targetID}
             onChange={(event) => setTargetID(event.target.value)}
           />
           <TextField
             size="small"
-            label="操作者"
+            label={t("操作者")}
             value={actor}
             onChange={(event) => setActor(event.target.value)}
           />
         </Box>
       </Panel>
 
-      <Panel title="审计记录" subtitle={`${entries.length} 条`} disablePadding>
+      <Panel title={t("审计记录")} subtitle={t("{0} 条", [entries.length])} disablePadding>
         {notConfigured ? (
           <EmptyState
             icon={<FactCheckOutlined />}
-            title="审计日志未配置"
-            description="控制面没有启用持久化 audit store。"
+            title={t("审计日志未配置")}
+            description={t("控制面没有启用持久化 audit store。")}
           />
         ) : audit.loading && !audit.data ? (
           <LoadingState />
@@ -195,15 +197,15 @@ export default function AuditPage() {
         ) : entries.length === 0 ? (
           <EmptyState
             icon={<FactCheckOutlined />}
-            title="没有匹配的审计记录"
-            description="执行一次配置或运行操作后，这里会出现记录。"
+            title={t("没有匹配的审计记录")}
+            description={t("执行一次配置或运行操作后，这里会出现记录。")}
           />
         ) : (
           <DataTable
             columns={columns}
             rows={entries}
             getRowKey={(entry) => entry.id}
-            ariaLabel="审计记录"
+            ariaLabel={t("审计记录")}
             minWidth={1120}
           />
         )}

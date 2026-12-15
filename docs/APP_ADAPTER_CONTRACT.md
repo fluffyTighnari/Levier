@@ -14,7 +14,7 @@
 ```text
 HTTP API            /api/v1
 WebSocket protocol  2（服务端继续接受 v1）
-Python adapter      0.1.0
+Python adapter      1.0.0
 ```
 
 适配器启动时发送：
@@ -25,7 +25,7 @@ Python adapter      0.1.0
   "protocol": 2,
   "protocol_version": 2,
   "client": "levier-app-python",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "capabilities": [
     "tool_call_v2",
     "tool_progress",

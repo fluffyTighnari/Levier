@@ -56,10 +56,11 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 
 	runner, processes, err := store.Register(ctx, Registration{
 		RunnerID: "host-1",
-		Version:  "0.2.0",
+		Version:  "1.0.0",
 		Hostname: "localhost",
 		Specs: []Spec{
-			{Name: "counter", Kind: "app", SpecHash: "aaa"},
+			{Name: "counter", Kind: "app", AppID: "app_1", AppName: "counter-agent", SpecHash: "aaa"},
+			{Name: "worker", Kind: "process", SpecHash: "ccc"},
 			{Name: "echo", Kind: "runtime", RuntimeName: "echo1", SpecHash: "bbb"},
 		},
 	}, time.Minute)
@@ -69,11 +70,14 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 	if runner.RunnerID != "host-1" || !runner.Online {
 		t.Fatalf("runner = %+v", runner)
 	}
-	if len(processes) != 2 {
+	if len(processes) != 3 {
 		t.Fatalf("processes = %+v", processes)
 	}
 	if processes[1].RuntimeName != "echo1" {
 		t.Fatalf("runtime_name = %q, want echo1", processes[1].RuntimeName)
+	}
+	if processes[0].AppID != "app_1" || processes[0].AppName != "counter-agent" {
+		t.Fatalf("app binding = %+v", processes[0])
 	}
 	for _, process := range processes {
 		if process.DesiredState != DesiredStopped || process.ActualState != StateUnknown {
@@ -88,6 +92,7 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 	if started.DesiredState != DesiredRunning {
 		t.Fatalf("started = %+v", started)
 	}
+	desiredUpdatedAt := started.DesiredUpdatedAt
 
 	now := time.Now().UTC()
 	runner, processes, err = store.Heartbeat(ctx, Heartbeat{
@@ -100,7 +105,7 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Heartbeat() error = %v", err)
 	}
-	if len(processes) != 2 {
+	if len(processes) != 3 {
 		t.Fatalf("processes = %+v", processes)
 	}
 	var counter ManagedProcess
@@ -111,6 +116,10 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 	}
 	if counter.ActualState != StateRunning || counter.PID != 4321 || counter.DesiredState != DesiredRunning {
 		t.Fatalf("counter = %+v", counter)
+	}
+	if !counter.DesiredUpdatedAt.Equal(desiredUpdatedAt) {
+		t.Fatalf("heartbeat changed desired_updated_at: got %v want %v",
+			counter.DesiredUpdatedAt, desiredUpdatedAt)
 	}
 
 	if err := store.AppendLogs(ctx, "host-1", []LogInput{
@@ -132,7 +141,7 @@ func TestRunnerRegistrationHeartbeatAndLogs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListRunners() error = %v", err)
 	}
-	if len(runners) != 1 || runners[0].ProcessCount != 2 || runners[0].RunningProcesses != 1 {
+	if len(runners) != 1 || runners[0].ProcessCount != 3 || runners[0].RunningProcesses != 1 {
 		t.Fatalf("runners = %+v", runners)
 	}
 

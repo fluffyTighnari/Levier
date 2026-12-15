@@ -44,7 +44,9 @@ func (l *OSLauncher) Start(spec Spec, emit func(stream, line string, truncated b
 	}
 	cmd := exec.Command(spec.Command[0], spec.Command[1:]...)
 	cmd.Dir = spec.Cwd
-	cmd.Env = append(os.Environ(), envPairs(spec.Env)...)
+	env := append(os.Environ(), envPairs(spec.Env)...)
+	env = append(env, correlationEnv(spec)...)
+	cmd.Env = env
 	configureProcess(cmd)
 
 	stdout, err := cmd.StdoutPipe()
@@ -127,6 +129,27 @@ func envPairs(values map[string]string) []string {
 	pairs := make([]string, 0, len(values))
 	for key, value := range values {
 		pairs = append(pairs, key+"="+value)
+	}
+	return pairs
+}
+
+// correlationEnv tells a Levier App which runner and local spec launched it.
+// The values are non-secret; the control plane joins them to managed_processes.
+// Only kind: app processes carry an App identity; a generic process must never
+// be attributed to an App just because it happens to speak the SDK protocol.
+func correlationEnv(spec Spec) []string {
+	pairs := make([]string, 0, 3)
+	if spec.Kind != KindApp {
+		return pairs
+	}
+	if spec.RunnerID != "" && spec.Name != "" {
+		pairs = append(pairs,
+			"LEVIER_RUNNER_ID="+spec.RunnerID,
+			"LEVIER_SPEC_NAME="+spec.Name,
+		)
+	}
+	if spec.AppID != "" {
+		pairs = append(pairs, "LEVIER_APP_ID="+spec.AppID)
 	}
 	return pairs
 }

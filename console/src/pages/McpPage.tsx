@@ -35,6 +35,8 @@ import MCPCheckDialog from "../components/MCPCheckDialog";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
+import { t } from "../i18n";
+
 
 type MCPTransport = "stdio" | "sse" | "streamable_http";
 
@@ -98,7 +100,7 @@ export default function McpPage() {
       );
       setCheckResult(result);
     } catch (error) {
-      setCheckError(error instanceof Error ? error.message : "MCP 检查失败");
+      setCheckError(error instanceof Error ? error.message : t("MCP 检查失败"));
     } finally {
       setChecking("");
     }
@@ -131,7 +133,7 @@ export default function McpPage() {
       setSecretRefs(detail.secret_refs ?? []);
       setFormOpen(true);
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "读取 MCP 配置失败");
+      window.alert(error instanceof Error ? error.message : t("读取 MCP 配置失败"));
     } finally {
       setBusyServer("");
     }
@@ -140,18 +142,18 @@ export default function McpPage() {
   const saveServer = async () => {
     const name = form.name.trim();
     if (!name) {
-      setFormError("请输入 MCP Server 名称。");
+      setFormError(t("请输入 MCP Server 名称。"));
       return;
     }
     let config: unknown;
     try {
       config = JSON.parse(form.config);
     } catch {
-      setFormError("Config 必须是合法 JSON。");
+      setFormError(t("Config 必须是合法 JSON。"));
       return;
     }
     if (!config || typeof config !== "object" || Array.isArray(config)) {
-      setFormError("Config 必须是 JSON object。");
+      setFormError(t("Config 必须是 JSON object。"));
       return;
     }
     setSaving(true);
@@ -166,14 +168,14 @@ export default function McpPage() {
       setFormOpen(false);
       servers.reload();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "保存 MCP Server 失败");
+      setFormError(error instanceof Error ? error.message : t("保存 MCP Server 失败"));
     } finally {
       setSaving(false);
     }
   };
 
   const remove = async (server: MCPServerView) => {
-    if (!window.confirm(`删除 MCP Server ${server.name}？`)) {
+    if (!window.confirm(t("删除 MCP Server {0}？", [server.name]))) {
       return;
     }
     setBusyServer(server.name);
@@ -182,18 +184,18 @@ export default function McpPage() {
       servers.reload();
     } catch (error) {
       if (error instanceof ApiError && error.code === "MCP_IN_USE") {
-        if (window.confirm("该 MCP Server 仍被 App 引用。强制删除并解除引用？")) {
+        if (window.confirm(t("该 MCP Server 仍被 App 引用。强制删除并解除引用？"))) {
           try {
             await deleteJSON(`/admin/mcp/${encodeURIComponent(server.name)}?force=true`);
             servers.reload();
             return;
           } catch (forceError) {
-            window.alert(forceError instanceof Error ? forceError.message : "强制删除失败");
+            window.alert(forceError instanceof Error ? forceError.message : t("强制删除失败"));
             return;
           }
         }
       } else {
-        window.alert(error instanceof Error ? error.message : "删除 MCP Server 失败");
+        window.alert(error instanceof Error ? error.message : t("删除 MCP Server 失败"));
       }
     } finally {
       setBusyServer("");
@@ -203,7 +205,7 @@ export default function McpPage() {
   const columns: Array<Column<MCPServerView>> = [
     {
       id: "name",
-      label: "名称",
+      label: t("名称"),
       width: 180,
       render: (server) => (
         <Typography variant="body2" className="mono" sx={{ fontWeight: 500 }}>
@@ -224,8 +226,7 @@ export default function McpPage() {
       render: (server) =>
         server.allowed_tools.length === 0 ? (
           <Typography variant="caption" color="text.secondary">
-            全部
-          </Typography>
+            {t("全部")}</Typography>
         ) : (
           <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
             {server.allowed_tools.map((tool) => (
@@ -254,7 +255,7 @@ export default function McpPage() {
     },
     {
       id: "check",
-      label: "检查",
+      label: t("检查"),
       width: 120,
       render: (server) => (
         <Button
@@ -264,36 +265,36 @@ export default function McpPage() {
           disabled={checking === server.name}
           onClick={() => void check(server)}
         >
-          {checking === server.name ? "检查中…" : "测试"}
+          {checking === server.name ? t("检查中…") : t("测试")}
         </Button>
       )
     },
     {
       id: "actions",
-      label: "操作",
+      label: t("操作"),
       width: 110,
       render: (server) => (
         <Stack direction="row" spacing={0.5}>
-          <Tooltip title="编辑 MCP Server">
+          <Tooltip title={t("编辑 MCP Server")}>
             <span>
               <IconButton
                 size="small"
                 disabled={busyServer === server.name}
                 onClick={() => void openEdit(server)}
-                aria-label={`编辑 MCP ${server.name}`}
+                aria-label={t("编辑 MCP {0}", [server.name])}
               >
                 <EditOutlined fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
-          <Tooltip title="删除 MCP Server">
+          <Tooltip title={t("删除 MCP Server")}>
             <span>
               <IconButton
                 size="small"
                 color="error"
                 disabled={busyServer === server.name}
                 onClick={() => void remove(server)}
-                aria-label={`删除 MCP ${server.name}`}
+                aria-label={t("删除 MCP {0}", [server.name])}
               >
                 <DeleteOutlineOutlined fontSize="small" />
               </IconButton>
@@ -307,8 +308,9 @@ export default function McpPage() {
   return (
     <Box>
       <PageHeader
+        eyebrow="Server directory"
         title="MCP"
-        description="MCP Server 目录、配置和连通性测试。测试会通过共享 MCP Runtime 打开临时会话并列工具，不调用任何工具。"
+        description={t("MCP Server 目录、配置和连通性测试。测试会通过共享 MCP Runtime 打开临时会话并列工具，不调用任何工具。")}
         actions={
           <Stack direction="row" spacing={1}>
             <Button
@@ -317,8 +319,7 @@ export default function McpPage() {
               startIcon={<AddOutlined />}
               onClick={openCreate}
             >
-              添加 MCP
-            </Button>
+              {t("添加 MCP")}</Button>
             <Button
               variant="outlined"
               size="small"
@@ -326,8 +327,7 @@ export default function McpPage() {
               onClick={servers.reload}
               disabled={servers.loading}
             >
-              刷新
-            </Button>
+              {t("刷新")}</Button>
           </Stack>
         }
       />
@@ -337,8 +337,8 @@ export default function McpPage() {
       {unavailable ? (
         <EmptyState
           icon={<ExtensionOutlined />}
-          title="MCP 检查未配置"
-          description="控制面需要 mcp.runtime_addr（或 LEVIER_MCP_RUNTIME_ADDR）指向运行中的 MCP Runtime。"
+          title={t("MCP 检查未配置")}
+          description={t("控制面需要 mcp.runtime_addr（或 LEVIER_MCP_RUNTIME_ADDR）指向运行中的 MCP Runtime。")}
         />
       ) : servers.error && !servers.data ? (
         <ErrorState error={servers.error} onRetry={servers.reload} />
@@ -347,12 +347,12 @@ export default function McpPage() {
           <LoadingState />
         </Panel>
       ) : (
-        <Panel title="MCP Server" subtitle={`${rows.length} 个`} disablePadding>
+        <Panel title="MCP Server" subtitle={t("{0} 个", [rows.length])} disablePadding>
           {rows.length === 0 ? (
             <EmptyState
               icon={<ExtensionOutlined />}
-              title="还没有 MCP Server"
-              description="点击“添加 MCP”注册第一个 Server。"
+              title={t("还没有 MCP Server")}
+              description={t("点击“添加 MCP”注册第一个 Server。")}
             />
           ) : (
             <DataTable
@@ -367,14 +367,14 @@ export default function McpPage() {
 
       <Dialog open={formOpen} onClose={() => setFormOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>
-          {editing ? `编辑 MCP Server · ${editingName}` : "添加 MCP Server"}
+          {editing ? t("编辑 MCP Server · {0}", [editingName]) : t("添加 MCP Server")}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
               autoFocus
               fullWidth
-              label="名称"
+              label={t("名称")}
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
               disabled={editing || saving}
@@ -402,7 +402,7 @@ export default function McpPage() {
               value={form.config}
               onChange={(event) => setForm({ ...form, config: event.target.value })}
               disabled={saving}
-              helperText="使用 ${secret:name} 占位符引用 secret，不要直接写入密钥。"
+              helperText={t("使用 ${secret:name} 占位符引用 secret，不要直接写入密钥。")}
               slotProps={{ htmlInput: { style: { fontFamily: "Roboto Mono, ui-monospace, monospace" } } }}
             />
             <TextField
@@ -411,7 +411,7 @@ export default function McpPage() {
               value={form.allowedTools}
               onChange={(event) => setForm({ ...form, allowedTools: event.target.value })}
               disabled={saving}
-              helperText="逗号分隔；留空表示允许全部工具。"
+              helperText={t("逗号分隔；留空表示允许全部工具。")}
             />
             {editing && secretRefs.length > 0 ? (
               <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
@@ -427,16 +427,16 @@ export default function McpPage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setFormOpen(false)}>取消</Button>
+          <Button onClick={() => setFormOpen(false)}>{t("取消")}</Button>
           <Button variant="contained" disabled={saving} onClick={() => void saveServer()}>
-            {saving ? "保存中…" : "保存"}
+            {saving ? t("保存中…") : t("保存")}
           </Button>
         </DialogActions>
       </Dialog>
 
       <MCPCheckDialog
         open={dialogOpen}
-        title={selected ? `MCP 检查：${selected.name}` : "MCP 检查"}
+        title={selected ? t("MCP 检查：{0}", [selected.name]) : t("MCP 检查")}
         loading={Boolean(checking)}
         error={checkError}
         result={checkResult}

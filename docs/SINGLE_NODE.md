@@ -1,6 +1,6 @@
-<!-- Levier — single-node MVP guide. -->
+<!-- Levier — single-node deployment guide. -->
 
-# 单机 MVP 指南
+# 单节点部署与验收
 
 这份文档只描述**现在能稳定演示和验收**的最小形态。
 它不是生产部署手册，也不覆盖并发、HA、sandbox 或 longterm。
@@ -15,7 +15,7 @@
 runtime = normal
 ```
 
-MVP 必须做到：
+当前发布必须做到：
 
 ```text
 Run 能创建、排队、调度、完成
@@ -26,7 +26,7 @@ React Runtime 断线后 Run 能重排
 MW 重启后 queued/active Run 能恢复
 ```
 
-MVP 不承诺：
+当前发布不承诺：
 
 ```text
 工具 exactly-once
@@ -98,14 +98,14 @@ pg_ctl -D /opt/homebrew/var/postgresql@16 -o "-p 5433" start
 ```
 
 如果使用 5433，把 `.env` 的 DSN 改成 `:5433`。
-`tests/e2e/mvp_demo.sh` 会先跑迁移，连不上数据库会直接失败并指向迁移日志。
+`tests/e2e/demo.sh` 会先跑迁移，连不上数据库会直接失败并指向迁移日志。
 
 ## 4. 运行
 
 ### 4.1 echo：不依赖模型
 
 ```sh
-make mvp-demo
+make demo
 ```
 
 验证：
@@ -116,7 +116,7 @@ React Runtime 连接
 App init + SDK 工具注册 + WS 连接
 提交 echo Run
 Run completed
-MESSAGE_COMPLETED 内容为 hello mvp
+MESSAGE_COMPLETED 内容为 hello demo
 ```
 
 ### 4.2 故障矩阵
@@ -140,7 +140,7 @@ App 断线 → 工具调用失败 → App 重启后新 Run 完成
 ### 4.3 react：真实模型 + 本地工具
 
 ```sh
-make mvp-demo-react
+make demo-react
 ```
 
 验证：
@@ -163,12 +163,12 @@ events: 16
 tool_calls: begin=3 end=3
 errors: 0
 final_message: The final counter value is **5**...
-mvp-demo: PASS
+demo: PASS
 ```
 
 ## 5. 脚本做了什么
 
-`tests/e2e/mvp_demo.sh`：
+`tests/e2e/demo.sh`：
 
 ```text
 1. 读取 .env.local / .env
@@ -189,7 +189,7 @@ mvp-demo: PASS
 临时输出：
 
 ```text
-data/mvp-demo/<时间>-<mode>/
+data/demo/<时间>-<mode>/
   middleware.log
   react-runtime.log
   serve.log
@@ -205,8 +205,8 @@ data/mvp-demo/<时间>-<mode>/
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `LEVIER_DATABASE_URL is required` | 没 source `.env` | `cp -n .env.example .env` 后重跑 |
-| 迁移失败 | PostgreSQL 未启动或端口不对 | 看 `data/mvp-demo/.../migrate.log` |
-| `already serving` | 8080 上还有旧 MW | 停掉旧进程或改 `LEVIER_URL` |
+| 迁移失败 | PostgreSQL 未启动或端口不对 | 看 `data/demo/.../migrate.log` |
+| `already serving` | 3520 上还有旧 MW | 停掉旧进程或改 `LEVIER_URL` |
 | App did not start serving | app init/注册/WS 失败 | 看 `serve.log`、`serve.err` |
 | react 模式失败 | 没有有效 `DEEPSEEK_API_KEY` | 设置 key 或先用 echo 模式 |
 | Run failed | 模型/工具错误 | 看 `summary.txt` 和 `middleware.log` |

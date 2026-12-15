@@ -53,7 +53,7 @@ in the user config directory.
 > ```text
 > ready: counter-agent
 > app:     app_01...
-> server:  http://127.0.0.1:8080
+> server:  http://127.0.0.1:3520
 > runtime: react1
 > next:
 >   levier dev            # serve this project's tools
@@ -102,7 +102,7 @@ LEVIER_APP_MCP_REFS
 > [!OUTPUT]
 > ```text
 > app:     /path/to/app.py
-> server:  http://127.0.0.1:8080
+> server:  http://127.0.0.1:3520
 > ```
 
 The process must keep running; tool handlers execute inside the App process.

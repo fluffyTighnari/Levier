@@ -199,7 +199,7 @@ internal/testing/testutil/fakedaemon
 ```sh
 make daemon-check
 # 或
-levier daemon check --grpc 127.0.0.1:9090 --server http://127.0.0.1:8080
+levier daemon check --grpc 127.0.0.1:3522 --server http://127.0.0.1:3520
 ```
 
 它会：

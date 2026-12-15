@@ -22,7 +22,7 @@ func TestLoadConfigAndSpecHash(t *testing.T) {
 	cwd := t.TempDir()
 	path := writeRunnerConfig(t, `
 runner_id: "host-1"
-server: "http://127.0.0.1:8080"
+server: "http://127.0.0.1:3520"
 token: "runner-token"
 interval: "1s"
 sandbox:
@@ -39,7 +39,7 @@ specs:
     command: ["python", "app.py"]
     cwd: "`+strings.ReplaceAll(cwd, "\\", "/")+`"
     env:
-      LEVIER_SERVER: "http://127.0.0.1:8080"
+      LEVIER_SERVER: "http://127.0.0.1:3520"
     stop_timeout: "3s"
     restart: "on-failure"
     restart_backoff: "2s"
@@ -91,11 +91,53 @@ specs:
 	}
 }
 
+func TestResolveTokenFileAndAppRoots(t *testing.T) {
+	dir := t.TempDir()
+	tokenPath := filepath.Join(dir, "runner_token")
+	if err := os.WriteFile(tokenPath, []byte("file-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	appsRoot := filepath.Join(dir, "apps")
+	if err := os.MkdirAll(appsRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(dir, "runner.yaml")
+	body := `
+runner_id: "host-1"
+server: "http://127.0.0.1:3520"
+token_file: "./runner_token"
+app_roots:
+  - "./apps"
+specs:
+  - name: "counter"
+    kind: "app"
+    command: ["python", "app.py"]
+    cwd: "` + strings.ReplaceAll(appsRoot, "\\", "/") + `"
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	cfg, err := LoadConfig("runner.yaml")
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v", err)
+	}
+	if len(cfg.AppRoots) != 1 || cfg.AppRoots[0] != appsRoot {
+		t.Fatalf("app roots = %v, want %q", cfg.AppRoots, appsRoot)
+	}
+	if err := cfg.ResolveToken(); err != nil {
+		t.Fatalf("ResolveToken() error = %v", err)
+	}
+	if cfg.Token != "file-token" {
+		t.Fatalf("token = %q", cfg.Token)
+	}
+}
+
 func TestLoadConfigRejectsMissingTokenAndDuplicateSpecs(t *testing.T) {
 	cwd := t.TempDir()
 	cwdYAML := strings.ReplaceAll(cwd, "\\", "/")
 	base := `
-server: "http://127.0.0.1:8080"
+server: "http://127.0.0.1:3520"
 specs:
   - name: "counter"
     kind: "app"

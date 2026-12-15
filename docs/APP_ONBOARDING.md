@@ -34,7 +34,7 @@ export LEVIER_ADMIN_TOKEN=admin-change-me
 
 levier app init \
   --name counter-agent \
-  --server http://127.0.0.1:8080 \
+  --server http://127.0.0.1:3520 \
   --credentials-out ./data/agent/credentials.json
 ```
 
@@ -54,6 +54,13 @@ levier app init \
 
 The credentials file is 0600. The App API key is separate from any model
 provider key.
+
+For a project supervised by `levier runner`, use `levier init` instead of
+`app init --credentials-out`. Add `--credentials-out .levier/credentials.json`
+when you want a project-local, portable locator; `levier init` records the
+`app_id` in `.levier.json`. The Console's App initialization task always writes
+project-relative credentials. `kind: app` preflight uses that locator to verify
+the App/server before starting the process.
 
 ## 3. Register local tools
 

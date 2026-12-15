@@ -32,3 +32,10 @@ docs
 tests
 **/tests
 .github
+
+# Local scratch data, generated bundles and binaries
+temp
+internal/console/dist
+console/dist
+console/design
+*.exe

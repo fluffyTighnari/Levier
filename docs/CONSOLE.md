@@ -17,7 +17,7 @@
 
 ```text
 Browser（局域网）
-   │  http://<host>:3000
+   │  http://<host>:3521
    ▼
 levier console（SPA + 很薄的代理，独立端口）
    │  服务端注入 Admin 凭据；浏览器看不到
@@ -77,14 +77,14 @@ levier serve（控制面，Admin API 只监听本机/内部网络）
 
 ### M1 可看的控制台（只读骨架）
 
-**结果**：局域网打开 `http://<host>:3000`，能看到健康、App、Runtime、Run；不能写。
+**结果**：局域网打开 `http://<host>:3521`，能看到健康、App、Runtime、Run；不能写。
 
 #### M1.1 `levier console` 代理
 
 **改动**
 
 - 新增 `cmd/levier/console.go`、`internal/console/`。
-- `levier console --listen 0.0.0.0:3000 --upstream http://127.0.0.1:8080 --admin-token-file PATH`。
+- `levier console --listen 0.0.0.0:3521 --upstream http://127.0.0.1:3520 --admin-token-file PATH`。
 - 代理 `/admin/*`、`/api/v1/*`、`/status`、`/healthz`、`/readyz`、`/metrics`。
 - 服务端注入 `Authorization: Bearer <admin token>`。
 - 剥离客户端传入的 `Authorization`、`X-Console-*`。
@@ -400,7 +400,7 @@ cd console && npm test
 **已实现**
 
 - 新增 `cmd/levier/runner.go`、`internal/runner/`、`internal/state/runnerstore/`。
-- `levier runner --config runner.yaml --server http://127.0.0.1:8080 --token-file PATH`。
+- `levier runner --config runner.yaml --server http://127.0.0.1:3520 --token-file PATH`。
 - 迁移 `0028_runners.sql`：runner 注册、版本、主机、能力、心跳租约。
 - API：`POST /runner/register`、`POST /runner/{id}/heartbeat`、`GET /admin/runners`。
 - Runner 端点使用独立的 `runner.token` / `LEVIER_RUNNER_TOKEN`，与 Admin token 分离；Console 代理不转发 `/runner/*`。
@@ -467,15 +467,22 @@ go test ./internal/state/runnerstore -run TestRunner
 
 **已实现**
 
-- `runner.yaml` 同时支持 `kind: app` 和 `kind: runtime` 规格。
+- `runner.yaml` 支持 `kind: app`、`kind: runtime` 和 `kind: process` 规格。
+- `kind: app` 先在宿主机做预检：读取 `.levier.json` 和 credentials，核对 App/server；
+  缺 locator、server 不一致或重复 `app_id` 时显示 `blocked`/待初始化，不启动进程。
+  普通脚本使用 `kind: process`，不会被误显示为 App。
+- Runner 为 App 注入 `LEVIER_RUNNER_ID` / `LEVIER_SPEC_NAME` / `LEVIER_APP_ID`；
+  App WebSocket hello 回传 runner/spec，Runners 页面显示“App 已连接/App 未连接”和连接
+  来源，而不是把进程 `running` 当成 App 在线。
 - 页面启动 App → App 自己按规格连接控制面 WebSocket → Apps 页显示在线、工具清单出现。
 - 页面停止 App → WS 断开，probe 的 `app.connected` 变红。
 - Runner 不代理 App WS 或 Runtime gRPC；它只负责进程生命周期。
 
 **验收**
 
-- `examples/counter_agent/app.py` 可作为 App 规格；需要提供 `LEVIER_CREDENTIALS` 和 `LEVIER_SERVER`。
-- 启动后 Apps 页在线；停止后 probe 显示本地工具 App 未连接。
+- `examples/counter_agent` 先执行 `levier init`，再作为 `kind: app` 规格启动；
+  Apps 页在线；停止后 probe 显示本地工具 App 未连接。
+- 未初始化的 App 目录显示 `blocked`，Console 能看到缺失 `.levier.json` 的原因。
 
 **配置示例**
 
@@ -763,7 +770,7 @@ cd console && npm run typecheck && npm run test && npm run build
   - 非 root `65534:65534`，只读 rootfs，`/tmp` tmpfs。
   - `cap-drop ALL`、`no-new-privileges`、`ipc none`。
   - 512 MiB、1 CPU、256 PIDs。
-  - 只加入 Compose 的 `levier-mvp_default` 网络，出站连接 Gateway，无 inbound 端口。
+  - 只加入 Compose 的 `levier_default` 网络，出站连接 Gateway，无 inbound 端口。
 - 运行时进程环境：
   - `LEVIER_MIDDLEWARE_ADDRESS`、`LEVIER_RUNTIME_TOKEN`、`LEVIER_RUNTIME_NAME`、
     `LEVIER_RUNTIME_INSTANCE_ID`、`LEVIER_RUNTIME_MAX_CONCURRENT_RUNS`。
@@ -773,7 +780,7 @@ cd console && npm run typecheck && npm run test && npm run build
   - 新增 `docker-socket-proxy`，只开放 containers/images/volumes/networks 和
     POST/DELETE，不开放 exec/build。
   - `levier` 通过 `tcp://docker-socket-proxy:2375` 访问 Docker。
-  - 托管 Runtime 使用 `levier-mvp-react-runtime:latest` 作为基础镜像。
+  - 托管 Runtime 使用 `levier-react-runtime:latest` 作为基础镜像。
 - Admin API：
   - `GET /admin/runtimes/{name}/container`
   - `POST /admin/runtimes/{name}/container/start`
@@ -1363,7 +1370,7 @@ go test ./internal/ops/assistant -run TestSuggestDiff
   - `start.ps1`：Windows PowerShell 5.1+。
 - 默认流程：
   1. 检查 Docker、Compose、curl、Compose 文件。
-  2. 检查 `3000/8080/9090/9091` 端口；已有 console 时跳过，支持幂等重启。
+  2. 检查 `3520/3521/3522/3523` 端口；已有 console 时跳过，支持幂等重启。
   3. 创建 `data/` 目录。
   4. 生成或补齐 `.env`：
      - `POSTGRES_PASSWORD`
@@ -1374,7 +1381,7 @@ go test ./internal/ops/assistant -run TestSuggestDiff
      - 不覆盖已有值，不打印 secret。
      - 已有 `pgdata` 时保留原数据库密码；不匹配则拒绝启动。
   5. 仅在镜像缺失或显式 `--build` 时构建。
-  6. `docker compose up -d --wait`，然后等待 `http://127.0.0.1:3000/readyz`。
+  6. `docker compose up -d --wait`，然后等待 `http://127.0.0.1:3521/readyz`。
   7. 可选 `--demo` 初始化 counter-agent 并启动 agent 容器。
   8. 可选 `--mode host` 启动宿主机 `levier runner`。
   9. 打开浏览器并打印下一步；`--no-open` 可关闭。
@@ -1631,7 +1638,7 @@ make lint
 
 ```sh
 ./start.sh
-# 打开 http://<host>:3000
+# 打开 http://<host>:3521
 # 看到所有 App / Runtime / Run
 # 点开一个 Run，定位失败步骤
 # 不需要敲任何 CLI

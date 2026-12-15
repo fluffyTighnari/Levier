@@ -14,6 +14,8 @@ import {
 import type { AdminRuntimeRevisionDiffFile, AdminRuntimeRevisionDiffResponse } from "../api/types";
 import { EmptyState, ErrorState, LoadingState } from "./AsyncState";
 import { colors } from "../theme";
+import { t } from "../i18n";
+
 
 interface RevisionDiffDialogProps {
   open: boolean;
@@ -38,11 +40,11 @@ function statusColor(status: AdminRuntimeRevisionDiffFile["status"]) {
 function statusText(status: AdminRuntimeRevisionDiffFile["status"]) {
   switch (status) {
     case "added":
-      return "新增";
+      return t("新增");
     case "removed":
-      return "删除";
+      return t("删除");
     default:
-      return "修改";
+      return t("修改");
   }
 }
 
@@ -98,25 +100,25 @@ export default function RevisionDiffDialog({
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers>
-        {loading ? <LoadingState label="正在生成差异…" /> : null}
-        {!loading && error ? <ErrorState title="差异生成失败" error={new Error(error)} /> : null}
+        {loading ? <LoadingState label={t("正在生成差异…")} /> : null}
+        {!loading && error ? <ErrorState title={t("差异生成失败")} error={new Error(error)} /> : null}
         {!loading && !error && diff ? (
           diff.files.length === 0 ? (
-            <EmptyState title="没有差异" description="目标版本与对比对象内容一致。" />
+            <EmptyState title={t("没有差异")} description={t("目标版本与对比对象内容一致。")} />
           ) : (
             <Stack spacing={2}>
               <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-                <Chip size="small" label={`文件 ${diff.files.length}`} />
+                <Chip size="small" label={t("文件 {0}", [diff.files.length])} />
                 <Chip size="small" color="success" variant="outlined" label={`+${diff.additions}`} />
                 <Chip size="small" color="error" variant="outlined" label={`-${diff.deletions}`} />
                 {diff.from_revision_id ? (
-                  <Chip size="small" variant="outlined" label={`对比 ${diff.from_revision_id}`} />
+                  <Chip size="small" variant="outlined" label={t("对比 {0}", [diff.from_revision_id])} />
                 ) : (
-                  <Chip size="small" variant="outlined" label="对比当前工作区" />
+                  <Chip size="small" variant="outlined" label={t("对比当前工作区")} />
                 )}
               </Stack>
               {diff.truncated ? (
-                <Alert severity="warning">差异过大，尾部内容已截断。</Alert>
+                <Alert severity="warning">{t("差异过大，尾部内容已截断。")}</Alert>
               ) : null}
               {diff.files.map((file) => (
                 <Box key={file.path}>
@@ -137,10 +139,10 @@ export default function RevisionDiffDialog({
                     <Typography variant="caption" color="text.secondary">
                       +{file.additions} / -{file.deletions}
                     </Typography>
-                    {file.truncated ? <Chip size="small" label="截断" color="warning" /> : null}
+                    {file.truncated ? <Chip size="small" label={t("截断")} color="warning" /> : null}
                   </Stack>
                   {file.binary ? (
-                    <Alert severity="info">二进制或过大文件，未生成文本 diff。</Alert>
+                    <Alert severity="info">{t("二进制或过大文件，未生成文本 diff。")}</Alert>
                   ) : (
                     <PatchView patch={file.patch ?? ""} />
                   )}
@@ -151,7 +153,7 @@ export default function RevisionDiffDialog({
         ) : null}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>关闭</Button>
+        <Button onClick={onClose}>{t("关闭")}</Button>
       </DialogActions>
     </Dialog>
   );

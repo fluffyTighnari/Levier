@@ -77,6 +77,8 @@ type AppConnection struct {
 	AppID           string            `json:"app_id"`
 	TenantID        string            `json:"tenant_id"`
 	GatewayID       string            `json:"gateway_id"`
+	RunnerID        string            `json:"runner_id,omitempty"`
+	SpecName        string            `json:"spec_name,omitempty"`
 	ConnectionEpoch int64             `json:"connection_epoch"`
 	ProtocolVersion int               `json:"protocol_version"`
 	Capabilities    map[string]string `json:"capabilities,omitempty"`

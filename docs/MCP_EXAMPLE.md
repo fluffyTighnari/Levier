@@ -130,7 +130,7 @@ mcp-echo   stdio
 ```powershell
 levier app init `
   --name mcp-demo `
-  --server http://127.0.0.1:8080 `
+  --server http://127.0.0.1:3520 `
   --admin-token admin-change-me `
   --credentials-out .\data\mcp-demo.json `
   --mcp-ref mcp-echo
@@ -202,7 +202,7 @@ profile 或环境变量取地址。Compose 内置 React Runtime 已注入：
 LEVIER_MCP_RUNTIME_SOCKET=/run/levier/mcp.sock
 ```
 
-宿主机上的 Runtime 使用 `levier up` 写入的 `tcp://127.0.0.1:9091`。
+宿主机上的 Runtime 使用 `levier up` 写入的 `tcp://127.0.0.1:3523`。
 
 如果 React Runtime 还是旧镜像，先重建：
 

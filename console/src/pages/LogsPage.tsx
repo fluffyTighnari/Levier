@@ -24,6 +24,8 @@ import { useApi } from "../hooks/useApi";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { formatTimestampSeconds, shortId } from "../lib/format";
 import { colors } from "../theme";
+import { t } from "../i18n";
+
 
 const LEVEL_STYLES: Record<string, { color: string; background: string }> = {
   debug: { color: "#5f5a66", background: "rgba(95, 90, 102, 0.08)" },
@@ -94,7 +96,7 @@ function LogRow({ entry }: { entry: LogEntry }) {
             </Tooltip>
           ) : null}
         </Stack>
-        <JsonDisclosure value={attrs} label="查看字段" />
+        <JsonDisclosure value={attrs} label={t("查看字段")} />
       </Box>
     </Box>
   );
@@ -126,8 +128,9 @@ export default function LogsPage() {
   return (
     <Box>
       <PageHeader
+        eyebrow="Platform log ring"
         title="Logs"
-        description="控制面结构化日志环（最近 10,000 行，服务端已脱敏）。每 5 秒自动刷新。"
+        description={t("控制面结构化日志环（最近 10,000 行，服务端已脱敏）。每 5 秒自动刷新。")}
         actions={
           <Button
             variant="outlined"
@@ -136,25 +139,24 @@ export default function LogsPage() {
             onClick={logs.reload}
             disabled={logs.loading}
           >
-            刷新
-          </Button>
+            {t("刷新")}</Button>
         }
       />
 
       <Panel
-        title="平台日志"
-        subtitle={logs.data ? `显示 ${entries.length} 条` : "正在读取"}
+        title={t("平台日志")}
+        subtitle={logs.data ? t("显示 {0} 条", [entries.length]) : t("正在读取")}
         action={
           <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
             <FormControl size="small" sx={{ minWidth: 130 }}>
-              <InputLabel id="log-level-label">级别</InputLabel>
+              <InputLabel id="log-level-label">{t("级别")}</InputLabel>
               <Select
                 labelId="log-level-label"
                 value={level}
-                label="级别"
+                label={t("级别")}
                 onChange={(event) => setLevel(String(event.target.value))}
               >
-                <MenuItem value="">全部级别</MenuItem>
+                <MenuItem value="">{t("全部级别")}</MenuItem>
                 <MenuItem value="debug">DEBUG</MenuItem>
                 <MenuItem value="info">INFO</MenuItem>
                 <MenuItem value="warn">WARN</MenuItem>
@@ -164,7 +166,7 @@ export default function LogsPage() {
             <TextField
               value={runID}
               onChange={(event) => setRunID(event.target.value)}
-              placeholder="按 run_id 过滤"
+              placeholder={t("按 run_id 过滤")}
               size="small"
               sx={{ width: { xs: "100%", sm: 220 } }}
               slotProps={{
@@ -185,8 +187,8 @@ export default function LogsPage() {
         {notConfigured ? (
           <EmptyState
             icon={<ArticleOutlined />}
-            title="当前部署没有平台日志环"
-            description="控制面启动时会创建有界结构化日志环；独立角色或旧版本可能不提供这个接口。"
+            title={t("当前部署没有平台日志环")}
+            description={t("控制面启动时会创建有界结构化日志环；独立角色或旧版本可能不提供这个接口。")}
           />
         ) : logs.error && !logs.data ? (
           <Box sx={{ p: 2 }}>
@@ -197,11 +199,11 @@ export default function LogsPage() {
         ) : entries.length === 0 ? (
           <EmptyState
             icon={<ArticleOutlined />}
-            title={hasFilter ? "没有匹配的日志" : "还没有日志"}
+            title={hasFilter ? t("没有匹配的日志") : t("还没有日志")}
             description={
               hasFilter
-                ? "换一个级别或 run_id。清除筛选可以查看全部日志。"
-                : "控制面写入日志后，这里会显示最近的记录。"
+                ? t("换一个级别或 run_id。清除筛选可以查看全部日志。")
+                : t("控制面写入日志后，这里会显示最近的记录。")
             }
             action={
               hasFilter ? (
@@ -213,8 +215,7 @@ export default function LogsPage() {
                     setRunID("");
                   }}
                 >
-                  清除筛选
-                </Button>
+                  {t("清除筛选")}</Button>
               ) : undefined
             }
           />

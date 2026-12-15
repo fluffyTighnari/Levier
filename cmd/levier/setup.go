@@ -89,7 +89,7 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 		profile.MiddlewareAddress = value
 	} else if profile.Server != "" {
 		if parsed, err := url.Parse(profile.Server); err == nil && parsed.Hostname() != "" {
-			profile.MiddlewareAddress = net.JoinHostPort(parsed.Hostname(), "9090")
+			profile.MiddlewareAddress = net.JoinHostPort(parsed.Hostname(), "3522")
 		}
 	}
 	if value := strings.TrimSpace(*runtimeToken); value != "" {

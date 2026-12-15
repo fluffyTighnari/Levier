@@ -64,12 +64,12 @@ wheels = [
 
 [[package]]
 name = "levier-agent-core"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "../agent_core" }
 
 [[package]]
 name = "levier-runtime"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "../runtime_sdk" }
 dependencies = [
     { name = "grpcio" },
@@ -86,7 +86,7 @@ requires-dist = [
 
 [[package]]
 name = "levier-react-runtime"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "grpcio" },

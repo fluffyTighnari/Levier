@@ -49,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
             if default_endpoint.startswith("tcp://")
             else _first_env("LEVIER_MCP_ADDR", "MCP_RUNTIME_ADDR") or ""
         ),
-        help="TCP listen address, for example 127.0.0.1:9091",
+        help="TCP listen address, for example 127.0.0.1:3523",
     )
     parser.add_argument(
         "--stdio",
@@ -94,7 +94,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tcp_address = socket_path
         socket_path = ""
     if not socket_path and not tcp_address and os.name == "nt":
-        tcp_address = "127.0.0.1:9091"
+        tcp_address = "127.0.0.1:3523"
         socket_path = ""
     server = McpRuntimeServer(
         manager,

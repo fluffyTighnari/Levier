@@ -70,6 +70,9 @@ func TestProviderListAndUpsert(t *testing.T) {
 }
 
 func TestProviderRequiresAdminToken(t *testing.T) {
+	t.Setenv("LEVIER_HOME", t.TempDir())
+	t.Setenv("LEVIER_ADMIN_TOKEN", "")
+	t.Setenv("LEVIER_SERVER", "")
 	var stdout, stderr bytes.Buffer
 	if code := runProviderList(nil, &stdout, &stderr); code != 2 {
 		t.Fatalf("provider list without admin = %d, want 2", code)

@@ -43,9 +43,9 @@ services:
     command:
       - "console"
       - "--listen"
-      - "0.0.0.0:3000"
+      - "0.0.0.0:3521"
       - "--upstream"
-      - "http://levier:8080"
+      - "http://levier:3520"
       - "--admin-token-file"
       - "/run/secrets/levier_admin_token"
     volumes:

@@ -53,6 +53,10 @@ const (
 	CodeRunnerNotFound               Code = "RUNNER_NOT_FOUND"
 	CodeProcessNotFound              Code = "PROCESS_NOT_FOUND"
 	CodeSandboxTaskNotFound          Code = "SANDBOX_TASK_NOT_FOUND"
+	CodeAppInitTaskNotFound          Code = "APP_INIT_TASK_NOT_FOUND"
+	CodeAppInitTaskNotReady          Code = "APP_INIT_TASK_NOT_READY"
+	CodeRuntimeEnvTaskNotFound       Code = "RUNTIME_ENV_TASK_NOT_FOUND"
+	CodeRuntimeInitTaskNotFound      Code = "RUNTIME_INIT_TASK_NOT_FOUND"
 	CodeRuntimeRevisionNotFound      Code = "RUNTIME_REVISION_NOT_FOUND"
 	CodeRevisionNotApproved          Code = "REVISION_NOT_APPROVED"
 	CodeRuntimeNotFound              Code = "RUNTIME_NOT_FOUND"
@@ -211,6 +215,10 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeRunnerNotFound:               {retryable: false, status: 404},
 	CodeProcessNotFound:              {retryable: false, status: 404},
 	CodeSandboxTaskNotFound:          {retryable: false, status: 404},
+	CodeAppInitTaskNotFound:          {retryable: false, status: 404},
+	CodeAppInitTaskNotReady:          {retryable: false, status: 409},
+	CodeRuntimeEnvTaskNotFound:       {retryable: false, status: 404},
+	CodeRuntimeInitTaskNotFound:      {retryable: false, status: 404},
 	CodeRuntimeRevisionNotFound:      {retryable: false, status: 404},
 	CodeRevisionNotApproved:          {retryable: false, status: 403},
 	CodeRuntimeNotFound:              {retryable: false, status: 404},

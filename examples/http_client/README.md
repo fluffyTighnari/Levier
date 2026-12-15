@@ -24,7 +24,7 @@ make m1-e2e   # 或单独启动 bin/levier
 再运行：
 
 ```sh
-LEVIER_URL=http://127.0.0.1:8080 \
+LEVIER_URL=http://127.0.0.1:3520 \
 LEVIER_ADMIN_TOKEN=admin-change-me \
 python3 examples/http_client/client.py
 ```

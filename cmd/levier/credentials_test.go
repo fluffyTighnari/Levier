@@ -48,7 +48,7 @@ func TestCredentialsVersionServerAndFingerprint(t *testing.T) {
 		AppID:   "app_1",
 		AppName: "demo",
 		APIKey:  "secret-key",
-		Server:  "http://127.0.0.1:8080/",
+		Server:  "http://127.0.0.1:3520/",
 	}
 	if _, err := writeCredentials(path, credentials, false); err != nil {
 		t.Fatalf("writeCredentials() error = %v", err)
@@ -60,7 +60,7 @@ func TestCredentialsVersionServerAndFingerprint(t *testing.T) {
 	if loaded.CredentialVersion != credentialVersion {
 		t.Fatalf("CredentialVersion = %d", loaded.CredentialVersion)
 	}
-	if loaded.Server != "http://127.0.0.1:8080" {
+	if loaded.Server != "http://127.0.0.1:3520" {
 		t.Fatalf("Server = %q", loaded.Server)
 	}
 	if loaded.CreatedAt == "" || loaded.UpdatedAt == "" {

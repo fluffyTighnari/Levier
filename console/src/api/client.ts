@@ -1,4 +1,6 @@
 import type { ErrorEnvelope } from "./types";
+import { t } from "../i18n";
+
 
 export class ApiError extends Error {
   readonly status: number;
@@ -33,7 +35,7 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
   if (!response.ok) {
     const envelope = body as ErrorEnvelope | undefined;
     throw new ApiError(
-      envelope?.error?.message ?? `请求失败（HTTP ${response.status}）`,
+      envelope?.error?.message ?? t("请求失败（HTTP {0}）", [response.status]),
       response.status,
       envelope?.error?.code,
       envelope?.error?.request_id
@@ -51,7 +53,7 @@ export async function getText(path: string, signal?: AbortSignal): Promise<strin
   });
   const text = await response.text();
   if (!response.ok) {
-    throw new ApiError(`请求失败（HTTP ${response.status}）`, response.status);
+    throw new ApiError(t("请求失败（HTTP {0}）", [response.status]), response.status);
   }
   return text;
 }
@@ -84,7 +86,7 @@ async function sendJSON<T>(
   if (!response.ok) {
     const envelope = payload as ErrorEnvelope | undefined;
     throw new ApiError(
-      envelope?.error?.message ?? `请求失败（HTTP ${response.status}）`,
+      envelope?.error?.message ?? t("请求失败（HTTP {0}）", [response.status]),
       response.status,
       envelope?.error?.code,
       envelope?.error?.request_id

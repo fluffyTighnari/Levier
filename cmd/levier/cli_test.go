@@ -121,7 +121,7 @@ func TestConsoleRequiresAdminToken(t *testing.T) {
 
 func TestConsoleRejectsBadUpstream(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runConsole([]string{"--upstream", "ftp://127.0.0.1:8080", "--admin-token", "token"}, &stdout, &stderr)
+	code := runConsole([]string{"--upstream", "ftp://127.0.0.1:3520", "--admin-token", "token"}, &stdout, &stderr)
 	if code != 2 {
 		t.Fatalf("console bad upstream = %d, want 2", code)
 	}

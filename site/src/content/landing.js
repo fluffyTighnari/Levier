@@ -1,6 +1,41 @@
 export const INSTALL_CMD =
   "curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/levier/main/scripts/install.sh | sh";
 
+export const CONSOLE_CMD = `LEVIER_ADMIN_TOKEN=... levier console \\
+  --listen 127.0.0.1:3521 \\
+  --upstream http://127.0.0.1:3520`;
+
+export const CONSOLE_MODULES = [
+  {
+    label: "Orchestrate",
+    tone: "primary",
+    title: "Apps, runtimes, pairs and hosts",
+    description: "Register an App, initialize a runtime, draw the route and supervise the host that runs it.",
+    items: ["App registry", "Three runtime init paths", "Pairs connection graph", "Runner workload"]
+  },
+  {
+    label: "Capabilities",
+    tone: "navy",
+    title: "Models, tools and MCP",
+    description: "One catalog for provider secrets, local and global tools, and MCP server connectivity.",
+    items: ["Model providers", "Tool directory", "MCP checks", "Secrets by reference"]
+  },
+  {
+    label: "Observe",
+    tone: "info",
+    title: "Runs, traces and the log ring",
+    description: "Follow a run into its timeline, tool calls and events, then cross-check metrics, logs and audit.",
+    items: ["Run pipeline", "Trace explorer", "Prometheus metrics", "Audit trail"]
+  }
+];
+
+export const CONSOLE_SIGNALS = [
+  "Live control-plane health and attention items",
+  "Run pipeline, capacity and recent executions",
+  "App ↔ Runtime routes drawn as a graph",
+  "Container, host import and host-local runtimes"
+];
+
 export const HERO_CODE = `async def run(ctx: Context) -> str:
     tools = await ctx.toolbox()
     reply = await ctx.chat(ctx.input, tools=tools)
@@ -56,7 +91,7 @@ export const CLI_STEPS = [
     hint: "levier up",
     lines: [
       { type: "cmd", segments: [{ text: "$ ", tone: "prompt" }, { text: "levier up" }] },
-      { type: "out", segments: [{ text: "waiting for http://127.0.0.1:8080 ..." }] },
+      { type: "out", segments: [{ text: "waiting for http://127.0.0.1:3520 ..." }] },
       { type: "ok", segments: [{ text: "levier is ready" }] },
       { type: "dim", segments: [{ text: "next:" }] },
       { type: "dim", segments: [{ text: "  levier model connect ..." }] },
@@ -99,14 +134,14 @@ export const CLI_STEPS = [
       { type: "cmd", segments: [{ text: "$ ", tone: "prompt" }, { text: "levier init" }] },
       { type: "ok", segments: [{ text: "ready: counter-agent" }] },
       { type: "out", segments: [{ text: "app:     app_01..." }] },
-      { type: "out", segments: [{ text: "server:  http://127.0.0.1:8080" }] },
+      { type: "out", segments: [{ text: "server:  http://127.0.0.1:3520" }] },
       { type: "out", segments: [{ text: "runtime: react1" }] },
       { type: "dim", segments: [{ text: "next:" }] },
       { type: "dim", segments: [{ text: "  levier dev            # serve this project's tools" }] },
       { type: "dim", segments: [{ text: "  levier run \"hello\"    # submit a run without flags" }] },
       { type: "cmd", segments: [{ text: "$ ", tone: "prompt" }, { text: "levier dev" }] },
       { type: "out", segments: [{ text: "app:     /path/to/app.py" }] },
-      { type: "out", segments: [{ text: "server:  http://127.0.0.1:8080" }] }
+      { type: "out", segments: [{ text: "server:  http://127.0.0.1:3520" }] }
     ]
   },
   {
@@ -166,12 +201,15 @@ export const CONTRACT_STEPS = [
 export const TODAY = [
   "Python App SDK",
   "Python Runtime SDK",
-  "Local CLI control plane"
+  "Local CLI control plane",
+  "Web console with routing, runtimes and observability",
+  "Host runners for approved specs",
+  "Managed container runtimes and revision workspaces",
+  "Static and Docker sandbox checks"
 ];
 
 export const NEXT = [
   "TypeScript, Java and Go SDKs",
-  "Sandbox runtimes",
   "Long-running runtimes",
   "Multi-agent runs",
   "Streaming"
@@ -181,7 +219,7 @@ export const DOC_MAP = [
   {
     index: "01",
     title: "Start here",
-    description: "Install, start, models and MCP, App, Runtime and observability.",
+    description: "Install, start, models, MCP, App, Runtime, console and observability.",
     href: "./docs/index.html#/onboarding",
     cta: "Full setup"
   },
@@ -201,10 +239,10 @@ export const DOC_MAP = [
   },
   {
     index: "04",
-    title: "CLI control plane",
-    description: "Local stack, status, runs, runtime list and operations.",
-    href: "./docs/index.html#/levier-install",
-    cta: "CLI control plane"
+    title: "Console and CLI",
+    description: "Overview, runs, apps, runtimes, pairs, capabilities, runners and observability, plus the local CLI control plane.",
+    href: "./docs/index.html#/console",
+    cta: "Console guide"
   },
   {
     index: "05",

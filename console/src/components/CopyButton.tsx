@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ContentCopy } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
+import { t } from "../i18n";
+
 
 interface CopyButtonProps {
   value: string;
@@ -8,7 +10,7 @@ interface CopyButtonProps {
   size?: "small" | "medium";
 }
 
-export default function CopyButton({ value, label = "复制", size = "small" }: CopyButtonProps) {
+export default function CopyButton({ value, label = t("复制"), size = "small" }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
 
@@ -34,14 +36,14 @@ export default function CopyButton({ value, label = "复制", size = "small" }: 
   };
 
   return (
-    <Tooltip title={copied ? "已复制" : label}>
+    <Tooltip title={copied ? t("已复制") : label}>
       <IconButton
         size={size}
         onClick={(event) => {
           event.stopPropagation();
           void copy();
         }}
-        aria-label={copied ? "已复制" : label}
+        aria-label={copied ? t("已复制") : label}
         sx={{ p: 0.5 }}
       >
         {copied ? <Check fontSize="inherit" /> : <ContentCopy fontSize="inherit" />}

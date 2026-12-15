@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "updated": "2026-11-22",
+  "updated": "2026-12-14",
   "sections": [
     {
       "title": "接入",
@@ -145,6 +145,32 @@
           "status": "published",
           "file": "content/levier-remote.md",
           "description": "HTTPS、admin token、runtime token 与网络边界。"
+        }
+      ]
+    },
+    {
+      "title": "控制台",
+      "items": [
+        {
+          "slug": "console",
+          "title": "Console 总览",
+          "status": "published",
+          "file": "content/console.md",
+          "description": "启动 Web 控制台，理解工作台、编排、能力目录与可观测四个模块。"
+        },
+        {
+          "slug": "console-routing",
+          "title": "连接与 Runtime",
+          "status": "published",
+          "file": "content/console-routing.md",
+          "description": "App 接入、Runtime 三种初始化方式与 Pair 连接图。"
+        },
+        {
+          "slug": "console-observability",
+          "title": "运行与观测",
+          "status": "published",
+          "file": "content/console-observability.md",
+          "description": "Runs、Traces、Metrics、Logs、Audit 与宿主 Runner。"
         }
       ]
     },

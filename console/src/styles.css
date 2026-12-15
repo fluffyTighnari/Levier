@@ -6,7 +6,7 @@ body,
 
 body {
   margin: 0;
-  background: #ffffff;
+  background: #fbfaf7;
 }
 
 a {
@@ -15,7 +15,7 @@ a {
 }
 
 .mono {
-  font-family: "Roboto Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  font-family: "IBM Plex Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -25,14 +25,36 @@ a {
   white-space: nowrap;
 }
 
+/* A quiet dot grid used behind the App ↔ Runtime connection canvas. */
+.graph-paper {
+  background-color: #fbf9f4;
+  background-image: radial-gradient(rgba(29, 27, 23, 0.11) 0.65px, transparent 0.65px);
+  background-size: 16px 16px;
+}
+
+.page-reveal {
+  animation: page-reveal 320ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@keyframes page-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes status-pulse {
   0% {
     box-shadow: 0 0 0 0 currentColor;
     opacity: 1;
   }
   70% {
-    box-shadow: 0 0 0 6px transparent;
-    opacity: 0.75;
+    box-shadow: 0 0 0 5px transparent;
+    opacity: 0.72;
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -44,32 +66,48 @@ a {
   animation: status-pulse 1.8s ease-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .status-dot-live {
-    animation: none;
-  }
+.connection-path {
+  transition: opacity 160ms ease, stroke-width 160ms ease;
+}
+
+.connection-node {
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+
+.connection-node:hover {
+  transform: translateY(-1px);
+}
+
+.connection-handle {
+  touch-action: none;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+
+.connection-handle:hover {
+  transform: translateX(1px) scale(1.08);
 }
 
 /* Keep long event payloads and IDs readable without widening the layout. */
 .event-payload {
   margin: 0;
-  padding: 12px 16px;
-  border-radius: 4px;
-  background: #fafafa;
-  color: #1d1b20;
-  font-family: "Roboto Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.6;
+  padding: 12px 14px;
+  border: 1px solid #e8e3da;
+  border-radius: 9px;
+  background: #f5f2ec;
+  color: #1d1b17;
+  font-family: "IBM Plex Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.65;
   overflow: auto;
   max-height: 320px;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-/* Thin Material scrollbars. */
+/* Thin warm scrollbars. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #c7c5cc transparent;
+  scrollbar-color: #d2cabe transparent;
 }
 
 *::-webkit-scrollbar {
@@ -78,7 +116,20 @@ a {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #c7c5cc;
-  border: 3px solid #ffffff;
+  background: #d2cabe;
+  border: 3px solid #fbfaf7;
   border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot-live,
+  .page-reveal {
+    animation: none;
+  }
+
+  .connection-path,
+  .connection-node,
+  .connection-handle {
+    transition: none;
+  }
 }

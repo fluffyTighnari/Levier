@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fluffyTighnari/levier/internal/runtime/sandbox"
@@ -110,10 +111,21 @@ type Status struct {
 	Revision    string `json:"revision_id,omitempty"`
 }
 
+// WorkspaceCommandResult is the bounded output of a command run in the
+// writable workspace container.
+type WorkspaceCommandResult struct {
+	Output   string `json:"output"`
+	ExitCode int    `json:"exit_code"`
+}
+
 // Manager creates and controls one container per Runtime.
 type Manager struct {
 	provider *sandbox.DockerProvider
 	opts     Options
+	// mu serializes container lifecycle operations. A terminal connection and
+	// the reconciler can both try to create the workspace container; without
+	// this, the second launch races the first and returns a Docker conflict.
+	mu sync.Mutex
 }
 
 // New builds a Runtime container manager. An empty Docker host falls back to
@@ -189,6 +201,8 @@ func (m *Manager) Ensure(ctx context.Context, runtime runtimestore.Runtime) (Sta
 	if !m.Enabled() {
 		return Status{}, ErrDisabled
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if strings.TrimSpace(runtime.ActiveRevisionID) == "" {
 		return Status{}, fmt.Errorf("runtimecontainer: runtime %s has no active revision", runtime.RuntimeName)
 	}
@@ -276,6 +290,8 @@ func (m *Manager) Stop(ctx context.Context, runtimeName string) error {
 	if !m.Enabled() {
 		return ErrDisabled
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if err := m.provider.Stop(ctx, m.containerName(runtimeName)); err != nil {
 		return fmt.Errorf("runtimecontainer: stop %s: %w", runtimeName, err)
 	}
@@ -289,6 +305,8 @@ func (m *Manager) EnsureWorkspace(ctx context.Context, runtime runtimestore.Runt
 	if !m.Enabled() {
 		return Status{}, ErrDisabled
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	name := m.workspaceContainerName(runtime.RuntimeName)
 	if status, err := m.statusByName(ctx, runtime.RuntimeName, name); err == nil {
 		if status.Running {
@@ -344,6 +362,36 @@ func (m *Manager) EnsureWorkspace(ctx context.Context, runtime runtimestore.Runt
 	}, nil
 }
 
+// RunWorkspaceCommand starts the workspace container if needed and runs one
+// bounded command in it. It is used for dependency setup such as creating a
+// workspace-local virtual environment.
+func (m *Manager) RunWorkspaceCommand(ctx context.Context, runtime runtimestore.Runtime, script string, timeout time.Duration) (WorkspaceCommandResult, error) {
+	if !m.Enabled() {
+		return WorkspaceCommandResult{}, ErrDisabled
+	}
+	if strings.TrimSpace(script) == "" {
+		return WorkspaceCommandResult{}, fmt.Errorf("runtimecontainer: workspace command is required")
+	}
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	status, err := m.EnsureWorkspace(ctx, runtime)
+	if err != nil {
+		return WorkspaceCommandResult{}, err
+	}
+	if strings.TrimSpace(status.ContainerID) == "" {
+		return WorkspaceCommandResult{}, fmt.Errorf("runtimecontainer: workspace container has no id")
+	}
+	commandCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	result, err := m.provider.ExecContainer(commandCtx, status.ContainerID,
+		[]string{"/bin/sh", "-lc", script}, nil, WorkspacePath)
+	if err != nil {
+		return WorkspaceCommandResult{}, fmt.Errorf("runtimecontainer: run workspace command: %w", err)
+	}
+	return WorkspaceCommandResult{Output: result.Output, ExitCode: result.ExitCode}, nil
+}
+
 // Terminal attaches an interactive shell to the Runtime workspace container.
 func (m *Manager) Terminal(ctx context.Context, runtime runtimestore.Runtime, cols, rows int) (TerminalSession, error) {
 	if _, err := m.EnsureWorkspace(ctx, runtime); err != nil {
@@ -377,6 +425,8 @@ func (m *Manager) StopWorkspace(ctx context.Context, runtimeName string) error {
 	if !m.Enabled() {
 		return ErrDisabled
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if err := m.provider.Stop(ctx, m.workspaceContainerName(runtimeName)); err != nil {
 		return fmt.Errorf("runtimecontainer: stop workspace %s: %w", runtimeName, err)
 	}

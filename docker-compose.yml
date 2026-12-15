@@ -1,4 +1,4 @@
-# Levier — Docker Compose single-node MVP.
+# Levier — Docker Compose single-node stack.
 #
 # Core services:
 #   postgres      PostgreSQL 16
@@ -17,7 +17,7 @@
 #
 # Copyright 2026 The Levier Authors.
 
-name: levier-mvp
+name: levier
 
 services:
   postgres:
@@ -37,12 +37,14 @@ services:
     restart: unless-stopped
 
   levier:
+    image: levier:1.0.0
     build:
       context: .
       dockerfile: deploy/levier.Dockerfile
       args:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
-        VERSION: ${LEVIER_VERSION:-dev}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        VERSION: ${LEVIER_VERSION:-v1.0.0}
         COMMIT: ${LEVIER_COMMIT:-unknown}
         BUILD_TIME: ${LEVIER_BUILD_TIME:-unknown}
     environment:
@@ -54,11 +56,13 @@ services:
       LEVIER_LOG_FORMAT: json
       LEVIER_WORKSPACE_ROOT: /data
       LEVIER_RUNTIME_CONTAINER_ENABLED: "true"
-      LEVIER_RUNTIME_CONTAINER_IMAGE: ${LEVIER_RUNTIME_IMAGE:-levier-mvp-react-runtime:latest}
-      LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR: levier:9090
+      LEVIER_RUNTIME_CONTAINER_IMAGE: ${LEVIER_RUNTIME_IMAGE:-levier-runtime:1.0.0}
+      LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR: levier:3522
+      # The entrypoint also derives the gRPC daemon-token allowlist from this
+      # value, so built-in and container runtimes authenticate with one token.
       LEVIER_RUNTIME_CONTAINER_TOKEN: ${LEVIER_RUNTIME_TOKEN:-change-me}
       LEVIER_RUNTIME_CONTAINER_DOCKER_HOST: tcp://docker-socket-proxy:2375
-      LEVIER_RUNTIME_CONTAINER_NETWORK: levier-mvp_default
+      LEVIER_RUNTIME_CONTAINER_NETWORK: levier_default
       LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT: ${LEVIER_RUNTIME_HOST_WORKSPACE_ROOT:-${PWD}/data/workspaces}
       LEVIER_RUNTIME_CONTAINER_HOST_REVISION_ROOT: ${LEVIER_RUNTIME_HOST_REVISION_ROOT:-${PWD}/data/revisions}
       LEVIER_RUNTIME_CONTAINER_IMPORT_ROOTS: /data/imports
@@ -69,7 +73,7 @@ services:
       # inside the container and persists in ./data/control on the host.
       LEVIER_SECRETS_WRITE_FILE: /data/secrets.json
       # Read-only MCP checks dial the shared runtime over the Compose network.
-      LEVIER_MCP_RUNTIME_ADDR: tcp://mcp-runtime:9091
+      LEVIER_MCP_RUNTIME_ADDR: tcp://mcp-runtime:3523
     volumes:
       - ./data/control:/data
       # Runtime editing workspaces and immutable snapshots. The host runner
@@ -83,12 +87,12 @@ services:
     # The Admin API stays on loopback. LAN clients use the console service
     # below, which injects the credential server-side.
     ports:
-      - "127.0.0.1:8080:8080"
-      - "127.0.0.1:9090:9090"
+      - "127.0.0.1:3520:3520"
+      - "127.0.0.1:3522:3522"
     networks:
       - default
       # Sandbox containers join this dedicated network to reach the gateway.
-      # It is internal, so they can call levier:9090 but not the public internet.
+      # It is internal, so they can call levier:3522 but not the public internet.
       - levier_sandbox
     depends_on:
       postgres:
@@ -96,7 +100,7 @@ services:
       docker-socket-proxy:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3520/readyz >/dev/null"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -120,31 +124,33 @@ services:
     restart: unless-stopped
 
   console:
+    image: levier-console:1.0.0
     build:
       context: .
       dockerfile: deploy/levier.Dockerfile
       args:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
-        VERSION: ${LEVIER_VERSION:-dev}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        VERSION: ${LEVIER_VERSION:-v1.0.0}
         COMMIT: ${LEVIER_COMMIT:-unknown}
         BUILD_TIME: ${LEVIER_BUILD_TIME:-unknown}
     entrypoint: ["/app/levier"]
     command:
       - "console"
       - "--listen"
-      - "0.0.0.0:3000"
+      - "0.0.0.0:3521"
       - "--upstream"
-      - "http://levier:8080"
+      - "http://levier:3520"
     environment:
       LEVIER_ADMIN_TOKEN: ${LEVIER_ADMIN_TOKEN:-${MW_ADMIN_TOKEN:-admin-change-me}}
       LEVIER_CONSOLE_TOKEN: ${LEVIER_CONSOLE_TOKEN:-}
     ports:
-      - "3000:3000"
+      - "3521:3521"
     depends_on:
       levier:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3521/ >/dev/null"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -152,16 +158,17 @@ services:
     restart: unless-stopped
 
   mcp-runtime:
+    image: levier-mcp-runtime:1.0.0
     build:
       context: .
       dockerfile: deploy/mcp-runtime.Dockerfile
-    command: ["--socket", "/run/levier/mcp.sock", "--addr", "0.0.0.0:9091"]
+    command: ["--socket", "/run/levier/mcp.sock", "--addr", "0.0.0.0:3523"]
     init: true
     volumes:
       - mcp_socket:/run/levier
       - ./examples/mcp_echo:/app/examples/mcp_echo:ro
     ports:
-      - "127.0.0.1:9091:9091"
+      - "127.0.0.1:3523:3523"
     healthcheck:
       test: ["CMD-SHELL", "test -e /run/levier/mcp.sock"]
       interval: 3s
@@ -171,6 +178,7 @@ services:
     restart: unless-stopped
 
   react-runtime:
+    image: levier-runtime:1.0.0
     build:
       context: .
       dockerfile: deploy/runtime.Dockerfile
@@ -178,9 +186,9 @@ services:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     init: true
     environment:
-      LEVIER_MIDDLEWARE_ADDRESS: levier:9090
+      LEVIER_MIDDLEWARE_ADDRESS: levier:3522
       LEVIER_RUNTIME_INSTANCE_ID: daemon-local-1
-      LEVIER_RUNTIME_TOKEN: ${LEVIER_RUNTIME_TOKEN:-${LEVIER_HARNESS_DAEMON_AUTH_TOKEN:-${HARNESS_DAEMON_AUTH_TOKEN:-change-me}}}
+      LEVIER_RUNTIME_TOKEN: ${LEVIER_RUNTIME_TOKEN:-change-me}
       LEVIER_MCP_RUNTIME_SOCKET: /run/levier/mcp.sock
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
@@ -198,6 +206,7 @@ services:
     restart: unless-stopped
 
   echo-runtime:
+    image: levier-runtime:1.0.0
     build:
       context: .
       dockerfile: deploy/runtime.Dockerfile
@@ -207,9 +216,9 @@ services:
     entrypoint: ["python", "-m", "levier_echo_runtime"]
     command: ["--config", "/app/echo_runtime/runtime.yaml"]
     environment:
-      LEVIER_MIDDLEWARE_ADDRESS: levier:9090
+      LEVIER_MIDDLEWARE_ADDRESS: levier:3522
       LEVIER_RUNTIME_INSTANCE_ID: echo-local-1
-      LEVIER_RUNTIME_TOKEN: ${LEVIER_HARNESS_DAEMON_AUTH_TOKEN:-${HARNESS_DAEMON_AUTH_TOKEN:-change-me}}
+      LEVIER_RUNTIME_TOKEN: ${LEVIER_RUNTIME_TOKEN:-change-me}
       LEVIER_RUNTIME_LOG_LEVEL: ${LEVIER_LOG_LEVEL:-info}
     depends_on:
       levier:
@@ -218,12 +227,13 @@ services:
     restart: unless-stopped
 
   agent:
+    image: levier-agent:1.0.0
     build:
       context: .
       dockerfile: deploy/agent.Dockerfile
     init: true
     environment:
-      LEVIER_APP_URL: http://levier:8080
+      LEVIER_APP_URL: http://levier:3520
       LEVIER_APP_CREDENTIALS: /data/credentials.json
     volumes:
       - ./data/agent:/data
@@ -237,7 +247,7 @@ services:
     image: python:3.12-slim
     command: ["python", "/app/smoke.py"]
     environment:
-      LEVIER_URL: http://levier:8080
+      LEVIER_URL: http://levier:3520
       MCP_SOCKET: /run/levier/mcp.sock
       CREDENTIALS: /data/credentials.json
       DAEMON_ID: echo-local-1
@@ -267,7 +277,7 @@ volumes:
 networks:
   # Dedicated sandbox network. `internal: true` gives containers on it no route
   # to the public internet; the control plane also joins it (and keeps its
-  # default network) so sandbox runtimes can reach the gateway at levier:9090.
+  # default network) so sandbox runtimes can reach the gateway at levier:3522.
   # The fixed name matches `sandbox.network` in levier.example.yaml so sandbox
   # containers launched against the host engine land on this network.
   levier_sandbox:

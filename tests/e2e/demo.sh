@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Levier — one-command single-node MVP demo.
+# Levier — one-command single-node demo.
 #
 # Starts PostgreSQL-backed Levier, the real React Runtime, and the Counter App;
 # submits one run; waits for a terminal status; prints a redacted summary.
@@ -14,10 +14,10 @@
 #   - react mode: DEEPSEEK_API_KEY in .env
 #
 # Usage:
-#   make mvp-demo
-#   make mvp-demo-react
-#   MVP_DEMO_MODE=react tests/e2e/mvp_demo.sh
-#   MVP_DEMO_OUT=/tmp/mvp-demo tests/e2e/mvp_demo.sh
+#   make demo
+#   make demo-react
+#   DEMO_MODE=react tests/e2e/demo.sh
+#   DEMO_OUT=/tmp/demo tests/e2e/demo.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -34,10 +34,10 @@ for env_file in .env.local .env; do
   fi
 done
 
-MODE="${1:-${MVP_DEMO_MODE:-echo}}"
+MODE="${1:-${DEMO_MODE:-echo}}"
 case "$MODE" in
   echo|react) ;;
-  *) echo "mvp-demo: mode must be echo or react" >&2; exit 2 ;;
+  *) echo "demo: mode must be echo or react" >&2; exit 2 ;;
 esac
 
 if [ "$MODE" = "echo" ]; then
@@ -55,18 +55,18 @@ fi
 LEVIER_BIN="${LEVIER_BIN:-${MIDDLEWARE_BIN:-bin/levier}}"
 LEVIER_CONFIG="${LEVIER_CONFIG:-${MIDDLEWARE_CONFIG:-levier.example.yaml}}"
 RUNTIME_PYTHON="${RUNTIME_PYTHON:-execution/react_runtime/.venv/bin/python}"
-LEVIER_URL="${LEVIER_URL:-${MW_URL:-http://127.0.0.1:8080}}"
+LEVIER_URL="${LEVIER_URL:-${MW_URL:-http://127.0.0.1:3520}}"
 ADMIN_TOKEN="${LEVIER_ADMIN_TOKEN:-${MW_ADMIN_TOKEN:-admin-change-me}}"
 DATABASE_URL="${LEVIER_DATABASE_URL:-${MIDDLEWARE_DATABASE_URL:-}}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT="${MVP_DEMO_OUT:-data/mvp-demo/$STAMP-$MODE}"
+OUT="${DEMO_OUT:-data/demo/$STAMP-$MODE}"
 CREDENTIALS="$OUT/credentials.json"
-PROMPT_ECHO="hello mvp"
+PROMPT_ECHO="hello demo"
 PROMPT_REACT="Add 2, then add 3, then read the counter and tell me the final value. Use the counter tools; do not calculate it yourself."
-RUN_TIMEOUT_S="${MVP_DEMO_RUN_TIMEOUT:-180}"
+RUN_TIMEOUT_S="${DEMO_RUN_TIMEOUT:-180}"
 
 fail() {
-  echo "mvp-demo: $*" >&2
+  echo "demo: $*" >&2
   exit 1
 }
 
@@ -131,7 +131,7 @@ sleep 2
 
 echo "== create App =="
 "$LEVIER_BIN" app init \
-  --name "mvp-demo-$MODE-$STAMP" \
+  --name "demo-$MODE-$STAMP" \
   --server "$LEVIER_URL" \
   --admin-token "$ADMIN_TOKEN" \
   --credentials-out "$CREDENTIALS" \
@@ -168,7 +168,7 @@ if [ "$MODE" = "react" ]; then
     --model deepseek-flash \
     --max-steps 8 \
     --run-ms 120000 \
-    --request-id "mvp-demo-$MODE-$STAMP" \
+    --request-id "demo-$MODE-$STAMP" \
     --json \
     >"$OUT/submit_run.json" 2>"$OUT/submit_run.err" || fail "run submission failed; see $OUT/submit_run.err"
 else
@@ -178,7 +178,7 @@ else
     --runtime "$RUNTIME_NAME" \
     --prompt "$PROMPT_ECHO" \
     --run-ms 30000 \
-    --request-id "mvp-demo-$MODE-$STAMP" \
+    --request-id "demo-$MODE-$STAMP" \
     --json \
     >"$OUT/submit_run.json" 2>"$OUT/submit_run.err" || fail "run submission failed; see $OUT/submit_run.err"
 fi
@@ -213,7 +213,7 @@ while time.time() < deadline:
         break
     time.sleep(1)
 else:
-    raise SystemExit("mvp-demo: run did not reach a terminal state")
+    raise SystemExit("demo: run did not reach a terminal state")
 
 status = run.get("status")
 events = get(f"/api/v1/runs/{run_id}/events?limit=1000").get("events", [])
@@ -243,22 +243,22 @@ with open(summary_path, "w", encoding="utf-8") as handle:
     handle.write("\n".join(summary) + "\n")
 
 if status != "completed":
-    raise SystemExit(f"mvp-demo: run ended as {status}")
+    raise SystemExit(f"demo: run ended as {status}")
 if errors:
-    raise SystemExit("mvp-demo: run emitted ERROR events")
+    raise SystemExit("demo: run emitted ERROR events")
 if mode == "echo":
-    expected = "hello mvp"
+    expected = "hello demo"
     if expected not in final:
-        raise SystemExit(f"mvp-demo: final message missing {expected!r}")
+        raise SystemExit(f"demo: final message missing {expected!r}")
 else:
     if begin != 3 or end != 3:
-        raise SystemExit(f"mvp-demo: tool calls begin={begin} end={end}, want 3/3")
+        raise SystemExit(f"demo: tool calls begin={begin} end={end}, want 3/3")
     if "5" not in final:
-        raise SystemExit("mvp-demo: final message does not contain the expected value 5")
+        raise SystemExit("demo: final message does not contain the expected value 5")
 print("\n".join(summary))
 PY
 
 echo
 cat "$OUT/summary.txt"
 echo
-echo "mvp-demo: PASS (evidence: $OUT)"
+echo "demo: PASS (evidence: $OUT)"

@@ -124,6 +124,22 @@ func (h *TrackedHub) UpdateConnectionMetadata(
 	}
 }
 
+// UpdateConnectionSource mirrors the Runner spec that opened this connection.
+func (h *TrackedHub) UpdateConnectionSource(appID, connectionID, runnerID, specName string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := h.store.UpdateAppConnectionSource(ctx, connectionID, runnerID, specName); err != nil &&
+		err != cluster.ErrLeaseLost {
+		h.logger.Warn("update app connection source failed",
+			"app_id", appID,
+			"connection_id", connectionID,
+			"runner_id", runnerID,
+			"spec_name", specName,
+			"err", err,
+		)
+	}
+}
+
 // CloseConn removes one tracked App connection.
 func (h *TrackedHub) CloseConn(conn *connection.AppConn) {
 	if conn == nil {

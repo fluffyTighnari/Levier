@@ -10,7 +10,7 @@ export function DocEmpty({ copy }) {
         border: 1,
         borderStyle: "dashed",
         borderColor: "divider",
-        borderRadius: 1.25,
+        borderRadius: 1.5,
         textAlign: "center",
         color: "text.secondary"
       }}

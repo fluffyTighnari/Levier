@@ -66,8 +66,16 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/runner/{runner_id}/heartbeat":   {"post"},
 		"/runner/{runner_id}/desired":     {"get"},
 		"/runner/{runner_id}/logs":        {"post"},
-		"/runner/{runner_id}/sandbox/{task_id}/result": {"post"},
+		"/runner/{runner_id}/sandbox/{task_id}/result":            {"post"},
+		"/runner/{runner_id}/app-init/{task_id}/identity":         {"post"},
+		"/runner/{runner_id}/app-init/{task_id}/result":           {"post"},
+		"/runner/{runner_id}/runtime-init/{task_id}/result":       {"post"},
+		"/admin/app-init-tasks":                                   {"post"},
+		"/admin/app-init-tasks/{task_id}":                         {"get"},
+		"/admin/runtime-init-tasks":                               {"post"},
+		"/admin/runtime-init-tasks/{task_id}":                     {"get"},
 		"/admin/runners":                                          {"get"},
+		"/admin/runner/setup":                                     {"get"},
 		"/admin/managed-processes":                                {"get"},
 		"/admin/managed-processes/{name}/start":                   {"post"},
 		"/admin/managed-processes/{name}/stop":                    {"post"},
@@ -84,6 +92,8 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/runtimes/{name}/container/restart":                {"post"},
 		"/admin/runtimes/{name}/container/logs":                   {"get"},
 		"/admin/runtimes/{name}/workspace/terminal":               {"get"},
+		"/admin/runtimes/{name}/workspace/venv":                   {"post"},
+		"/admin/runtime-env-tasks/{task_id}":                      {"get"},
 		"/admin/runtimes/{name}/workspace":                        {"get"},
 		"/admin/runtimes/{name}/workspace/file":                   {"get", "put"},
 		"/admin/runtimes/{name}/revisions":                        {"get", "post"},
@@ -169,7 +179,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPServerDetailView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AdminTimelineResponse", "AdminLogListResponse", "AdminToolView", "AdminToolListResponse", "AdminAuditEntry", "AdminAuditListResponse", "ExplainRunRequest", "ExplainRunResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "Runtime", "AdminRuntimeUpdateRequest", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs", "AdminAppStatusRequest"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPServerDetailView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AppConnectionView", "AdminTimelineResponse", "AdminLogListResponse", "AdminToolView", "AdminToolListResponse", "AdminAuditEntry", "AdminAuditListResponse", "ExplainRunRequest", "ExplainRunResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeVenvRequest", "RuntimeEnvTask", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "AdminAppInitTaskRequest", "AppInitResult", "AppInitTask", "RunnerAppInitIdentityResponse", "AdminRuntimeInitTaskRequest", "RuntimeInitResult", "RuntimeInitTask", "Runtime", "AdminRuntimeUpdateRequest", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs", "AdminAppStatusRequest"} {
 		properties(schema)
 	}
 }

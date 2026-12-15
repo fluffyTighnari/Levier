@@ -12,7 +12,7 @@
 # identities at runtime.
 set -eu
 
-LEVIER_URL="${LEVIER_APP_URL:-${LEVIER_URL:-${MW_URL:-http://levier:8080}}}"
+LEVIER_URL="${LEVIER_APP_URL:-${LEVIER_URL:-${MW_URL:-http://levier:3520}}}"
 CREDENTIALS="${LEVIER_APP_CREDENTIALS:-${LEVIER_CREDENTIALS:-/data/credentials.json}}"
 
 python3 - "$LEVIER_URL" <<'PY'

@@ -23,9 +23,13 @@ import { SectionHeading } from "../components/SectionHeading";
 import { SiteFooter } from "../components/SiteFooter";
 import { SkipLink } from "../components/SkipLink";
 import { Terminal } from "../components/Terminal";
+import { ConsolePreview } from "./ConsolePreview";
 import {
   APP_SAMPLE,
   CLI_STEPS,
+  CONSOLE_CMD,
+  CONSOLE_MODULES,
+  CONSOLE_SIGNALS,
   CONTRACT_STEPS,
   DOC_MAP,
   FEATURE_CODE,
@@ -37,7 +41,7 @@ import {
 } from "../content/landing";
 import { useActiveSection } from "../lib/useActiveSection";
 
-const SECTION_IDS = ["runtime", "surface", "integration", "scope", "roadmap", "documentation"];
+const SECTION_IDS = ["runtime", "surface", "integration", "console", "scope", "roadmap", "documentation"];
 
 const INSIDE_RUN = ["Model calls", "Tool order", "Loop count", "Stop conditions"];
 const AROUND_RUN = ["Scheduling and leases", "Run state and events", "Cancellation and timeouts", "App / MCP routing"];
@@ -145,7 +149,7 @@ function Hero() {
               </Button>
             </Stack>
 
-            <MonoMeta items={["run(ctx)", "App.run", "CLI control plane"]} sx={{ mt: 3.25 }} />
+            <MonoMeta items={["run(ctx)", "App.run", "CLI + console"]} sx={{ mt: 3.25 }} />
           </Box>
 
           <Box>
@@ -528,11 +532,133 @@ function CliSection() {
   );
 }
 
+function ConsoleSection() {
+  const theme = useTheme();
+  const toneFor = (tone) => theme.palette[tone]?.main || theme.palette.primary.main;
+
+  return (
+    <Box component="section" id="console" sx={{ py: { xs: 6, md: 10 }, borderTop: 1, borderColor: "divider", bgcolor: "background.paper", scrollMarginTop: "84px" }}>
+      <PageContainer>
+        <SectionHeading index="04" title="One console. Every surface." note="Separate listener" />
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 0.86fr) minmax(0, 1.14fr)" },
+            gap: { xs: 4, lg: 7 },
+            alignItems: "start"
+          }}
+        >
+          <Box>
+            <Typography component="h3" variant="h3" sx={{ fontSize: { xs: "2rem", md: "2.4rem" }, textWrap: "balance" }}>
+              The control plane,<br />
+              made <Box component="em" sx={{ fontStyle: "italic", color: "primary.main", fontWeight: 400 }}>visible</Box>.
+            </Typography>
+            <Typography sx={{ maxWidth: "46ch", mt: 2, fontSize: "0.9375rem", lineHeight: 1.8, color: "text.secondary" }}>
+              The web console runs on its own listener and proxies the admin API. The browser never
+              receives the admin token. Navigate by module, draw routes, inspect runs and manage hosts
+              without dropping to the terminal.
+            </Typography>
+
+            <Stack component="ul" sx={{ listStyle: "none", mt: 2.75, borderTop: 1, borderColor: "divider" }} spacing={0}>
+              {CONSOLE_SIGNALS.map((signal) => (
+                <Box
+                  key={signal}
+                  component="li"
+                  sx={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: 1,
+                    py: 0.9,
+                    borderBottom: 1,
+                    borderColor: "divider",
+                    fontSize: "0.84375rem",
+                    lineHeight: 1.55,
+                    color: "text.secondary"
+                  }}
+                >
+                  <Box component="span" sx={{ width: 4, height: 4, bgcolor: "primary.main", flex: "none" }} />
+                  {signal}
+                </Box>
+              ))}
+            </Stack>
+
+            <Box
+              sx={{
+                mt: 2.5,
+                p: 1.5,
+                border: 1,
+                borderColor: "divider",
+                borderRadius: 1.5,
+                bgcolor: "action.hover"
+              }}
+            >
+              <Stack direction="row" sx={{ alignItems: "flex-start", justifyContent: "space-between", gap: 1 }}>
+                <Box component="pre" sx={{ m: 0, overflowX: "auto", fontFamily: (theme) => theme.fonts.mono, fontSize: "0.6875rem", lineHeight: 1.8, color: "text.primary" }}>
+                  {CONSOLE_CMD}
+                </Box>
+                <CopyButton text={CONSOLE_CMD} />
+              </Stack>
+            </Box>
+
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ mt: 2.25, flexWrap: "wrap", alignItems: "center" }}>
+              <Button component="a" href="./docs/index.html#/console" variant="outlined" endIcon={<ArrowRight size={15} />}>
+                Console guide
+              </Button>
+              <Typography sx={{ fontSize: "0.71875rem", color: "text.secondary" }}>
+                Runs separately from <Box component="code" sx={{ fontFamily: (theme) => theme.fonts.mono, fontSize: "0.95em" }}>levier serve</Box>
+              </Typography>
+            </Stack>
+          </Box>
+
+          <ConsolePreview />
+        </Box>
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" },
+            gap: { xs: 3, md: 4 },
+            mt: { xs: 5, md: 7 }
+          }}
+        >
+          {CONSOLE_MODULES.map((module) => (
+            <Box key={module.label} sx={{ pt: 1.75, borderTop: `2px solid ${toneFor(module.tone)}` }}>
+              <Typography
+                sx={{
+                  fontFamily: (theme) => theme.fonts.mono,
+                  fontSize: "0.59375rem",
+                  letterSpacing: "0.09em",
+                  textTransform: "uppercase",
+                  color: toneFor(module.tone)
+                }}
+              >
+                {module.label}
+              </Typography>
+              <Typography sx={{ mt: 0.6, fontFamily: (theme) => theme.fonts.display, fontSize: "1.375rem", fontWeight: 500, color: "text.primary" }}>
+                {module.title}
+              </Typography>
+              <Typography sx={{ mt: 0.7, fontSize: "0.8125rem", lineHeight: 1.7, color: "text.secondary" }}>
+                {module.description}
+              </Typography>
+              <Stack direction="row" spacing={0.75} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap" }}>
+                {module.items.map((item) => (
+                  <Chip key={item} label={item} size="small" variant="outlined" sx={{ height: 24, fontSize: "0.65625rem" }} />
+                ))}
+              </Stack>
+            </Box>
+          ))}
+        </Box>
+      </PageContainer>
+    </Box>
+  );
+}
+
+
 function ScopeSection() {
   return (
     <Box component="section" id="scope" sx={{ py: { xs: 6, md: 10 }, borderTop: 1, borderColor: "divider", scrollMarginTop: "84px" }}>
       <PageContainer>
-        <SectionHeading index="04" title="Boundaries: who writes what" note="Runtimes are replaceable" />
+        <SectionHeading index="05" title="Boundaries: who writes what" note="Runtimes are replaceable" />
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0,1fr))" }, gap: { xs: 3.5, md: 4.5 } }}>
           {SCOPE.map((column) => (
             <Box key={column.title} sx={{ pt: 1.75, borderTop: "2px solid", borderColor: "text.primary" }}>
@@ -607,7 +733,7 @@ function RoadmapSection() {
   return (
     <Box component="section" id="roadmap" sx={{ py: { xs: 6, md: 10 }, borderTop: 1, borderColor: "divider", scrollMarginTop: "84px" }}>
       <PageContainer>
-        <SectionHeading index="05" title="Today and next" note="Scope" />
+        <SectionHeading index="06" title="Today and next" note="Scope" />
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: { xs: 4, md: 7 } }}>
           <RoadmapList label="Today" items={TODAY} />
           <RoadmapList label="Next" items={NEXT} />
@@ -624,7 +750,7 @@ function DocsMapSection() {
   return (
     <Box component="section" id="documentation" sx={{ py: { xs: 6, md: 10 }, borderTop: 1, borderColor: "divider", scrollMarginTop: "84px" }}>
       <PageContainer>
-        <SectionHeading index="06" title="Documentation map" note="6 layers" />
+        <SectionHeading index="07" title="Documentation map" note="6 layers" />
         <Box
           sx={{
             display: "grid",
@@ -682,7 +808,9 @@ function DocsMapSection() {
           }}
         >
           <Typography sx={{ fontSize: "0.71875rem", color: "text.secondary" }}>
-            More:{" "}
+            ·{" "}
+            <Link href="./docs/index.html#/cli" underline="always" sx={{ color: "text.primary", textDecorationColor: "divider" }}>CLI</Link>{" "}
+            ·{" "}
             <Link href="./docs/index.html#/sdk" underline="always" sx={{ color: "text.primary", textDecorationColor: "divider" }}>SDK</Link>{" "}
             ·{" "}
             <Link href="./docs/index.html#/env" underline="always" sx={{ color: "text.primary", textDecorationColor: "divider" }}>Environment</Link>{" "}
@@ -713,6 +841,7 @@ export function LandingApp() {
         <RuntimeSection />
         <EndpointsSection />
         <CliSection />
+        <ConsoleSection />
         <ScopeSection />
         <RoadmapSection />
         <DocsMapSection />

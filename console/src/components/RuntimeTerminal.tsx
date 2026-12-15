@@ -5,6 +5,8 @@ import "@xterm/xterm/css/xterm.css";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 
 import { colors } from "../theme";
+import { t } from "../i18n";
+
 
 type TerminalStatus = "connecting" | "connected" | "closed" | "error";
 
@@ -21,9 +23,10 @@ export default function RuntimeTerminal({ runtimeName }: { runtimeName: string }
     }
     if (typeof WebSocket === "undefined") {
       setStatus("error");
-      setError("当前环境不支持 WebSocket。");
+      setError(t("当前环境不支持 WebSocket。"));
       return;
     }
+    let active = true;
 
     const terminal = new Terminal({
       cursorBlink: true,
@@ -64,11 +67,18 @@ export default function RuntimeTerminal({ runtimeName }: { runtimeName: string }
     };
 
     socket.onopen = () => {
+      if (!active) {
+        return;
+      }
       setStatus("connected");
-      terminal.write("\u001b[32m已连接 workspace terminal\u001b[0m\r\n");
+      setError(null);
+      terminal.write(`\u001b[32m${t("已连接 workspace terminal")}\u001b[0m\r\n`);
       resize();
     };
     socket.onmessage = (event) => {
+      if (!active) {
+        return;
+      }
       try {
         const frame = JSON.parse(String(event.data)) as { type?: string; data?: string };
         if (frame.type === "output" && typeof frame.data === "string") {
@@ -81,10 +91,16 @@ export default function RuntimeTerminal({ runtimeName }: { runtimeName: string }
       }
     };
     socket.onerror = () => {
+      if (!active) {
+        return;
+      }
       setStatus("error");
-      setError("终端连接失败。");
+      setError(t("终端连接失败。"));
     };
     socket.onclose = () => {
+      if (!active) {
+        return;
+      }
       setStatus("closed");
       terminal.write("\r\n\u001b[33mterminal closed\u001b[0m\r\n");
     };
@@ -98,6 +114,7 @@ export default function RuntimeTerminal({ runtimeName }: { runtimeName: string }
     window.addEventListener("resize", resize);
 
     return () => {
+      active = false;
       dataDisposable.dispose();
       observer?.disconnect();
       window.removeEventListener("resize", resize);
@@ -119,12 +136,12 @@ export default function RuntimeTerminal({ runtimeName }: { runtimeName: string }
             color={status === "connected" ? "success" : status === "error" ? "error" : "default"}
             label={
               status === "connected"
-                ? "已连接"
+                ? t("已连接")
                 : status === "connecting"
-                  ? "连接中…"
+                  ? t("连接中…")
                   : status === "closed"
-                    ? "已断开"
-                    : "连接失败"
+                    ? t("已断开")
+                    : t("连接失败")
             }
           />
           <Typography variant="caption" color="text.secondary">
@@ -132,8 +149,7 @@ export default function RuntimeTerminal({ runtimeName }: { runtimeName: string }
           </Typography>
         </Stack>
         <Button size="small" variant="outlined" onClick={() => setAttempt((value) => value + 1)}>
-          重新连接
-        </Button>
+          {t("重新连接")}</Button>
       </Stack>
       {error ? (
         <Typography variant="body2" color="error" sx={{ mb: 1 }}>
@@ -152,11 +168,9 @@ export default function RuntimeTerminal({ runtimeName }: { runtimeName: string }
         }}
       />
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-        终端在 workspace 容器内运行，可直接创建 <span className="mono">.venv</span>、安装依赖和运行 CLI。
-      </Typography>
+        {t("终端在 workspace 容器内运行，可直接创建")}{" "}<span className="mono">.venv</span>{t("、安装依赖和运行 CLI。")}</Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-        建议使用 <span className="mono">python -m venv --system-site-packages .venv</span>，否则需要先在 venv 中安装 SDK 依赖。
-      </Typography>
+        {t("建议使用")}{" "}<span className="mono">python -m venv --system-site-packages .venv</span>{t("，否则需要先在 venv 中安装 SDK 依赖。")}</Typography>
     </Box>
   );
 }

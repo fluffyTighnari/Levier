@@ -13,6 +13,8 @@ The public Levier site: a React 19 + Material UI v9 application built with Vite.
 - Python App SDK
 - Python Runtime SDK
 - Local CLI control plane
+- Web console: Overview, Runs, Apps, Runtimes, Pairs, Models, Tools, MCP, Runners and observability
+- Host runners for approved specs
 
 The landing page also shows what comes next: TypeScript, Java and Go SDKs; sandbox and long-running runtimes; multi-agent runs; and streaming. Those surfaces are listed as upcoming, not shipped.
 
@@ -27,15 +29,15 @@ npm run dev
 Open:
 
 ```text
-http://127.0.0.1:5173/            landing page
-http://127.0.0.1:5173/docs/       documentation shell
+http://127.0.0.1:5174/            landing page
+http://127.0.0.1:5174/docs/       documentation shell
 ```
 
 The documentation pages use hash routes, for example:
 
 ```text
-http://127.0.0.1:5173/docs/#/onboarding
-http://127.0.0.1:5173/docs/#/pre-model
+http://127.0.0.1:5174/docs/#/onboarding
+http://127.0.0.1:5174/docs/#/pre-model
 ```
 
 ## Build and deploy
@@ -65,8 +67,8 @@ site/
   docs/
     index.html                docs entry
     manifest.json             navigation structure (source of truth)
-    content/*.md              31 Chinese documents (source of truth)
-    content/en/*.md           31 English mirrors
+    content/*.md              34 Chinese documents (source of truth)
+    content/en/*.md           34 English mirrors
   src/
     main-landing.jsx
     main-docs.jsx
@@ -91,7 +93,7 @@ site/
 
 ## Content model
 
-`docs/manifest.json` defines six sections and 31 pages. Every page points at a Chinese Markdown file under `docs/content/` and has an English mirror with the same filename under `docs/content/en/`.
+`docs/manifest.json` defines seven sections and 34 pages. Every page points at a Chinese Markdown file under `docs/content/` and has an English mirror with the same filename under `docs/content/en/`.
 
 `src/content/nav.en.js` maps each slug to an English title and description for navigation, search, the document header and the pager. `src/content/docsCopy.js` holds the bilingual shell labels.
 
@@ -148,6 +150,10 @@ pre-model-check                   → pre-model
 pre-mcp-config                    → pre-mcp
 pre-project                       → pre-profile
 pre-secrets                       → pre-env
+console / web-console / ui         → console
+console-pairs / pairs / topology   → console-routing
+console-runs / console-metrics     → console-observability
+console-traces                    → console-observability
 app-tools / app-app               → app-install
 app-init                          → app-dev
 app-run-cli / app-run-sdk         → app-runs
@@ -168,13 +174,14 @@ Unknown routes go to the first document. Page titles update `document.title`; fo
 
 All colours are defined in `src/theme/tokens.js` and consumed through the MUI theme. Components do not contain colour literals.
 
-- Canvas: warm paper
-- Ink: near-black
+- Canvas: warm paper `#fbfaf7`, paper `#ffffff`, sunken `#f5f2ec`
+- Ink: near-black; rules use hairline `#e8e3da`
 - Accent: rust, used for emphasis and primary actions only
+- Module accents: rust for orchestration, navy for capabilities, slate for observability
 - Status: success, warning, error and info only mean status
 - Type: Newsreader for display, IBM Plex Sans / Noto Sans SC for reading, IBM Plex Mono for code
-- Shape: 6px controls, 10px surfaces, 14px large containers
-- Borders: 1px rules; no gradients, glass blur or large shadows
+- Shape: 6px controls, 12px surfaces, 16px large containers
+- Borders: 1px rules; no decorative gradients, glass blur or large shadows
 
 The landing page and the documentation shell share the same theme, brand, focus treatment and code surfaces.
 

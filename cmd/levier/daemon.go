@@ -42,8 +42,8 @@ func printDaemonUsage(out io.Writer) {
 
 func printDaemonCheckUsage(out io.Writer) {
 	fmt.Fprintln(out, "flags:")
-	fmt.Fprintln(out, "  --grpc addr        Levier gRPC address (default 127.0.0.1:9090)")
-	fmt.Fprintln(out, "  --server url       Levier HTTP address (default http://127.0.0.1:8080)")
+	fmt.Fprintln(out, "  --grpc addr        Levier gRPC address (default 127.0.0.1:3522)")
+	fmt.Fprintln(out, "  --server url       Levier HTTP address (default http://127.0.0.1:3520)")
 	fmt.Fprintln(out, "  --daemon-id id     pre-provisioned daemon id (default daemon-local-1)")
 	fmt.Fprintln(out, "  --token token      daemon auth token")
 	fmt.Fprintln(out, "  --admin-token tok  admin token for app bootstrap")
@@ -60,7 +60,7 @@ func runDaemonCheck(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 	flags.Usage = func() {}
 	cfg := daemoncheck.Config{}
-	flags.StringVar(&cfg.GRPCAddr, "grpc", envOr("LEVIER_GRPC", "127.0.0.1:9090"), "Levier gRPC address")
+	flags.StringVar(&cfg.GRPCAddr, "grpc", envOr("LEVIER_GRPC", "127.0.0.1:3522"), "Levier gRPC address")
 	flags.StringVar(&cfg.HTTPURL, "server", defaultServerValue(), "Levier HTTP address")
 	flags.StringVar(&cfg.DaemonID, "daemon-id", envOr("LEVIER_DAEMON_ID", "daemon-local-1"), "pre-provisioned daemon id")
 	flags.StringVar(&cfg.Token, "token", envOr("LEVIER_DAEMON_TOKEN", "change-me"), "daemon auth token")

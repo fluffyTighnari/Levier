@@ -3,15 +3,16 @@ import { Box, Card, CardContent, Skeleton, Stack, Typography } from "@mui/materi
 
 import { colors } from "../theme";
 
-export type KpiTone = "primary" | "success" | "error" | "warning" | "info" | "neutral";
+export type KpiTone = "primary" | "success" | "error" | "warning" | "info" | "neutral" | "navy";
 
 const TONE_COLORS: Record<KpiTone, { color: string; background: string }> = {
-  primary: { color: colors.primary, background: "rgba(124, 77, 255, 0.10)" },
-  success: { color: "#1b7f3a", background: "rgba(0, 200, 83, 0.12)" },
-  error: { color: "#c51162", background: "rgba(255, 2, 102, 0.10)" },
-  warning: { color: "#8a6100", background: "rgba(255, 222, 3, 0.20)" },
-  info: { color: "#0277bd", background: "rgba(3, 169, 244, 0.10)" },
-  neutral: { color: "#5f5a66", background: "rgba(95, 90, 102, 0.08)" }
+  primary: { color: colors.primary, background: colors.primarySoft },
+  navy: { color: colors.navy, background: colors.navySoft },
+  success: { color: colors.success, background: colors.successSoft },
+  error: { color: colors.error, background: colors.errorSoft },
+  warning: { color: colors.warning, background: colors.warningSoft },
+  info: { color: colors.info, background: colors.infoSoft },
+  neutral: { color: colors.inkMuted, background: colors.surfaceSunken }
 };
 
 interface KpiCardProps {
@@ -26,22 +27,41 @@ interface KpiCardProps {
 export default function KpiCard({ label, value, helper, icon, tone = "primary", loading }: KpiCardProps) {
   const palette = TONE_COLORS[tone];
   return (
-    <Card sx={{ height: "100%" }}>
-      <CardContent>
-        <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
+    <Card
+      sx={{
+        height: "100%",
+        backgroundColor: colors.surface,
+        "&:hover": { borderColor: colors.lineStrong }
+      }}
+    >
+      <CardContent sx={{ p: 2 }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="overline" color="text.secondary" component="div" sx={{ lineHeight: 1.4 }}>
+            <Typography
+              variant="overline"
+              color="text.secondary"
+              component="div"
+              sx={{ lineHeight: 1.4, fontSize: 9, letterSpacing: "0.1em" }}
+            >
               {label}
             </Typography>
             <Typography
               component="div"
-              sx={{ fontSize: 34, fontWeight: 400, lineHeight: 1.2, mt: 0.75, wordBreak: "break-word" }}
+              sx={{
+                fontFamily: (theme) => theme.fonts.display,
+                fontSize: 29,
+                fontWeight: 500,
+                lineHeight: 1.08,
+                mt: 0.45,
+                color: colors.ink,
+                wordBreak: "break-word"
+              }}
             >
-              {loading ? <Skeleton width={80} /> : value}
+              {loading ? <Skeleton width={72} /> : value}
             </Typography>
             {helper ? (
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
-                {loading ? <Skeleton width={140} /> : helper}
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.6 }}>
+                {loading ? <Skeleton width={120} /> : helper}
               </Typography>
             ) : null}
           </Box>
@@ -49,15 +69,15 @@ export default function KpiCard({ label, value, helper, icon, tone = "primary", 
             <Box
               aria-hidden="true"
               sx={{
-                width: 44,
-                height: 44,
-                borderRadius: 1,
+                width: 32,
+                height: 32,
+                borderRadius: 1.1,
                 display: "grid",
                 placeItems: "center",
                 flexShrink: 0,
                 backgroundColor: palette.background,
                 color: palette.color,
-                "& svg": { fontSize: 24 }
+                "& svg": { fontSize: 18 }
               }}
             >
               {icon}

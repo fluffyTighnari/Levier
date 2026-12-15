@@ -32,6 +32,8 @@ import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { formatRelative, shortId } from "../lib/format";
+import { t } from "../i18n";
+
 
 type ScopeFilter = "local" | "global" | "";
 
@@ -81,18 +83,18 @@ export default function ToolsPage() {
             <Typography variant="body2" className="mono" sx={{ fontWeight: 500 }}>
               {tool.name}
             </Typography>
-            {tool.approval === "human" ? <Chip size="small" color="warning" label="需人工批准" /> : null}
+            {tool.approval === "human" ? <Chip size="small" color="warning" label={t("需人工批准")} /> : null}
           </Stack>
           <Typography variant="caption" color="text.secondary">
-            {tool.description || "没有说明"}
+            {tool.description || t("没有说明")}
           </Typography>
-          <JsonDisclosure value={tool.schema} label="查看 schema" />
+          <JsonDisclosure value={tool.schema} label={t("查看 schema")} />
         </Box>
       )
     },
     {
       id: "scope",
-      label: "范围",
+      label: t("范围"),
       width: 90,
       render: (tool) => (
         <Chip
@@ -147,7 +149,7 @@ export default function ToolsPage() {
     },
     {
       id: "updated",
-      label: "更新时间",
+      label: t("更新时间"),
       width: 130,
       hideOnSmall: true,
       render: (tool) => formatRelative(tool.updated_at)
@@ -157,8 +159,9 @@ export default function ToolsPage() {
   return (
     <Box>
       <PageHeader
-        title="Local Tools"
-        description="App 上报的本地工具和全局工具目录。这里只读；工具由 App 的 WebSocket hello 或 App API 写入。"
+        eyebrow="Tool directory"
+        title="Tools"
+        description={t("App 上报的本地工具和全局工具目录。Local 工具属于某个 App，Global 工具通过 gateway 执行；此页只读。")}
         actions={
           <Button
             variant="outlined"
@@ -167,18 +170,17 @@ export default function ToolsPage() {
             onClick={tools.reload}
             disabled={tools.loading}
           >
-            刷新
-          </Button>
+            {t("刷新")}</Button>
         }
       />
 
       {tools.data ? <StaleNotice error={tools.error} onRetry={tools.reload} /> : null}
 
-      <Panel title="过滤" sx={{ mb: 2 }}>
+      <Panel title={t("过滤")} sx={{ mb: 2 }}>
         <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} useFlexGap sx={{ flexWrap: "wrap" }}>
           <TextField
             size="small"
-            placeholder="搜索工具、App"
+            placeholder={t("搜索工具、App")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             sx={{ minWidth: { md: 240 } }}
@@ -193,16 +195,16 @@ export default function ToolsPage() {
             }}
           />
           <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel id="tool-scope-label">范围</InputLabel>
+            <InputLabel id="tool-scope-label">{t("范围")}</InputLabel>
             <Select
               labelId="tool-scope-label"
-              label="范围"
+              label={t("范围")}
               value={scope}
               onChange={(event) => setScope(event.target.value as ScopeFilter)}
             >
               <MenuItem value="local">Local</MenuItem>
               <MenuItem value="global">Global</MenuItem>
-              <MenuItem value="">全部</MenuItem>
+              <MenuItem value="">{t("全部")}</MenuItem>
             </Select>
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 200 }}>
@@ -213,7 +215,7 @@ export default function ToolsPage() {
               value={appID}
               onChange={(event) => setAppID(event.target.value)}
             >
-              <MenuItem value="">全部 App</MenuItem>
+              <MenuItem value="">{t("全部 App")}</MenuItem>
               {appList.map((app) => (
                 <MenuItem key={app.app_id} value={app.app_id}>
                   {app.name}
@@ -225,15 +227,15 @@ export default function ToolsPage() {
       </Panel>
 
       <Panel
-        title="工具目录"
-        subtitle={`${visible.length} / ${toolList.length} 个 · local ${localCount} · global ${globalCount}`}
+        title={t("工具目录")}
+        subtitle={t("{0} / {1} 个 · local {2} · global {3}", [visible.length, toolList.length, localCount, globalCount])}
         disablePadding
       >
         {notConfigured ? (
           <EmptyState
             icon={<BuildOutlined />}
-            title="工具目录未配置"
-            description="控制面没有启用 tool registry。"
+            title={t("工具目录未配置")}
+            description={t("控制面没有启用 tool registry。")}
           />
         ) : tools.loading && !tools.data ? (
           <LoadingState />
@@ -244,15 +246,15 @@ export default function ToolsPage() {
         ) : visible.length === 0 ? (
           <EmptyState
             icon={<BuildOutlined />}
-            title={scope === "local" ? "没有本地工具" : "没有匹配的工具"}
-            description="本地工具由 App 在 WebSocket hello 中声明，或通过 POST /api/v1/apps 写入。"
+            title={scope === "local" ? t("没有本地工具") : t("没有匹配的工具")}
+            description={t("本地工具由 App 在 WebSocket hello 中声明，或通过 POST /api/v1/apps 写入。")}
           />
         ) : (
           <DataTable
             columns={columns}
             rows={visible}
             getRowKey={(tool) => tool.tool_id}
-            ariaLabel="工具列表"
+            ariaLabel={t("工具列表")}
             minWidth={1000}
           />
         )}

@@ -3,7 +3,7 @@
 
 Requires a running `levier console` and a ready control plane behind it.
 
-    LEVIER_CONSOLE_URL=http://127.0.0.1:3000 \
+    LEVIER_CONSOLE_URL=http://127.0.0.1:3521 \
         python tests/e2e/console_smoke.py
 
 Set LEVIER_ADMIN_TOKEN to additionally assert that the admin credential never
@@ -19,7 +19,7 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = os.environ.get("LEVIER_CONSOLE_URL", "http://127.0.0.1:3000").rstrip("/")
+BASE = os.environ.get("LEVIER_CONSOLE_URL", "http://127.0.0.1:3521").rstrip("/")
 TOKEN = os.environ.get("LEVIER_ADMIN_TOKEN", "")
 
 

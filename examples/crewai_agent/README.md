@@ -15,7 +15,7 @@ examples/crewai_agent/
 
 ```sh
 pip install crewai
-export LEVIER_MIDDLEWARE_ADDRESS=127.0.0.1:9090
+export LEVIER_MIDDLEWARE_ADDRESS=127.0.0.1:3522
 export LEVIER_RUNTIME_TOKEN=change-me
 PYTHONPATH=execution/runtime_sdk/src:examples/crewai_agent \
   python -c "import asyncio, crew_runtime; raise SystemExit(asyncio.run(crew_runtime.serve()))"

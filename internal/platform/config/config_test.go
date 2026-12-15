@@ -176,7 +176,7 @@ func TestApplyEnv(t *testing.T) {
 		"LEVIER_WORKSPACE_MAX_DEPTH":                      "5",
 		"LEVIER_RUNTIME_CONTAINER_ENABLED":                "true",
 		"LEVIER_RUNTIME_CONTAINER_IMAGE":                  "levier-runtime:test",
-		"LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR":           "levier:9090",
+		"LEVIER_RUNTIME_CONTAINER_GATEWAY_ADDR":           "levier:3522",
 		"LEVIER_RUNTIME_CONTAINER_TOKEN":                  "runtime-token",
 		"LEVIER_RUNTIME_CONTAINER_NETWORK":                "levier_default",
 		"LEVIER_RUNTIME_CONTAINER_HOST_WORKSPACE_ROOT":    "D:/workspaces",
@@ -234,7 +234,7 @@ func TestApplyEnv(t *testing.T) {
 		t.Fatalf("Workspace = %+v", cfg.Workspace)
 	}
 	if !cfg.Runtime.Enabled || cfg.Runtime.Image != "levier-runtime:test" ||
-		cfg.Runtime.GatewayAddr != "levier:9090" || cfg.Runtime.Token != "runtime-token" ||
+		cfg.Runtime.GatewayAddr != "levier:3522" || cfg.Runtime.Token != "runtime-token" ||
 		cfg.Runtime.Network != "levier_default" || cfg.Runtime.HostWorkspaceRoot != "D:/workspaces" ||
 		cfg.Runtime.HostRevisionRoot != "D:/revisions" ||
 		len(cfg.Runtime.ImportRoots) != 2 || cfg.Runtime.ImportRoots[0] != "D:/imports" ||
@@ -368,7 +368,7 @@ func TestSandboxConfigDefaultsAndEnv(t *testing.T) {
 	values := map[string]string{
 		"LEVIER_SANDBOX_ENABLED":       "true",
 		"LEVIER_SANDBOX_IMAGE":         "levier/runtime:test",
-		"LEVIER_SANDBOX_GATEWAY_ADDR":  "gateway:9090",
+		"LEVIER_SANDBOX_GATEWAY_ADDR":  "gateway:3522",
 		"LEVIER_SANDBOX_NETWORK":       "levier_sandbox",
 		"LEVIER_SANDBOX_MEMORY_BYTES":  "268435456",
 		"LEVIER_SANDBOX_NANO_CPUS":     "500000000",
@@ -384,7 +384,7 @@ func TestSandboxConfigDefaultsAndEnv(t *testing.T) {
 		t.Fatalf("ApplyEnv() error = %v", err)
 	}
 	if !cfg.Sandbox.Enabled || cfg.Sandbox.Image != "levier/runtime:test" ||
-		cfg.Sandbox.GatewayAddr != "gateway:9090" || cfg.Sandbox.Network != "levier_sandbox" {
+		cfg.Sandbox.GatewayAddr != "gateway:3522" || cfg.Sandbox.Network != "levier_sandbox" {
 		t.Fatalf("Sandbox env override = %+v", cfg.Sandbox)
 	}
 	if cfg.Sandbox.MemoryBytes != 268435456 || cfg.Sandbox.NanoCPUs != 500000000 || cfg.Sandbox.PIDsLimit != 128 {

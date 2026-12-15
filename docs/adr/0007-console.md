@@ -123,3 +123,19 @@ M5 的进程托管由宿主机上的 `levier runner` 完成，而不是由 Conso
 - 控制面当前与公开 API 共用 `:8080`；上线 console 前必须改为独立 admin 监听，或在 compose 中只 publish console 端口并让控制面只绑内部网络。
 - 前端构建需要 Node；Go 测试和普通 `go build` 不依赖 Node，通过占位页和构建标签保持可用。
 - 视觉采用 Material 后，后续新增页面必须复用同一套 token 和组件，不再引入第二套设计系统。
+
+## 5. 2026-12 视觉语言调整
+
+原先的 Material Violet + Roboto 组合过于接近通用后台模板。Console 改为与 `site/` 共享的暖纸色编辑语言：
+
+- 画布 `#fbfaf7`、内容面 `#ffffff`、浅层 `#f5f2ec`；
+- 主操作色铁锈红 `#a4472c`，辅助信号色海军蓝 `#1a3a5c`；
+- 标题 Newsreader，界面 IBM Plex Sans，数据 IBM Plex Mono；
+- 6px 控件 / 10px 内容面圆角，细线分隔，取消装饰性阴影；
+- 图标不再延续杠杆线条：使用墨色 `L.` 方块 + 铁锈红句点，见 `console/src/components/BrandMark.tsx`。
+
+### 5.1 Apps 与 Runtime 的界面语义
+
+- Apps 页面不创建 App 身份。主入口是“接入 App”，提供两种方式：CLI 交接生成 `levier init` 命令并等待 App 建立 WebSocket；Runner 初始化由 Console 排队受控 `app.init` 任务，Runner 只在已存在的项目目录写 `.levier.json`、`.levier/credentials.json` 和 `.levier/.gitignore`，不写 `app.py`、requirements 或 venv。连接后进入绑定、Pair、Probe 和生命周期管理。
+- Runtime 页面区分 **Managed runtimes** 与 **Observed runtimes**，并提供三种创建方式：**直接建托管**（模板 + workspace + revision）、**宿主导入**（一次性 allowlist 文本快照进入托管 workspace）、**宿主直接建本地**（Runner 在 `runtime_roots` 下写 `runtime.py`、可选宿主 `.venv` 和 locator，生成 spec 建议但不修改 `runner.yaml`）。托管 Runtime 的 `.venv` 在 workspace 容器内创建，只用于额外依赖；镜像已内置 `levier` / `levier_runtime`。Observed 是 daemon 上报的只读身份；源码进入控制面要走导入或克隆，不再用“接入即变为可编辑”的含糊语义。
+- Runtime 卡片分开显示 workspace、active revision、容器状态和 daemon 连接状态，避免把“容器 running”误读成“daemon healthy”。

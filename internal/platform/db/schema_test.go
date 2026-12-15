@@ -40,6 +40,8 @@ func TestSchemaTablesIndexesAndConstraints(t *testing.T) {
 		"idx_runners_status_lease",
 		"idx_managed_processes_runner_kind",
 		"idx_managed_processes_desired",
+		"idx_managed_processes_app_id",
+		"idx_app_connections_source",
 		"idx_managed_process_logs_process",
 		"idx_runs_tenant_status",
 		"idx_sessions_tenant_app_status",

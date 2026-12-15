@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/levier/main/scripts/
 
 ```sh
 make install
-levier setup --server http://127.0.0.1:8080
+levier setup --server http://127.0.0.1:3520
 ```
 
 `setup` 写入的是用户级配置，不是业务项目配置。之后在任意目录执行 `levier`。

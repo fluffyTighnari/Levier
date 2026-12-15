@@ -112,7 +112,7 @@ class CrossProcessTest(unittest.TestCase):
             config_path = root / "runtime.yaml"
             config_path.write_text(
                 'middleware:\n'
-                '  address: "127.0.0.1:9090"\n'
+                '  address: "127.0.0.1:3522"\n'
                 '  auth_token: "token"\n'
                 'runtime:\n'
                 '  name: "react1"\n'

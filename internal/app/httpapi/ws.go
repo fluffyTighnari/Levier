@@ -30,6 +30,8 @@ type HelloMessage struct {
 	Version         string        `json:"version,omitempty"`
 	ConnectionID    string        `json:"connection_id,omitempty"`
 	AppID           string        `json:"app_id,omitempty"`
+	RunnerID        string        `json:"runner_id,omitempty"`
+	SpecName        string        `json:"spec_name,omitempty"`
 	Capabilities    []string      `json:"capabilities,omitempty"`
 	ResumeCursor    *ResumeCursor `json:"resume_cursor,omitempty"`
 	// Tools are the local tools this connection can serve. A connection that

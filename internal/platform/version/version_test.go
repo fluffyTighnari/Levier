@@ -11,18 +11,18 @@ func TestApplyBuildInfoForGoInstall(t *testing.T) {
 		Version, Commit, Built = oldVersion, oldCommit, oldBuilt
 	}()
 
-	Version = "dev"
+	Version = ""
 	Commit = "unknown"
 	Built = "unknown"
 	applyBuildInfo(&debug.BuildInfo{
-		Main: debug.Module{Version: "v0.1.0-rc.5"},
+		Main: debug.Module{Version: "v1.0.0-rc.1"},
 		Settings: []debug.BuildSetting{
 			{Key: "vcs.revision", Value: "abcdef1234567890"},
 			{Key: "vcs.time", Value: "2026-11-18T00:00:00Z"},
 		},
 	})
 
-	if Version != "v0.1.0-rc.5" {
+	if Version != "v1.0.0-rc.1" {
 		t.Fatalf("Version = %q", Version)
 	}
 	if Commit != "abcdef1" {
@@ -39,7 +39,7 @@ func TestApplyBuildInfoDoesNotOverrideLdflags(t *testing.T) {
 		Version, Commit, Built = oldVersion, oldCommit, oldBuilt
 	}()
 
-	Version = "v0.1.0"
+	Version = "v1.0.0"
 	Commit = "abc1234"
 	Built = "2026-11-17T00:00:00Z"
 	applyBuildInfo(&debug.BuildInfo{
@@ -50,7 +50,7 @@ func TestApplyBuildInfoDoesNotOverrideLdflags(t *testing.T) {
 		},
 	})
 
-	if Version != "v0.1.0" || Commit != "abc1234" || Built != "2026-11-17T00:00:00Z" {
+	if Version != "v1.0.0" || Commit != "abc1234" || Built != "2026-11-17T00:00:00Z" {
 		t.Fatalf("metadata overridden: %q %q %q", Version, Commit, Built)
 	}
 }
@@ -61,12 +61,12 @@ func TestApplyBuildInfoIgnoresDevel(t *testing.T) {
 		Version, Commit, Built = oldVersion, oldCommit, oldBuilt
 	}()
 
-	Version = "dev"
+	Version = ""
 	Commit = "unknown"
 	Built = "unknown"
 	applyBuildInfo(&debug.BuildInfo{Main: debug.Module{Version: "(devel)"}})
 
-	if Version != "dev" || Commit != "unknown" || Built != "unknown" {
+	if Version != DefaultVersion || Commit != "unknown" || Built != "unknown" {
 		t.Fatalf("metadata = %q %q %q", Version, Commit, Built)
 	}
 }
