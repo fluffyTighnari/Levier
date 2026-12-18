@@ -154,9 +154,12 @@ func TestRunShowAcceptsPositionalID(t *testing.T) {
 }
 
 func TestUpDryRunStartsCoreServices(t *testing.T) {
-	t.Chdir(t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
 	t.Setenv("LEVIER_HOME", t.TempDir())
 	t.Setenv("LEVIER_STACK_FILE", "")
+	t.Setenv("LEVIER_COMPOSE_FILE", "")
+	t.Setenv("LEVIER_ENV_FILE", "")
 	if err := os.WriteFile("docker-compose.yml", []byte("services: {}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -165,10 +168,20 @@ func TestUpDryRunStartsCoreServices(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("up --dry-run = %d, stderr = %s", code, stderr.String())
 	}
-	for _, want := range []string{"docker compose", "up", "--build", "postgres", "console", "react-runtime", "mcp-runtime"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("up output missing %q: %s", want, stdout.String())
+	output := stdout.String()
+	for _, want := range []string{"docker compose", "up", "--detach", "--env-file", "postgres", "console", "react-runtime", "mcp-runtime", "echo-runtime", "docker-socket-proxy"} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("up output missing %q: %s", want, output)
 		}
+	}
+	if strings.Contains(output, "--build") || strings.Contains(output, " build ") {
+		t.Fatalf("default up --dry-run should not force a build: %s", output)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".env")); !os.IsNotExist(err) {
+		t.Fatalf("dry-run created .env: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "data")); !os.IsNotExist(err) {
+		t.Fatalf("dry-run created data directory: %v", err)
 	}
 }
 

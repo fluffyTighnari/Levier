@@ -101,6 +101,9 @@ levier up
 It does the following:
 
 ```text
+Prepare .env (0600, generate and validate local secrets)
+Create the data/ directories
+Build only when required images are missing
 Start PostgreSQL
 Start the Levier control plane
 Start the MCP Runtime
@@ -108,9 +111,10 @@ Start the built-in React Runtime
 Start the built-in Echo Runtime
 Wait for /readyz
 Write the user profile
+Open the console in a terminal session (--no-open disables this)
 ```
 
-The example agent container is not started by default.
+The example agent container is not started by default; `--demo` or `--all` initializes the counter-agent credentials and starts the agent.
 
 > [!OUTPUT]
 > ```text
@@ -128,8 +132,14 @@ The example agent container is not started by default.
 | `--file` | Specify the Compose file |
 | `--server` | Override the HTTP address to wait on |
 | `--profile` | Start only the specified service profile |
-| `--build` | Build images |
-| `--all` | Start all services, including the example agent |
+| `--build` | Force an image rebuild |
+| `--no-build` | Never build images (fail when images are missing) |
+| `--env-file` | Environment file (default: `.env` next to the Compose file) |
+| `--mode` | `containers` (default) or `host` |
+| `--runner-config` | Host-mode Runner YAML (default: `runner.yaml`) |
+| `--demo` / `--all` | Initialize counter-agent credentials and start the example agent |
+| `--no-open` | Do not open the browser |
+| `--allow-weak-secrets` | Allow development placeholder tokens |
 | `--wait` | Wait for readiness |
 | `--dry-run` | Only print the commands that would run |
 | `--timeout` | Wait timeout |

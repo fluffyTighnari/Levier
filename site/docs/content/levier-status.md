@@ -78,7 +78,7 @@ levier status --server https://levier.example.com
 levier down
 ```
 
-停止本地栈。默认保留数据库卷，下次 `levier up` 可以继续使用。
+停止本地 Compose 服务，并停止由 `levier up --mode host` 启动的宿主机 runner。默认保留数据库卷，下次 `levier up` 可以继续使用。
 
 ### 2. 删除数据卷
 
@@ -101,7 +101,7 @@ levier down
 levier up
 ```
 
-如果只是配置变化，优先：
+默认 `levier up` 仅在镜像缺失时构建。需要强制重建时（例如 Dockerfile 或依赖变化后）：
 
 ```sh
 levier up --build

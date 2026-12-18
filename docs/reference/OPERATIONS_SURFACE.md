@@ -13,10 +13,10 @@
 - `levier` — `[主]` 不带参数只打印帮助，不启动服务。
 - `levier help` — `[主]` 打印主帮助。
 - `levier version [--json]` — `[主]` 打印版本、commit、构建时间、Go 版本和平台。
-- `levier up [--file PATH] [--server URL] [--profile CSV] [--build] [--all] [--wait] [--dry-run] [--timeout DUR]` — `[主]` 启动本地 Compose 栈核心服务并等待 `/readyz`，默认不启动示例 agent 容器。
-- `levier down [--file PATH] [--volumes]` — `[主]` 停止本地栈；`--volumes` 同时删除命名卷。
-- `levier logs [--file PATH] [--follow]` — `[主]` 查看 Compose 日志；`--follow` 持续跟随。
-- `levier ps [--file PATH]` — `[主]` 查看 Compose 服务状态。
+- `levier up [--file PATH] [--server URL] [--profile CSV] [--build|--no-build] [--env-file PATH] [--all|--demo] [--wait] [--mode containers|host] [--runner-config PATH] [--no-open] [--allow-weak-secrets] [--dry-run] [--timeout DUR]` — `[主]` 本地栈唯一入口：准备 0600 `.env` 与 `data/`、校验密钥（默认拒绝弱 token）、按需构建缺失镜像、启动 Compose 核心服务并等待 `/readyz`、写入 loopback profile 与 token；默认打开控制台（`--no-open` 关闭）；`--mode host` 额外启动宿主机 `levier runner`。`--all`/`--demo` 初始化 counter-agent 凭据并启动示例 agent。
+- `levier down [--file PATH] [--env-file PATH] [--volumes] [--dry-run]` — `[主]` 停止本地栈及由 `levier up --mode host` 启动的宿主机 runner；`--volumes` 同时删除命名卷。
+- `levier logs [--file PATH] [--env-file PATH] [--tail N] [--follow|-f] [--dry-run] [service...]` — `[主]` 查看 Compose 日志；`--tail` 限制末尾行数，`--follow` 持续跟随，可附加服务名。
+- `levier ps [--file PATH] [--env-file PATH] [--dry-run]` — `[主]` 查看 Compose 服务状态。
 - `levier status [--server URL] [--json] [--timeout DUR]` — `[主]` 查询 `/status`，显示健康、就绪、daemon、App 和 Run 概览。
 - `levier console [--listen ADDR] [--upstream URL] [--admin-token-file PATH] [--console-token-file PATH] [--allow-origin CSV] [--static-dir PATH]` — `[主]` 在独立端口托管 Web 控制台，并把 API 代理到控制面；Admin token 只在服务端注入。
 - `levier runner --config PATH [--server URL] [--token TOKEN] [--token-file PATH] [--id ID] [--interval DUR]` — `[主]` 宿主机 Runner；只启动/停止 `runner.yaml` 中已批准的 App/Runtime 规格。
@@ -71,6 +71,7 @@
 - `levier selfcheck [--config PATH] [--server URL] [--grpc ADDR] [--admin-token TOKEN] [--credentials PATH] [--daemon-id ID] [--daemon-token TOKEN] [--mcp-socket PATH] [--runtime NAME] [--timeout DUR] [--deep] [--json]` — `[高级]` 逐跳自检；`--deep` 会做主动 daemon/WS/tool/MCP 检查。
 - `levier daemon check [--grpc ADDR] [--server URL] [--daemon-id ID] [--token TOKEN] [--admin-token TOKEN] [--runtime NAME] [--timeout DUR] [--json]` — `[兼容]` 用临时 App/Run 检查 RuntimeChannel 协议。
 - 顶层兼容别名：`levier ops|migrate|maintenance|config|daemon|describe|selfcheck|stack|app|provider|mcp|run|runtime` — `[兼容]` 旧入口仍可直接使用，内部转调对应命令。
+- 源码 checkout 包装器：`./start.sh`（POSIX shell）与 `.\start.ps1`（Windows PowerShell）— `[兼容]` 不是独立实现，只定位或构建本地 `bin/levier`，并把参数转发到 `levier up/down/status/ps/logs`；本地栈逻辑与 `levier` CLI 一致。
 
 退出码：`0` 成功、`1` 运行失败、`2` 用法/配置错误、`3` 认证失败、`4` 网络或上游可重试失败、`5` 拒绝/超时。
 
@@ -307,6 +308,10 @@
 - `LEVIER_RUNNER_LEASE_TTL` — Runner 心跳租约，默认 `30s`。
 - `LEVIER_MCP_SECRETS_FILE` — MCP Runtime 的 secret JSON 文件。
 - `LEVIER_STACK_FILE` — `levier up/down/logs/ps` 默认 Compose 文件。
+- `LEVIER_COMPOSE_FILE` — `levier up/down/logs/ps` 的 Compose 文件覆盖。
+- `LEVIER_ENV_FILE` — `levier up/down/logs/ps` 的 `.env` 覆盖。
+- `LEVIER_CONSOLE_URL` — `levier up` 等待并打开的控制台地址。
+- `LEVIER_RUNNER_CONFIG` — 宿主机 Runner 默认 YAML（`levier runner` 与 `levier up --mode host`）。
 - `LEVIER_PYTHON` — `levier dev` / `levier runtime start` 使用的 Python。
 - `LEVIER_CONFIG` — `levier serve` 默认控制面 YAML。
 - `LEVIER_GRPC` / `LEVIER_DAEMON_ID` / `LEVIER_DAEMON_TOKEN` — `daemon check` / `selfcheck` 的默认值。

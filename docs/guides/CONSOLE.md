@@ -1359,6 +1359,8 @@ go test ./internal/ops/assistant -run TestSuggestDiff
 
 **结果**：`./start.sh` 从零到可用；审计、保留期、安全检查全部到位。
 
+> 统一说明（2026-12-18）：本地栈逻辑已全部并入 `levier up/down/logs/ps`；`start.sh`/`start.ps1` 现为薄包装，只定位或构建 `bin/levier` 并转发参数。下文为 M8.1 初始交付记录，当前行为以 `levier` CLI 与站点文档为准。
+
 #### M8.1 `start.sh` / `start.ps1`
 
 **结果**：源码 checkout 可以直接从零启动本地栈，Windows 与 Linux/macOS 使用各自的脚本入口。
@@ -1425,9 +1427,8 @@ go test ./internal/ops/assistant -run TestSuggestDiff
 
 **限制**
 
-- `start.sh` 的原生 Windows 路径依赖 Git Bash/WSL；原生 Windows 使用 `start.ps1`。
+- `start.sh` / `start.ps1` 现在只调用 `levier`；Windows 路径处理（host workspace/revision 根目录）由 CLI 传给 Compose。
 - Host runner 模式需要已有 `runner.yaml` 和本机批准 specs。
-- 脚本不自动安装 Docker/Go；缺少依赖时只给出安装提示。
 - `reset` 会删除 named volumes，必须显式 `--yes`/`-Yes`。
 
 #### M8.2 审计日志

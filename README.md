@@ -114,21 +114,19 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/Levier/main/scripts/
 
 Windows: use the [install guide](https://fluffytighnari.github.io/Levier/docs/#/levier-install).
 
-From a source checkout, bootstrap the local stack directly:
+`levier up` is the single local-stack entry point. It prepares `.env` (0600,
+generating and validating local secrets), creates `data/`, builds missing
+images, starts Compose, waits for `/readyz`, records the local stack in your
+profile, and opens the console in a browser (use `--no-open` to skip). Use
+`--build` to force a rebuild, `--no-build` to forbid builds, `--env-file PATH`
+for a custom environment file, `--dry-run` to print the plan, `--mode host`
+with `--runner-config runner.yaml` for host processes, and `--demo` (or
+`--all`) to initialize and start the example agent.
 
-```sh
-# Linux / macOS / WSL / Git Bash
-./start.sh
-
-# Windows PowerShell
-.\start.ps1
-```
-
-The scripts create `.env` with local secrets, build missing images, start
-Compose, wait for the console, and print the next steps. Use `--dry-run`
-(`-DryRun` on Windows) to inspect the plan, `--no-open` (`-NoOpen`) to skip the
-browser, and `--mode host` (`-Mode host`) to use a local `runner.yaml` instead
-of the built-in runtime containers.
+From a source checkout, `./start.sh` (Linux / macOS / WSL / Git Bash) and
+`.\start.ps1` (Windows PowerShell) are thin wrappers that locate or build the
+local CLI and forward these options to `levier up`; they do not implement a
+separate stack lifecycle.
 
 ```sh
 levier up

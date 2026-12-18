@@ -443,7 +443,5 @@ printf '\nNext:\n  levier setup'
 if [ -n "$stack_file" ]; then
 	printf ' --stack-file "%s"' "$stack_file"
 fi
-printf '\n  levier status\n'
-if [ -n "$stack_file" ]; then
-	printf '  levier stack up --build\n'
-fi
+printf '\n  levier up\n'
+printf '  levier status\n'

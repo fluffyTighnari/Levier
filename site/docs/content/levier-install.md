@@ -101,6 +101,9 @@ levier up
 它会：
 
 ```text
+准备 .env（0600，生成并校验本地密钥）
+创建 data/ 目录
+仅在镜像缺失时构建
 启动 PostgreSQL
 启动 Levier 控制面
 启动 MCP Runtime
@@ -108,9 +111,10 @@ levier up
 启动内置 Echo Runtime
 等待 /readyz
 写入用户 profile
+在终端中打开控制台（--no-open 可关闭）
 ```
 
-默认不启动示例 agent 容器。
+默认不启动示例 agent 容器；`--demo` 或 `--all` 会初始化 counter-agent 凭据并启动 agent。
 
 > [!OUTPUT]
 > ```text
@@ -128,8 +132,14 @@ levier up
 | `--file` | 指定 Compose 文件 |
 | `--server` | 覆盖等待的 HTTP 地址 |
 | `--profile` | 只启动指定服务 profile |
-| `--build` | 构建镜像 |
-| `--all` | 启动全部服务，包括示例 agent |
+| `--build` | 强制重建镜像 |
+| `--no-build` | 禁止构建镜像（镜像缺失时报错） |
+| `--env-file` | 指定环境文件（默认 Compose 文件旁的 `.env`） |
+| `--mode` | `containers`（默认）或 `host` |
+| `--runner-config` | host 模式的 Runner YAML（默认 `runner.yaml`） |
+| `--demo` / `--all` | 初始化 counter-agent 凭据并启动示例 agent |
+| `--no-open` | 不打开浏览器 |
+| `--allow-weak-secrets` | 允许开发占位 token |
 | `--wait` | 等待就绪 |
 | `--dry-run` | 只打印将要执行的命令 |
 | `--timeout` | 等待超时 |

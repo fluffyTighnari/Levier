@@ -107,6 +107,10 @@ curl -fsSL https://raw.githubusercontent.com/fluffyTighnari/Levier/main/scripts/
 
 Windows：使用[安装指南](https://fluffytighnari.github.io/Levier/docs/#/levier-install)。
 
+`levier up` 是本地栈的唯一入口：准备 0600 的 `.env`（生成并校验本地密钥）、创建 `data/`、仅在镜像缺失时构建、启动 Compose、等待 `/readyz`、写入 profile，并在终端中打开浏览器（`--no-open` 可关闭）。使用 `--build` 强制重建、`--no-build` 禁止构建、`--env-file PATH` 指定环境文件、`--dry-run` 只打印计划、`--mode host`（配合 `--runner-config runner.yaml`）运行宿主机进程、`--demo`（或 `--all`）初始化并启动示例 agent。
+
+源码 checkout 中的 `./start.sh`（Linux / macOS / WSL / Git Bash）和 `.\start.ps1`（Windows PowerShell）只是薄包装：定位或构建本地 CLI，并把参数转发给 `levier up`，不再维护另一套启动逻辑。
+
 ```sh
 levier up
 levier status

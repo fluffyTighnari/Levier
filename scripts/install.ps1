@@ -300,10 +300,8 @@ try {
     } else {
         Write-Host "  levier setup"
     }
+    Write-Host "  levier up"
     Write-Host "  levier status"
-    if ($stackFile) {
-        Write-Host "  levier stack up --build"
-    }
 } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }

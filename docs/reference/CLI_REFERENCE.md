@@ -59,7 +59,7 @@ should use `levier admin ...`.
 ## Golden path
 
 ```sh
-levier up                      # control plane + console + runtimes
+levier up                      # prepare .env, start the local stack, wait, sync profile
 # console: http://127.0.0.1:3521
 levier model connect --url https://api.deepseek.com --key sk-... --model deepseek-chat
 levier init --runtime echo1    # App name defaults to the current directory
@@ -88,6 +88,43 @@ with a message that names both options.
 generates the secret reference, stores the key through the Admin API, and makes
 the provider the default. `--name` and `--adapter` remain available if the URL
 is ambiguous.
+
+## Local stack lifecycle
+
+`levier up` is the single local-stack entry point. Before starting Compose it
+creates `data/`, initializes `.env` (mode 0600) with generated
+`POSTGRES_PASSWORD` and token values while preserving existing values and the
+running database password, rejects placeholder tokens unless
+`--allow-weak-secrets` is passed, and checks that the local ports are free when
+no console is already responding. It builds images only when required images
+are missing; `--build` forces a rebuild and `--no-build` fails if images are
+missing. After Compose starts it waits for the control plane and console
+`/readyz` endpoints, syncs the loopback profile (admin/runtime tokens, stack
+file, gRPC and MCP addresses), and opens the console when stdout is a terminal
+(`--no-open` disables that).
+
+```sh
+levier up [--file PATH] [--server URL] [--profile CSV] [--build|--no-build]
+          [--env-file PATH] [--all|--demo] [--wait=false] [--dry-run]
+          [--mode containers|host] [--runner-config PATH] [--no-open]
+          [--allow-weak-secrets] [--timeout DUR]
+levier down [--file PATH] [--env-file PATH] [--volumes] [--dry-run]
+levier logs [--file PATH] [--env-file PATH] [--tail N] [--follow|-f] [--dry-run] [service...]
+levier ps [--file PATH] [--env-file PATH] [--dry-run]
+```
+
+- `--all` and `--demo` initialize the `counter-agent` credentials in
+  `data/agent/credentials.json` (when missing) and start the `agent` container;
+  `--all` is kept as an alias for `--demo`.
+- `--mode host` starts only the core containers and starts a local
+  `levier runner --config runner.yaml` in the background (pid/token/log files
+  under `data/run` and `data/logs`). `levier down` stops that host runner.
+- `--dry-run` prints the planned Compose commands without writing `.env` or
+  `data/` and without contacting Docker.
+- `levier stack up|down|ps|logs` remains the low-level raw Compose wrapper.
+- In a source checkout, `./start.sh` and `.\start.ps1` are thin wrappers over
+  these commands: they locate or build `bin/levier` and forward the legacy
+  flags; stack behavior lives in the CLI.
 
 ## Web console
 
@@ -374,7 +411,11 @@ LEVIER_MIDDLEWARE_ADDRESS     runtime gRPC address
 LEVIER_RUNTIME_NAME           runtime routing name
 LEVIER_RUNTIME_INSTANCE_ID    runtime instance id
 LEVIER_APP_MCP_REFS           comma-separated App MCP refs
-LEVIER_STACK_FILE             default compose file for levier stack
+LEVIER_STACK_FILE             default compose file for levier up/down/logs/ps
+LEVIER_COMPOSE_FILE           alternate compose file override for stack commands
+LEVIER_ENV_FILE               environment file for levier up/down/logs/ps
+LEVIER_CONSOLE_URL            console readiness/browser URL for levier up
+LEVIER_RUNNER_CONFIG          default host runner YAML
 LEVIER_MCP_SOCKET             MCP Runtime socket
 ```
 

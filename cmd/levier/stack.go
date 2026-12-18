@@ -51,6 +51,7 @@ type stackTarget struct {
 	projectDir  string
 	projectName string
 	profiles    string
+	envFile     string
 }
 
 func resolveStackTarget(fileFlag, projectDirFlag, projectName string) (stackTarget, error) {
@@ -84,6 +85,9 @@ func resolveStackFile(explicit string) (string, error) {
 	} else {
 		// A cloned repository in the current directory should win over an old
 		// profile path. Installed stacks are the fallback for other directories.
+		if value := strings.TrimSpace(os.Getenv("LEVIER_COMPOSE_FILE")); value != "" {
+			candidates = append(candidates, value)
+		}
 		candidates = append(candidates, "docker-compose.yml", "docker-compose.yaml")
 		if value := defaultStackFileValue(); value != "" {
 			candidates = append(candidates, value)
@@ -135,7 +139,7 @@ func runStackUp(args []string, stdout, stderr io.Writer) int {
 	if *detach {
 		compose = append(compose, "--detach")
 	}
-	return runCompose(compose, *dryRun, stdout, stderr)
+	return runCompose(compose, target, *dryRun, stdout, stderr)
 }
 
 func runStackDown(args []string, stdout, stderr io.Writer) int {
@@ -167,7 +171,7 @@ func runStackDown(args []string, stdout, stderr io.Writer) int {
 	if *removeOrphans {
 		compose = append(compose, "--remove-orphans")
 	}
-	return runCompose(compose, *dryRun, stdout, stderr)
+	return runCompose(compose, target, *dryRun, stdout, stderr)
 }
 
 func runStackPS(args []string, stdout, stderr io.Writer) int {
@@ -191,7 +195,7 @@ func runStackPS(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	compose = append(compose, "ps")
-	return runCompose(compose, *dryRun, stdout, stderr)
+	return runCompose(compose, target, *dryRun, stdout, stderr)
 }
 
 func runStackLogs(args []string, stdout, stderr io.Writer) int {
@@ -219,7 +223,7 @@ func runStackLogs(args []string, stdout, stderr io.Writer) int {
 	if *follow {
 		compose = append(compose, "--follow")
 	}
-	return runCompose(compose, *dryRun, stdout, stderr)
+	return runCompose(compose, target, *dryRun, stdout, stderr)
 }
 
 func composeCommand(target stackTarget) ([]string, error) {
@@ -235,6 +239,9 @@ func composeCommand(target stackTarget) ([]string, error) {
 		"--file", target.file,
 		"--project-directory", target.projectDir,
 	)
+	if target.envFile != "" {
+		arguments = append(arguments, "--env-file", target.envFile)
+	}
 	if target.projectName != "" {
 		arguments = append(arguments, "--project-name", target.projectName)
 	}
@@ -247,13 +254,14 @@ func composeCommand(target stackTarget) ([]string, error) {
 	return append(base[:1], arguments...), nil
 }
 
-func runCompose(command []string, dryRun bool, stdout, stderr io.Writer) int {
+func runCompose(command []string, target stackTarget, dryRun bool, stdout, stderr io.Writer) int {
 	if dryRun {
 		fmt.Fprintln(stdout, formatCommand(command))
 		return 0
 	}
 	fmt.Fprintln(stdout, "running:", formatCommand(command))
 	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Env = composeProcessEnv(target)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.Stdin = os.Stdin
@@ -265,6 +273,20 @@ func runCompose(command []string, dryRun bool, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// composeProcessEnv supplies host paths derived from the compose directory.
+// docker-compose.yml interpolates them for container workspace mounts; without
+// these defaults they would follow the caller's PWD instead of the stack root.
+func composeProcessEnv(target stackTarget) []string {
+	env := os.Environ()
+	if strings.TrimSpace(os.Getenv("LEVIER_RUNTIME_HOST_WORKSPACE_ROOT")) == "" {
+		env = append(env, "LEVIER_RUNTIME_HOST_WORKSPACE_ROOT="+filepath.Join(target.projectDir, "data", "workspaces"))
+	}
+	if strings.TrimSpace(os.Getenv("LEVIER_RUNTIME_HOST_REVISION_ROOT")) == "" {
+		env = append(env, "LEVIER_RUNTIME_HOST_REVISION_ROOT="+filepath.Join(target.projectDir, "data", "revisions"))
+	}
+	return env
 }
 
 func formatCommand(command []string) string {

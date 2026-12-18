@@ -78,7 +78,7 @@ Requires network reachability; authentication comes from the profile / token.
 levier down
 ```
 
-Stops the local stack. The database volume is kept by default, so the next `levier up` can continue using it.
+Stops the local Compose services and the host runner started by `levier up --mode host`. The database volume is kept by default, so the next `levier up` can continue using it.
 
 ### 2. Delete data volumes
 
@@ -101,7 +101,7 @@ levier down
 levier up
 ```
 
-If only the configuration changed, prefer:
+By default `levier up` builds only missing images. To force a rebuild after Dockerfile or dependency changes:
 
 ```sh
 levier up --build
