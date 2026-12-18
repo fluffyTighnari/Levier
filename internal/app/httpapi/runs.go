@@ -34,6 +34,10 @@ type transactionalTaskQueue interface {
 	EnqueueTx(ctx context.Context, tx pgx.Tx, task workflow.Task) (workflow.Task, error)
 }
 
+type appMaterialsProvider interface {
+	AssembleTaskMaterials(ctx context.Context, appID string) (register.TaskMaterials, error)
+}
+
 func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	var request CreateRunRequest
 	body, ok := s.readJSONBody(w, r, &request, true)
@@ -45,6 +49,25 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenantID := s.tenantForApp(r.Context(), appID)
+	if s.cfg.Presence != nil && s.apps != nil {
+		if materialsReader, ok := s.apps.(appMaterialsProvider); ok {
+			if materials, err := materialsReader.AssembleTaskMaterials(r.Context(), appID); err == nil {
+				localTools := 0
+				for _, tool := range materials.Tools {
+					if tool.Scope == "local" {
+						localTools++
+					}
+				}
+				if localTools > 0 {
+					if count, err := s.cfg.Presence.AppConnections(r.Context(), appID, tenantID); err == nil && count == 0 {
+						writeErrorCode(w, errs.CodeAppUnreachable,
+							"App has local tools but no live connection; start the App before submitting a Run", true)
+						return
+					}
+				}
+			}
+		}
+	}
 	request.RuntimeName = strings.TrimSpace(request.RuntimeName)
 	if request.RuntimeName == "" {
 		resolved, resolveErr := s.resolveAppRuntime(r.Context(), appID)

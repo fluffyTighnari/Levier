@@ -15,10 +15,34 @@ Copyright 2026 The Levier Authors.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Any, AsyncIterator, Mapping, Protocol, runtime_checkable
+
+
+class SessionUnavailableError(RuntimeError):
+    """Raised when a runtime uses ``ctx.session`` without a session or store."""
+
+    code = "SESSION_UNAVAILABLE"
+    retryable = False
+
+    @property
+    def message(self) -> str:
+        return str(self)
+
+
+class SessionStateError(ValueError):
+    """Raised when session state bytes or payloads are not a JSON object."""
+
+    code = "SESSION_STATE"
+    retryable = False
+
+    @property
+    def message(self) -> str:
+        return str(self)
 
 
 @runtime_checkable
@@ -116,6 +140,8 @@ def from_config(store: str, path: str) -> SessionStore | None:
     ``none`` disables session storage: a session run then starts from an empty
     history, which is only correct for a runtime that does not declare `session`.
     """
+    from .config import ConfigError
+
     kind = (store or "").strip().lower()
     if kind in {"", "none"}:
         return None
@@ -123,9 +149,11 @@ def from_config(store: str, path: str) -> SessionStore | None:
         return MemorySessionStore()
     if kind == "file":
         if not path:
-            raise ValueError("runtime.session.path is required for the file store")
+            raise ConfigError("runtime.session.path is required for the file store")
         return FileSessionStore(path)
-    raise ValueError(f"unknown session store {store!r}; use memory, file, or none")
+    raise ConfigError(
+        f"unknown session store {store!r}; use memory, file, or none"
+    )
 
 
 def describe(store: SessionStore | None) -> dict[str, object]:
@@ -141,12 +169,143 @@ def describe(store: SessionStore | None) -> dict[str, object]:
 
 # Keep a JSON round-trip helper here so an author writing their own store does not
 # need to invent an envelope.
+def _reject_json_constant(value: str) -> Any:
+    raise ValueError(f"non-finite JSON number {value!r} is not allowed")
+
+
 def encode_state(payload: dict[str, object]) -> bytes:
-    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
 
 
 def decode_state(state: bytes) -> dict[str, object]:
-    payload = json.loads(state.decode("utf-8"))
+    try:
+        payload = json.loads(
+            state.decode("utf-8"),
+            parse_constant=_reject_json_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise SessionStateError(f"session state is not valid JSON: {exc}") from exc
     if not isinstance(payload, dict):
-        raise ValueError("session state must be a JSON object")
+        raise SessionStateError("session state must be a JSON object")
     return payload
+
+
+class SessionHandle:
+    """JSON session-state helper exposed as ``ctx.session``.
+
+    It wraps the configured :class:`SessionStore` so runtime authors do not have
+    to load configuration, create a store, or encode bytes themselves::
+
+        state = await ctx.session.load(default={"messages": []})
+        state["messages"].append({"role": "user", "content": text})
+        await ctx.session.save(state)
+
+        async with ctx.session.edit(default={"messages": []}) as state:
+            state["messages"].append(...)
+
+    The bytes on disk are the same compact UTF-8 JSON object produced by
+    :func:`encode_state`, so existing session files stay readable and no
+    control-plane or protocol behavior changes.
+    """
+
+    def __init__(
+        self,
+        store: SessionStore | None,
+        session_id: str | None,
+        *,
+        enabled: bool | None = None,
+    ) -> None:
+        self._store = store
+        self._session_id = (session_id or "").strip()
+        # None keeps the legacy permissive behavior used by direct/test
+        # construction; False enforces an undeclared session capability.
+        self._enabled = enabled
+
+    @property
+    def session_id(self) -> str:
+        """The session id for this Run, or an empty string when absent."""
+        return self._session_id
+
+    @property
+    def available(self) -> bool:
+        """Whether this Run can read and write its session state."""
+        if self._enabled is False:
+            return False
+        return self._store is not None and bool(self._session_id)
+
+    def _require(self) -> SessionStore:
+        if self._enabled is False:
+            raise SessionUnavailableError(
+                "ctx.session requires the 'session' runtime capability; declare "
+                "RuntimeCapabilities(session=True) in runtime code"
+            )
+        if not self._session_id:
+            raise SessionUnavailableError(
+                "ctx.session requires a session_id; submit the Run with "
+                "session_id or runtime_type=longterm (listing/closed sessions are "
+                "not available in this Run)"
+            )
+        if self._store is None:
+            raise SessionUnavailableError(
+                "ctx.session requires a runtime session store; configure "
+                "runtime.session.store: file with runtime.session.path, or "
+                "runtime.session.store: memory in runtime.yaml"
+            )
+        return self._store
+
+    async def load_raw(self) -> bytes | None:
+        """Return the raw stored bytes, or None when nothing was saved yet."""
+        return await self._require().load(self._session_id)
+
+    async def save_raw(self, state: bytes | bytearray) -> None:
+        """Replace the raw stored bytes."""
+        await self._require().save(self._session_id, bytes(state))
+
+    async def load(self, default: Any = None) -> dict[str, Any]:
+        """Load the session's JSON object; return ``default`` when empty.
+
+        The default is deep-copied so callers can mutate the result without
+        sharing state with later Runs. An empty default becomes ``{}``.
+        """
+        raw = await self.load_raw()
+        if raw is None or raw == b"":
+            fallback = {} if default is None else default
+            if not isinstance(fallback, Mapping):
+                raise SessionStateError("session state default must be a JSON object")
+            try:
+                encode_state(dict(fallback))
+            except (TypeError, ValueError) as exc:
+                raise SessionStateError(
+                    f"session state default is not valid JSON: {exc}"
+                ) from exc
+            return copy.deepcopy(dict(fallback))
+        return decode_state(raw)
+
+    async def save(self, state: Mapping[str, Any]) -> None:
+        """Replace the session's JSON object."""
+        if not isinstance(state, Mapping):
+            raise SessionStateError("session state must be a JSON object")
+        try:
+            encoded = encode_state(dict(state))
+        except (TypeError, ValueError) as exc:
+            raise SessionStateError(f"session state is not valid JSON: {exc}") from exc
+        await self.save_raw(encoded)
+
+    async def delete(self) -> None:
+        """Drop this session's stored state."""
+        await self._require().delete(self._session_id)
+
+    @asynccontextmanager
+    async def edit(self, default: Any = None) -> AsyncIterator[dict[str, Any]]:
+        """Load, yield for mutation, and save the session JSON object.
+
+        The state is saved only when the block exits normally.
+        """
+        state = await self.load(default)
+        yield state
+        await self.save(state)

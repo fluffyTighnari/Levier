@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol, Sequence
 
@@ -98,6 +99,8 @@ def _error_from_response(response: HttpResponse) -> HTTPError:
             code=str(error.get("code") or "HTTP_ERROR"),
             message=str(error.get("message") or "request failed"),
             retryable=bool(error.get("retryable")),
+            request_id=str(error.get("request_id") or payload.get("request_id") or ""),
+            details=error.get("details"),
         )
     except (json.JSONDecodeError, UnicodeDecodeError, AttributeError):
         return HTTPError(response.status, "HTTP_ERROR", "request failed")
@@ -142,7 +145,12 @@ class LevierClient:
             request_headers["Content-Type"] = "application/json"
         if headers:
             request_headers.update(headers)
-        payload = b"" if body is None else json.dumps(body, separators=(",", ":")).encode("utf-8")
+        payload = b"" if body is None else json.dumps(
+            body,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
         return self.transport.send(HttpRequest(
             method=method,
             url=self.server + path,
@@ -225,12 +233,20 @@ class LevierClient:
     ) -> dict[str, Any]:
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         response = self._request("POST", "/api/v1/runs", body=payload, headers=headers)
-        return _require_ok(response, 202)
+        result = _require_ok(response, 202)
+        run_id = result.get("run_id")
+        status = result.get("status")
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise HTTPError(response.status, "BAD_RESPONSE", "run_id is required")
+        if not isinstance(status, str) or not status.strip():
+            raise HTTPError(response.status, "BAD_RESPONSE", "status is required")
+        return result
 
     def submit_run(
         self,
-        prompt: str,
+        prompt: str | None = None,
         *,
+        messages: Sequence[Mapping[str, Any]] | None = None,
         runtime: str = "",
         runtime_type: str = "",
         session_id: str = "",
@@ -242,12 +258,18 @@ class LevierClient:
         idempotency_key: str = "",
         params: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Submit one user prompt and return the queued Run view."""
-        if not prompt.strip():
-            raise ValueError("prompt is required")
+        """Submit one Run and return the queued Run view.
+
+        Pass either a single ``prompt`` (shorthand for one user message) or
+        structured ``messages`` matching the Run input message shape. The two
+        forms are mutually exclusive.
+        """
+        if prompt is not None and messages is not None:
+            raise ValueError("pass either prompt or messages, not both")
+        input_messages = _normalize_run_input(prompt, messages)
         payload: dict[str, Any] = {
             "params": {"max_steps": max_steps, **(params or {})},
-            "input": [{"role": "user", "content": prompt}],
+            "input": input_messages,
             "timeouts": {"run_ms": run_ms, "tool_ms": tool_ms},
         }
         if runtime.strip():
@@ -311,6 +333,9 @@ class LevierClient:
         after_seq: int = 0,
         limit: int = 1000,
     ) -> dict[str, Any]:
+        after_attempt = _validate_non_negative_int(after_attempt, "after_attempt")
+        after_seq = _validate_non_negative_int(after_seq, "after_seq")
+        limit = _validate_limit(limit, maximum=1000)
         query = urllib.parse.urlencode({
             "after_attempt": after_attempt,
             "after_seq": after_seq,
@@ -330,20 +355,82 @@ class LevierClient:
         return _require_ok(response, 200)
 
     def list_sessions(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        limit = _validate_limit(limit)
         response = self._request(
             "GET",
-            f"/api/v1/sessions?limit={int(limit)}",
+            f"/api/v1/sessions?limit={limit}",
         )
         payload = _require_ok(response, 200)
         sessions = payload.get("sessions")
         return [session for session in sessions if isinstance(session, dict)] if isinstance(sessions, list) else []
 
-    def close_session(self, session_id: str) -> dict[str, Any]:
+    def get_session(self, session_id: str) -> dict[str, Any]:
+        """Return one session's metadata projection (no runtime content)."""
+        normalized = _require_session_id(session_id)
         response = self._request(
-            "POST",
-            f"/api/v1/sessions/{urllib.parse.quote(session_id, safe='')}/close",
+            "GET",
+            f"/api/v1/sessions/{urllib.parse.quote(normalized, safe='')}",
         )
         return _require_ok(response, 200)
+
+    def list_session_events(
+        self,
+        session_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        """Replay persisted events across all runs of one session."""
+        normalized = _require_session_id(session_id)
+        after_attempt = _validate_non_negative_int(after_attempt, "after_attempt")
+        after_seq = _validate_non_negative_int(after_seq, "after_seq")
+        limit = _validate_limit(limit, maximum=1000)
+        query = urllib.parse.urlencode({
+            "after_attempt": after_attempt,
+            "after_seq": after_seq,
+            "limit": limit,
+        })
+        response = self._request(
+            "GET",
+            f"/api/v1/sessions/{urllib.parse.quote(normalized, safe='')}/events?{query}",
+        )
+        return _require_ok(response, 200)
+
+    def get_session_events(
+        self,
+        session_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """Return the event list from one session's persisted event stream."""
+        payload = self.list_session_events(
+            session_id,
+            after_attempt=after_attempt,
+            after_seq=after_seq,
+            limit=limit,
+        )
+        events = payload.get("events")
+        return [event for event in events if isinstance(event, dict)] if isinstance(events, list) else []
+
+    def close_session(self, session_id: str) -> dict[str, Any]:
+        normalized = _require_session_id(session_id)
+        response = self._request(
+            "POST",
+            f"/api/v1/sessions/{urllib.parse.quote(normalized, safe='')}/close",
+        )
+        return _require_ok(response, 200)
+
+    def rotate_session(self, session_id: str = "", *, close: bool = True) -> str:
+        """Logically close an old session (optional) and return a fresh id."""
+        if not isinstance(session_id, str):
+            raise TypeError("session_id must be a string")
+        normalized = session_id.strip()
+        if normalized and close:
+            self.close_session(normalized)
+        return uuid.uuid4().hex
 
     def resume_run(self, run_id: str, resume: Any = None) -> dict[str, Any]:
         body = None if resume is None else {"resume": resume}
@@ -353,3 +440,66 @@ class LevierClient:
             body=body,
         )
         return _require_ok(response, 200)
+
+
+def _require_session_id(session_id: str) -> str:
+    if not isinstance(session_id, str):
+        raise TypeError("session_id must be a string")
+    normalized = session_id.strip()
+    if not normalized:
+        raise ValueError("session_id is required")
+    return normalized
+
+
+def _validate_limit(limit: int, *, maximum: int = 1000) -> int:
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        raise TypeError("limit must be an integer")
+    if limit < 1 or limit > maximum:
+        raise ValueError(f"limit must be between 1 and {maximum}")
+    return limit
+
+
+def _validate_non_negative_int(value: int, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an integer")
+    if value < 0:
+        raise ValueError(f"{name} must be non-negative")
+    return value
+
+
+def _normalize_run_input(
+    prompt: str | None,
+    messages: Sequence[Mapping[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Normalize prompt shorthand or structured messages into Run input."""
+    if prompt is not None and messages is not None:
+        raise ValueError("pass either prompt or messages, not both")
+    if messages is not None:
+        if isinstance(messages, (str, bytes, Mapping)):
+            raise TypeError("messages must be a sequence of message objects")
+        normalized: list[dict[str, Any]] = []
+        for item in messages:
+            if not isinstance(item, Mapping):
+                raise TypeError("each message must be a mapping")
+            raw_role = item.get("role")
+            if not isinstance(raw_role, str) or not raw_role.strip():
+                raise ValueError("each message requires a non-empty string role")
+            if "content" not in item or not isinstance(item.get("content"), str):
+                raise ValueError("each message requires a string content")
+            message: dict[str, Any] = {
+                "role": raw_role.strip(),
+                "content": item["content"],
+            }
+            if "name" in item:
+                raw_name = item.get("name")
+                if not isinstance(raw_name, str):
+                    raise ValueError("message name must be a string")
+                if raw_name:
+                    message["name"] = raw_name
+            normalized.append(message)
+        if not normalized:
+            raise ValueError("messages must not be empty")
+        return normalized
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("prompt or messages is required")
+    return [{"role": "user", "content": prompt}]

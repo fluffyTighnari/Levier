@@ -76,23 +76,25 @@ func (f *fakeRuntimeInitStore) CompleteRuntimeInitTask(_ context.Context, runner
 	return f.task, nil
 }
 
-func newRuntimeInitTestServer(t *testing.T) (*httptest.Server, *fakeRuntimeInitStore) {
+func newRuntimeInitTestServer(t *testing.T) (*httptest.Server, *fakeRuntimeInitStore, *fakeCanonicalRuntimeStore) {
 	t.Helper()
 	store := &fakeRuntimeInitStore{fakeRunnerStore: &fakeRunnerStore{
 		runner: runnerstore.Runner{RunnerID: "host-1", Status: runnerstore.StatusOnline, Online: true},
 	}}
+	runtimes := newFakeCanonicalRuntimeStore()
 	server := NewServer(newFakeStore(), &fakeQueue{}, Config{
 		AdminToken:  "admin-token",
 		RunnerToken: "runner-token",
 		Runners:     store,
+		Runtimes:    runtimes,
 	})
 	httpServer := httptest.NewServer(server.Handler())
 	t.Cleanup(httpServer.Close)
-	return httpServer, store
+	return httpServer, store, runtimes
 }
 
 func TestRuntimeInitTaskAPI(t *testing.T) {
-	httpServer, _ := newRuntimeInitTestServer(t)
+	httpServer, _, _ := newRuntimeInitTestServer(t)
 
 	resp := request(t, http.MethodPost, httpServer.URL+"/admin/runtime-init-tasks", "admin-token",
 		[]byte(`{"runner_id":"host-1","runtime_name":"my-runtime","project_dir":"D:/runtimes/my-runtime","entrypoint":"runtime.py","requirements_path":"requirements.txt","create_venv":true,"recreate_venv":true}`))
@@ -138,6 +140,20 @@ func TestRuntimeInitTaskAPI(t *testing.T) {
 	if task.Status != runnerstore.RuntimeInitCompleted || task.PythonPath == "" ||
 		task.EntrypointPath == "" || task.VenvPath == "" {
 		t.Fatalf("completed task = %+v", task)
+	}
+
+	resp = request(t, http.MethodGet, httpServer.URL+"/admin/runtimes", "admin-token", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list runtimes status = %d", resp.StatusCode)
+	}
+	var listed AdminRuntimeListResponse
+	if err := json.NewDecoder(resp.Body).Decode(&listed); err != nil {
+		t.Fatalf("decode runtimes: %v", err)
+	}
+	resp.Body.Close()
+	if len(listed.Runtimes) != 1 || listed.Runtimes[0].RuntimeName != "my-runtime" ||
+		listed.Runtimes[0].SourceKind != "external" || listed.Runtimes[0].Editable {
+		t.Fatalf("registered runtimes = %+v", listed.Runtimes)
 	}
 
 	resp = request(t, http.MethodGet, httpServer.URL+"/admin/runtime-init-tasks/"+task.TaskID, "admin-token", nil)

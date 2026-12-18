@@ -168,9 +168,20 @@ func resolveServer(flag string, credentials *appCredentials) string {
 		return serverBase(value)
 	}
 	if credentials != nil && strings.TrimSpace(credentials.Server) != "" {
-		return serverBase(credentials.Server)
+		return serverBase(normalizeLegacyServer(credentials.Server))
 	}
 	return "http://127.0.0.1:3520"
+}
+
+// normalizeLegacyServer rewrites only the exact loopback address used by the
+// old stack. Explicit flags and environment variables are not changed.
+func normalizeLegacyServer(value string) string {
+	switch strings.TrimSpace(value) {
+	case "http://127.0.0.1:8080", "http://localhost:8080":
+		return "http://127.0.0.1:3520"
+	default:
+		return value
+	}
 }
 
 func defaultCredentialsPath(name string) (string, error) {

@@ -32,13 +32,53 @@ RunFunction = Callable[[RunContext], Awaitable[str]]
 CapabilityDeclaration = Union[Sequence[str], Mapping[str, str]]
 
 
+class RuntimeStartupError(RuntimeError):
+    """Raised when a runtime cannot start with its declared wiring."""
+
+    code = "CONFIG_ERROR"
+    retryable = False
+
+    @property
+    def message(self) -> str:
+        return str(self)
+
+
 class Runtime:
     """One runtime process serving one `runtime_name`."""
 
-    def __init__(self, config: RuntimeConfig | None = None, *, logger: logging.Logger | None = None) -> None:
+    def __init__(
+        self,
+        config: RuntimeConfig | None = None,
+        *,
+        logger: logging.Logger | None = None,
+        session_store: Any | None = None,
+    ) -> None:
         self.config = config or load_runtime_config()
         self.logger = logger or logging.getLogger("levier_runtime")
         self._stop_event: asyncio.Event | None = None
+        # An explicit store wins; otherwise serve() builds one from
+        # runtime.session.store / runtime.session.path when configured.
+        self._session_store = session_store
+        self._session_store_explicit = session_store is not None
+        self._resolved_session_store: Any | None = None
+        self._resolved_session_store_set = False
+
+    def session_store(self) -> Any | None:
+        """Return the store backing ``ctx.session`` for this process.
+
+        The store is built lazily from ``runtime.session.*`` and cached, so
+        custom runtimes and embedding callers share the same store instance.
+        """
+        if self._session_store_explicit:
+            return self._session_store
+        if not self._resolved_session_store_set:
+            from .session import from_config
+
+            self._resolved_session_store = from_config(
+                self.config.session_store, self.config.session_path
+            )
+            self._resolved_session_store_set = True
+        return self._resolved_session_store
 
     @classmethod
     def from_config(
@@ -139,13 +179,17 @@ class Runtime:
         alternative is a chat that silently forgets everything after each run.
         """
         labels = _capability_labels(capabilities, self.config.capabilities)
-        store_ready = (
-            self.config.session_store not in {"", "none"}
-            if has_session_store is None
-            else has_session_store
-        )
+        # An explicit declaration (including an empty one) enables strict
+        # admission checks; legacy Runtime.start(run) without capabilities
+        # stays permissive. Configuration capabilities are intentionally empty
+        # in normal use, but a hand-built RuntimeConfig may still carry them.
+        strict_admission = capabilities is not None or bool(labels)
+        if self.config.sandbox_enabled:
+            labels["sandbox"] = "true"
+        store = self.session_store()
+        store_ready = store is not None if has_session_store is None else has_session_store
         if _enabled(labels.get("session", "")) and not store_ready:
-            raise RuntimeError(
+            raise RuntimeStartupError(
                 "this runtime declares the session capability but has no session "
                 "store; give it one (runtime.session.store) or stop declaring it"
             )
@@ -169,9 +213,11 @@ class Runtime:
             ManagerConfig(
                 runtime_name=self.config.runtime_name,
                 max_concurrent_runs=self.config.max_concurrent_runs,
+                capabilities=frozenset(labels) if strict_admission else None,
             ),
             run,
             logger=logging.getLogger("levier_runtime.manager"),
+            session_store=store,
         )
         channel.on_message = manager.handle
         channel.running_runs = manager.running_runs
@@ -214,12 +260,34 @@ class Runtime:
     ) -> None:
         """Serve a driver while keeping the simple callable path compatible."""
         await _call_driver_hook(driver, "on_start", self)
-        capabilities = {**dict(self.config.capabilities), **driver_capabilities(driver).as_labels()}
+        driver_store = getattr(driver, "session_store", None)
+        if driver_store is not None and not callable(driver_store) and self._session_store is None:
+            # Let a driver that owns a session store (for example ReactAgent)
+            # back ctx.session and the session-capability startup check with
+            # the same store instance.
+            self._session_store = driver_store
+            self._session_store_explicit = True
+        elif driver_store is None and hasattr(driver, "session_store"):
+            # A driver that derives its session capability from session_store
+            # (ReactAgent) shares the runtime's configured store instead of
+            # silently advertising no session capability.
+            configured_store = self.session_store()
+            if configured_store is not None:
+                try:
+                    setattr(driver, "session_store", configured_store)
+                except (AttributeError, TypeError):
+                    pass
+        declared = getattr(driver, "capabilities", None) is not None
+        capabilities = (
+            {**dict(self.config.capabilities), **driver_capabilities(driver).as_labels()}
+            if declared
+            else {}
+        )
         try:
             await self.serve(
                 driver_run_function(driver),
                 handle_signals=handle_signals,
-                capabilities=capabilities,
+                capabilities=capabilities if declared else None,
             )
         finally:
             await _call_driver_hook(driver, "on_shutdown")

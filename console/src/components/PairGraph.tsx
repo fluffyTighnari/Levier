@@ -436,7 +436,7 @@ export default function PairGraph({
                     py: 1,
                     pl: 2.5,
                     border: `1px ${node.runtime ? "solid" : "dashed"} ${
-                      selected ? colors.primary : online ? colors.line : colors.lineStrong
+                      selected ? colors.primary : online ? colors.line : node.runtime ? colors.warning : colors.lineStrong
                     }`,
                     borderRadius: 1.5,
                     backgroundColor: selected ? colors.primarySoft : node.runtime ? colors.surface : colors.surfaceSunken,
@@ -456,7 +456,7 @@ export default function PairGraph({
                       height: 12,
                       borderRadius: "50%",
                       border: `2px solid ${colors.surface}`,
-                      backgroundColor: selected ? colors.primary : online ? colors.success : colors.lineStrong,
+                      backgroundColor: selected ? colors.primary : online ? colors.success : node.runtime ? colors.warning : colors.lineStrong,
                       boxShadow: "0 1px 3px rgba(29,27,23,.16)"
                     }}
                   />
@@ -478,7 +478,10 @@ export default function PairGraph({
                     useFlexGap
                     sx={{ alignItems: "center", flexWrap: "wrap", mt: 0.35 }}
                   >
-                    <Typography variant="caption" color={online ? "success.main" : "text.secondary"}>
+                    <Typography
+                      variant="caption"
+                      color={online ? "success.main" : node.runtime ? "warning.main" : "text.secondary"}
+                    >
                       {online ? t("{0} 个健康实例", [node.healthy]) : node.connected > 0 ? t("实例异常") : t("离线")}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">

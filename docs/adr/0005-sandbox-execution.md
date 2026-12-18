@@ -5,7 +5,7 @@
 | 状态 | 部分被取代：部署结论见 ADR-0006（只用 docker compose，不引入 K8s）；sandbox 本身仍推迟 |
 | 日期 | 2026-11-28 |
 | 决策者 | middleware 项目 |
-| 关联 | `docs/INDUSTRIAL_ROADMAP.md`（I4）、`docs/DAEMON_CONTRACT.md`、`docs/ARCHITECTURE.md` |
+| 关联 | `docs/logs/plans/INDUSTRIAL_ROADMAP.md`（I4）、`docs/specs/DAEMON_CONTRACT.md`、`docs/specs/ARCHITECTURE.md` |
 
 ---
 

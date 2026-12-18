@@ -17,7 +17,6 @@ from levier_runtime.context import RunContext
 from levier_runtime.llm import ProviderRouter
 from levier_runtime.react import ReactAgent
 from levier_runtime.runtime import Runtime
-from levier_runtime.session import from_config as session_store_from_config
 
 _SOURCE_CONFIG = Path(__file__).resolve().parents[2] / "react.example.yaml"
 _DEFAULT_CONFIG = (
@@ -28,7 +27,9 @@ _DEFAULT_CONFIG = (
 
 async def _serve(runtime: Runtime, _args) -> None:
     config = runtime.config
-    store = session_store_from_config(config.session_store, config.session_path)
+    # Share the runtime's lazily-built store so ctx.session and ReactAgent use
+    # the same single session-context instance.
+    store = runtime.session_store()
     agent = ReactAgent(
         ProviderRouter(),
         session_store=store,

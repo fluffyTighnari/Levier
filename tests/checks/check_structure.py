@@ -85,7 +85,7 @@ OLD_PATH_PATTERNS = [
 ]
 
 SKIP_FILES = {
-    "docs/NAMING.md",
+    "docs/logs/plans/NAMING.md",
     "tests/checks/check_structure.py",
     "tests/checks/check_structure.sh",
 }
@@ -232,7 +232,7 @@ def iter_text_files() -> list[Path]:
         rel = path.relative_to(ROOT).as_posix()
         if rel.startswith("docs/reports/") or rel.startswith("docs/adr/"):
             continue
-        if rel == "docs/NAMING.md":
+        if rel == "docs/logs/plans/NAMING.md":
             continue
         files.append(path)
 

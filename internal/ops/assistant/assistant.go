@@ -10,17 +10,26 @@ package assistant
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/fluffyTighnari/levier/internal/state/register"
 )
+
+// runtimeSDKReference is generated from the Python Runtime SDK by
+// scripts/generate_runtime_sdk_reference.py. Run `make assistant-sdk-reference`
+// after changing public Runtime SDK APIs or docstrings.
+//
+//go:embed runtime_sdk_reference.txt
+var runtimeSDKReference string
 
 // ErrNotConfigured reports that no usable default model provider exists.
 var ErrNotConfigured = errors.New("assistant: default model provider is not configured")
@@ -128,7 +137,14 @@ func (c *Client) SuggestRuntime(ctx context.Context, instruction, current string
 	if !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	return Suggestion{Content: content, Provider: profile.Provider, Model: profile.Model}, nil
+	return Suggestion{Content: content, Provider: profileDisplayProvider(profile), Model: profile.Model}, nil
+}
+
+func profileDisplayProvider(profile register.ModelProfile) string {
+	if name := strings.TrimSpace(profile.Name); name != "" {
+		return name
+	}
+	return profile.Provider
 }
 
 func (c *Client) resolveDefaultProfile(ctx context.Context) (register.ModelProfile, error) {
@@ -163,7 +179,7 @@ func (c *Client) ExplainRun(ctx context.Context, input ExplainInput) (Explanatio
 		return Explanation{}, err
 	}
 	explanation := parseExplanation(content)
-	explanation.Provider = profile.Provider
+	explanation.Provider = profileDisplayProvider(profile)
 	explanation.Model = profile.Model
 	return explanation, nil
 }
@@ -184,14 +200,29 @@ func (c *Client) completeOpenAI(ctx context.Context, profile register.ModelProfi
 	if base == "" {
 		base = "https://api.openai.com/v1"
 	}
+	temperature, err := assistantFloatParam(profile.Params, "temperature", 0.2, 0, 2)
+	if err != nil {
+		return "", err
+	}
+	maxTokens, err := assistantIntParam(profile.Params, "max_tokens", 4096)
+	if err != nil {
+		return "", err
+	}
 	payload := map[string]any{
 		"model": profile.Model,
 		"messages": []map[string]string{
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},
 		},
-		"temperature": 0.2,
-		"max_tokens":  4096,
+		"temperature": temperature,
+		"max_tokens":  maxTokens,
+	}
+	if raw := strings.TrimSpace(profile.Params["top_p"]); raw != "" {
+		topP, err := assistantFloatParam(profile.Params, "top_p", 1, 0, 1)
+		if err != nil {
+			return "", err
+		}
+		payload["top_p"] = topP
 	}
 	body, err := c.post(ctx, base+"/chat/completions", map[string]string{
 		"Authorization": "Bearer " + profile.APIKey,
@@ -221,11 +252,29 @@ func (c *Client) completeAnthropic(ctx context.Context, profile register.ModelPr
 	if base == "" {
 		base = "https://api.anthropic.com/v1"
 	}
+	maxTokens, err := assistantIntParam(profile.Params, "max_tokens", 4096)
+	if err != nil {
+		return "", err
+	}
 	payload := map[string]any{
 		"model":      profile.Model,
-		"max_tokens": 4096,
+		"max_tokens": maxTokens,
 		"system":     system,
 		"messages":   []map[string]string{{"role": "user", "content": user}},
+	}
+	if raw := strings.TrimSpace(profile.Params["temperature"]); raw != "" {
+		temperature, err := assistantFloatParam(profile.Params, "temperature", 0.2, 0, 2)
+		if err != nil {
+			return "", err
+		}
+		payload["temperature"] = temperature
+	}
+	if raw := strings.TrimSpace(profile.Params["top_p"]); raw != "" {
+		topP, err := assistantFloatParam(profile.Params, "top_p", 1, 0, 1)
+		if err != nil {
+			return "", err
+		}
+		payload["top_p"] = topP
 	}
 	body, err := c.post(ctx, base+"/messages", map[string]string{
 		"x-api-key":         profile.APIKey,
@@ -273,12 +322,49 @@ func (c *Client) post(ctx context.Context, url string, headers map[string]string
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		detail := strings.TrimSpace(string(body))
+		for name, value := range headers {
+			secret := strings.TrimSpace(value)
+			switch strings.ToLower(name) {
+			case "authorization":
+				secret = strings.TrimSpace(strings.TrimPrefix(secret, "Bearer "))
+			case "x-api-key", "api-key":
+			default:
+				secret = ""
+			}
+			if secret != "" {
+				detail = strings.ReplaceAll(detail, secret, "[REDACTED]")
+			}
+		}
 		if len(detail) > 1000 {
 			detail = detail[:1000]
 		}
 		return nil, fmt.Errorf("assistant: provider returned %s: %s", response.Status, detail)
 	}
 	return body, nil
+}
+
+func assistantFloatParam(params map[string]string, key string, fallback, min, max float64) (float64, error) {
+	raw := strings.TrimSpace(params[key])
+	if raw == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.ParseFloat(raw, 64)
+	if err != nil || parsed < min || parsed > max {
+		return 0, fmt.Errorf("assistant: model parameter %s must be between %g and %g", key, min, max)
+	}
+	return parsed, nil
+}
+
+func assistantIntParam(params map[string]string, key string, fallback int) (int, error) {
+	raw := strings.TrimSpace(params[key])
+	if raw == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed <= 0 {
+		return 0, fmt.Errorf("assistant: model parameter %s must be a positive integer", key)
+	}
+	return parsed, nil
 }
 
 func stripFence(value string) string {
@@ -445,25 +531,29 @@ Rules:
 - Keep explanation under 300 words and at most 6 next steps.
 `
 
-const systemPrompt = `You are a senior Levier runtime engineer.
+func buildSystemPrompt(reference string) string {
+	return `You are a senior Levier runtime engineer.
 Rewrite the complete runtime.py file for the user's goal.
 
 Rules:
 - Output only Python source. No markdown fences, no explanation.
-- Keep this shape: from levier import Context, Runtime; async def run(ctx: Context) -> str; if __name__ == "__main__": Runtime.start(run)
-- Use only these Levier APIs:
-  - ctx.input: list of messages; ctx.input[-1].content is the last user text
-  - ctx.params: run parameters
-  - ctx.session_id and ctx.cancelled
-  - await ctx.reply(text)
-  - tools = await ctx.toolbox()
-  - reply = await ctx.chat(ctx.input, tools=tools)
-  - results = await ctx.invoke_all(reply, toolbox=tools)
-  - await ctx.checkpoint(state) and answer = await ctx.wait(state)
-- Do not invent methods, imports, or configuration keys.
-- Return "completed" at the end of run().
+- Keep this entry point shape:
+  from levier import Context, Runtime
+
+  async def run(ctx: Context) -> str:
+      ...
+
+  if __name__ == "__main__":
+      Runtime.start(run)
+- Use only the Levier APIs listed in the SDK reference below. Do not invent methods, imports, types, fields, or configuration keys that are not in it.
+- Return "completed" at the end of run(), or "waiting" only when pausing with ctx.wait(state).
 - Keep the file runnable with the Levier runtime SDK and no external dependencies unless the goal explicitly requires them.
-`
+
+Levier Runtime SDK public API reference:
+` + strings.TrimSpace(reference) + "\n"
+}
+
+var systemPrompt = buildSystemPrompt(runtimeSDKReference)
 
 func userPrompt(instruction, current string) string {
 	return "Goal:\n" + instruction + "\n\nCurrent runtime.py:\n```python\n" + current + "\n```\n\nReturn the complete replacement runtime.py."

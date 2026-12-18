@@ -23,7 +23,6 @@ from levier_runtime.llm.base import (
 )
 from levier_runtime.llm.http import (
     HTTPRequest,
-    HTTPResponse,
     HTTPTransport,
     HTTPTransportError,
     UrllibTransport,

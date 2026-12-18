@@ -5,7 +5,6 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
-import time
 import unittest
 
 from middleware.runtime.v1 import runtime_pb2

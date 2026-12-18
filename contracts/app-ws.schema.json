@@ -1,13 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://middleware.local/contracts/app-ws.schema.json",
-  "title": "Levier App WebSocket messages (v1)",
-  "description": "App<->Levier WebSocket contract. arguments_json and result_json are strings containing JSON text.",
+  "title": "Levier App WebSocket messages (v1, v2 additive)",
+  "description": "App<->Levier WebSocket contract. arguments_json and result_json are strings containing JSON text. v2 adds capabilities negotiation, subscribe/cursor, progress, cancel, and idempotent result fields.",
   "oneOf": [
     { "$ref": "#/$defs/hello" },
+    { "$ref": "#/$defs/helloAck" },
     { "$ref": "#/$defs/subscribe" },
     { "$ref": "#/$defs/ping" },
     { "$ref": "#/$defs/localToolResult" },
+    { "$ref": "#/$defs/localToolProgress" },
+    { "$ref": "#/$defs/cancel" },
     { "$ref": "#/$defs/event" },
     { "$ref": "#/$defs/localToolCall" },
     { "$ref": "#/$defs/runCompleted" },
@@ -32,11 +35,45 @@
       "required": ["type", "protocol"],
       "properties": {
         "type": { "const": "hello" },
-        "protocol": { "const": 1 },
+        "protocol": { "type": "integer", "enum": [1, 2] },
+        "protocol_version": { "type": "integer", "enum": [1, 2] },
         "client": { "type": "string" },
-        "version": { "type": "string" }
+        "version": { "type": "string" },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "resume_cursor": {
+          "type": "object",
+          "properties": {
+            "run_id": { "type": "string" },
+            "last_attempt": { "type": "integer", "minimum": 0 },
+            "last_seq": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "tools": { "type": "array", "items": { "type": "object" } },
+        "runner_id": { "type": "string" },
+        "spec_name": { "type": "string" }
       },
       "additionalProperties": false
+    },
+    "helloAck": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "hello_ack" },
+        "protocol": { "type": "integer", "enum": [1, 2] },
+        "connection_id": { "type": "string" },
+        "app_id": { "type": "string" },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "heartbeat_interval_ms": { "type": "integer", "minimum": 0 },
+        "server_version": { "type": "string" }
+      },
+      "additionalProperties": true
     },
     "subscribe": {
       "type": "object",
@@ -62,8 +99,10 @@
         "type": { "const": "local_tool_result" },
         "correlation_id": { "type": "string", "minLength": 1 },
         "invocation_id": { "type": "string", "minLength": 1 },
+        "run_id": { "type": "string" },
         "ok": { "type": "boolean" },
         "result_json": { "type": "string" },
+        "idempotent": { "type": "boolean" },
         "error": { "$ref": "#/$defs/errorBody" }
       },
       "additionalProperties": false,
@@ -85,9 +124,34 @@
         "type": { "const": "local_tool_call" },
         "msg_id": { "type": "string", "minLength": 1 },
         "invocation_id": { "type": "string", "minLength": 1 },
+        "run_id": { "type": "string" },
         "tool_name": { "type": "string", "minLength": 1 },
         "arguments_json": { "type": "string" },
-        "timeout_ms": { "type": "integer", "minimum": 1 }
+        "timeout_ms": { "type": "integer", "minimum": 1 },
+        "deadline_ms": { "type": "integer", "minimum": 0 },
+        "idempotent": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "localToolProgress": {
+      "type": "object",
+      "required": ["type", "invocation_id", "progress_json"],
+      "properties": {
+        "type": { "const": "local_tool_progress" },
+        "correlation_id": { "type": "string", "minLength": 1 },
+        "invocation_id": { "type": "string", "minLength": 1 },
+        "run_id": { "type": "string" },
+        "progress_json": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "cancel": {
+      "type": "object",
+      "required": ["type", "invocation_id"],
+      "properties": {
+        "type": { "const": "cancel" },
+        "invocation_id": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string" }
       },
       "additionalProperties": false
     },

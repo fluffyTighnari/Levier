@@ -1,7 +1,7 @@
 /* English presentation metadata for the documentation.
    The Markdown files and manifest.json remain the source of truth for structure
    and body content. These titles and descriptions only label the shell. */
-export const SECTION_LABELS = {
+const SECTION_LABELS = {
   "接入": "Getting started",
   "配置": "Configuration",
   "App 端接入与管理": "App",
@@ -150,7 +150,7 @@ export const DOC_META = {
   }
 };
 
-export function docMeta(item) {
+function docMeta(item) {
   const meta = DOC_META[item.slug] || {};
   return {
     title: meta.title || item.title,
@@ -159,7 +159,7 @@ export function docMeta(item) {
   };
 }
 
-export function sectionLabel(title) {
+function sectionLabel(title) {
   return SECTION_LABELS[title] || title;
 }
 

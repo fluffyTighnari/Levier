@@ -31,5 +31,5 @@ python -m pip install -e ./sdk/python -e ./execution/runtime_sdk -e ./sdk/levier
 ```
 
 参考实现只用于对照接入形态，不是协议规范。接入说明见
-[`../docs/QUICKSTART.md`](../docs/QUICKSTART.md) 和
+[`../docs/guides/QUICKSTART.md`](../docs/guides/QUICKSTART.md) 和
 [`../sdk/levier/README.md`](../sdk/levier/README.md)。

@@ -1,7 +1,8 @@
 // Levier — host-side App project initialization.
 //
-// A runner may write only project locators and credentials. It never writes
-// app.py, requirements, a virtual environment, or any executable code.
+// A runner may write only project locators, credentials, and the static App
+// guide. It never writes app.py, requirements, a virtual environment, or any
+// executable code.
 //
 // Copyright 2026 The Levier Authors.
 package runner
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fluffyTighnari/levier/internal/ops/appproject"
 	"github.com/fluffyTighnari/levier/internal/state/runnerstore"
 )
 
@@ -75,6 +77,14 @@ func (r *Runner) RunAppInit(ctx context.Context, task runnerstore.AppInitTask) r
 	}
 	if err := os.MkdirAll(credentialsDir, 0o700); err != nil {
 		return runnerstore.AppInitResult{Error: fmt.Sprintf("create .levier directory: %v", err)}
+	}
+	guidePath := filepath.Join(projectDir, appproject.GuideFilename)
+	if _, err := os.Stat(guidePath); os.IsNotExist(err) {
+		if err := os.WriteFile(guidePath, []byte(appproject.GuideFor(identity.AppName, ".levier/credentials.json")), 0o644); err != nil {
+			return runnerstore.AppInitResult{Error: fmt.Sprintf("write %s: %v", appproject.GuideFilename, err)}
+		}
+	} else if err != nil {
+		return runnerstore.AppInitResult{Error: fmt.Sprintf("stat %s: %v", appproject.GuideFilename, err)}
 	}
 	gitignorePath := filepath.Join(credentialsDir, ".gitignore")
 	gitignore, err := os.ReadFile(gitignorePath)

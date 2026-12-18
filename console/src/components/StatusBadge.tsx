@@ -4,7 +4,7 @@ import { colors } from "../theme";
 import { t } from "../i18n";
 
 
-export interface StatusTone {
+interface StatusTone {
   label: string;
   color: string;
   background: string;

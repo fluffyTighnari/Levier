@@ -224,21 +224,6 @@ func (r *Registry) resolveString(ctx context.Context, value string) (string, err
 	}
 }
 
-func (r *Registry) resolveMap(ctx context.Context, values map[string]string) (map[string]string, error) {
-	if values == nil {
-		return map[string]string{}, nil
-	}
-	result := make(map[string]string, len(values))
-	for key, value := range values {
-		resolved, err := r.resolveString(ctx, value)
-		if err != nil {
-			return nil, err
-		}
-		result[key] = resolved
-	}
-	return result, nil
-}
-
 func (r *Registry) secretResolver() SecretResolver {
 	if r.secrets == nil {
 		return EnvSecretResolver{}

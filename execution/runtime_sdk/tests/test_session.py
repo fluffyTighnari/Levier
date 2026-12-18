@@ -15,6 +15,9 @@ from pathlib import Path
 from levier_runtime.session import (
     FileSessionStore,
     MemorySessionStore,
+    SessionHandle,
+    SessionStateError,
+    SessionUnavailableError,
     decode_state,
     describe,
     encode_state,
@@ -79,12 +82,14 @@ class ConfigTest(unittest.TestCase):
             self.assertIsInstance(store, FileSessionStore)
 
     def test_file_store_needs_a_path(self) -> None:
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as raised:
             from_config("file", "")
+        self.assertEqual(getattr(raised.exception, "code", ""), "CONFIG_ERROR")
 
     def test_unknown_store_is_rejected(self) -> None:
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as raised:
             from_config("redis", "")
+        self.assertEqual(getattr(raised.exception, "code", ""), "CONFIG_ERROR")
 
     def test_describe(self) -> None:
         self.assertEqual(describe(None), {"store": "none"})
@@ -95,6 +100,10 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(decode_state(raw), {"step": 3})
         with self.assertRaises(ValueError):
             decode_state(b"[]")
+        with self.assertRaises(ValueError):
+            decode_state(b'{"step":NaN}')
+        with self.assertRaises(ValueError):
+            encode_state({"step": float("inf")})
 
 
 class CrossProcessTest(unittest.TestCase):
@@ -157,3 +166,100 @@ class CrossProcessTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SessionHandleTest(unittest.IsolatedAsyncioTestCase):
+    async def test_file_store_round_trip_and_default_copy(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = FileSessionStore(Path(directory.name))
+        handle = SessionHandle(store, "session-1")
+        self.assertTrue(handle.available)
+        default = {"messages": []}
+        state = await handle.load(default=default)
+        state["messages"].append({"role": "user", "content": "hi"})
+        self.assertEqual(default, {"messages": []})
+        await handle.save(state)
+
+        reopened = SessionHandle(FileSessionStore(Path(directory.name)), "session-1")
+        self.assertEqual(
+            await reopened.load(),
+            {"messages": [{"role": "user", "content": "hi"}]},
+        )
+        self.assertEqual(
+            (Path(directory.name) / "session-1.session").read_bytes(),
+            encode_state({"messages": [{"role": "user", "content": "hi"}]}),
+        )
+
+    async def test_edit_saves_only_on_clean_exit(self) -> None:
+        store = MemorySessionStore()
+        handle = SessionHandle(store, "session-1")
+        async with handle.edit(default={"n": 0}) as state:
+            state["n"] = 1
+        self.assertEqual(await handle.load(), {"n": 1})
+        with self.assertRaises(RuntimeError):
+            async with handle.edit() as state:
+                state["n"] = 2
+                raise RuntimeError("stop")
+        self.assertEqual(await handle.load(), {"n": 1})
+
+    async def test_raw_helpers_and_delete(self) -> None:
+        store = MemorySessionStore()
+        handle = SessionHandle(store, "session-1")
+        await handle.save_raw(b"raw")
+        self.assertEqual(await handle.load_raw(), b"raw")
+        await handle.delete()
+        self.assertIsNone(await handle.load_raw())
+
+    async def test_rejects_non_finite_json_and_bad_defaults(self) -> None:
+        store = MemorySessionStore()
+        handle = SessionHandle(store, "session-1")
+        with self.assertRaises(SessionStateError):
+            await handle.save({"bad": float("nan")})
+        self.assertIsNone(await store.load("session-1"))
+        await store.save("session-1", b'{"bad":NaN}')
+        with self.assertRaises(SessionStateError):
+            await handle.load()
+        await store.delete("session-1")
+        with self.assertRaises(SessionStateError):
+            await handle.load(default={"bad": object()})
+
+    async def test_unavailable_messages_point_to_configuration(self) -> None:
+        with self.assertRaises(SessionUnavailableError) as raised:
+            await SessionHandle(None, "session-1").load()
+        self.assertIn("runtime.session.store", str(raised.exception))
+        with self.assertRaises(SessionUnavailableError) as raised:
+            await SessionHandle(MemorySessionStore(), "").load()
+        self.assertIn("session_id", str(raised.exception))
+
+
+class RuntimeSessionStoreTest(unittest.TestCase):
+    def test_runtime_builds_store_from_config_and_explicit_store_wins(self) -> None:
+        from levier_runtime import Runtime
+        from levier_runtime.config import MiddlewareConfig, RuntimeConfig
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(
+                runtime_name="demo",
+                instance_id="demo-1",
+                middleware=MiddlewareConfig(address="127.0.0.1:3522", auth_token="token"),
+                session_store="file",
+                session_path=directory,
+            )
+            runtime = Runtime(config)
+            store = runtime.session_store()
+            self.assertIsInstance(store, FileSessionStore)
+            self.assertIs(runtime.session_store(), store)
+
+            explicit = MemorySessionStore()
+            override = Runtime(config, session_store=explicit)
+            self.assertIs(override.session_store(), explicit)
+
+        none = Runtime(
+            RuntimeConfig(
+                runtime_name="demo",
+                instance_id="demo-1",
+                middleware=MiddlewareConfig(address="127.0.0.1:3522", auth_token="token"),
+            )
+        )
+        self.assertIsNone(none.session_store())

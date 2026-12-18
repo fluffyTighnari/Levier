@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/fluffyTighnari/levier/internal/ops/modelcheck"
 	"github.com/fluffyTighnari/levier/internal/state/register"
 )
 
@@ -31,6 +33,7 @@ func (f *fakeProviderApps) UpsertModelProvider(_ context.Context, input register
 		BaseURL:          input.BaseURL,
 		DefaultModel:     input.DefaultModel,
 		Models:           input.Models,
+		Params:           input.Params,
 		SecretRef:        input.SecretRef,
 		SecretConfigured: true,
 		Enabled:          input.Enabled,
@@ -82,7 +85,7 @@ func TestModelProviderAdminAndPublicAPI(t *testing.T) {
 	httpServer := httptest.NewServer(server.Handler())
 	defer httpServer.Close()
 
-	body := []byte(`{"name":"deepseek","adapter":"openai_compatible","base_url":"https://api.deepseek.com","default_model":"deepseek-flash","secret_ref":"deepseek_api_key","default":true}`)
+	body := []byte(`{"name":"deepseek","adapter":"openai_compatible","base_url":"https://api.deepseek.com","default_model":"deepseek-flash","secret_ref":"deepseek_api_key","params":{"temperature":"0.3","max_tokens":"2048"},"default":true}`)
 	resp := request(t, http.MethodPost, httpServer.URL+"/admin/model-providers", "admin-token", body)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upsert status = %d", resp.StatusCode)
@@ -94,6 +97,9 @@ func TestModelProviderAdminAndPublicAPI(t *testing.T) {
 	resp.Body.Close()
 	if created.Name != "deepseek" || created.SecretRef != "deepseek_api_key" {
 		t.Fatalf("provider = %+v", created)
+	}
+	if created.Params["temperature"] != "0.3" || created.Params["max_tokens"] != "2048" {
+		t.Fatalf("provider params = %+v", created.Params)
 	}
 
 	resp = request(t, http.MethodGet, httpServer.URL+"/admin/model-providers", "admin-token", nil)
@@ -130,5 +136,90 @@ func TestModelProviderAdminAndPublicAPI(t *testing.T) {
 	resp.Body.Close()
 	if bytes.Contains(raw, []byte("secret_ref")) || bytes.Contains(raw, []byte("deepseek_api_key")) {
 		t.Fatalf("public provider view leaked secret metadata: %s", raw)
+	}
+	if !bytes.Contains(raw, []byte(`"params":{"max_tokens":"2048","temperature":"0.3"}`)) &&
+		!bytes.Contains(raw, []byte(`"params":{"temperature":"0.3","max_tokens":"2048"}`)) {
+		t.Fatalf("public provider view missing response params: %s", raw)
+	}
+}
+
+type fakeModelChecker struct {
+	result modelcheck.Result
+	err    error
+	calls  []string
+}
+
+func (f *fakeModelChecker) Check(_ context.Context, name string) (modelcheck.Result, error) {
+	f.calls = append(f.calls, name)
+	if f.err != nil {
+		return modelcheck.Result{}, f.err
+	}
+	return f.result, nil
+}
+
+func seedModelProvider(t *testing.T, serverURL string) {
+	t.Helper()
+	body := []byte(`{"name":"deepseek","adapter":"openai_compatible","base_url":"https://api.deepseek.com","default_model":"deepseek-flash","secret_ref":"deepseek_api_key","default":true}`)
+	resp := request(t, http.MethodPost, serverURL+"/admin/model-providers", "admin-token", body)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("seed provider status = %d", resp.StatusCode)
+	}
+}
+
+func TestModelProviderCheckRunsLiveProbe(t *testing.T) {
+	apps := newFakeProviderApps()
+	checker := &fakeModelChecker{result: modelcheck.Result{
+		Provider: "deepseek", Adapter: "openai_compatible", Model: "deepseek-flash",
+		BaseURL: "https://api.deepseek.com", LatencyMS: 42, Reply: "OK",
+	}}
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{AdminToken: "admin-token", ModelCheck: checker}, apps)
+	httpServer := httptest.NewServer(server.Handler())
+	defer httpServer.Close()
+	seedModelProvider(t, httpServer.URL)
+
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/model-providers/deepseek/check", "admin-token", nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("check status = %d", resp.StatusCode)
+	}
+	var result struct {
+		Name  string             `json:"name"`
+		Check *modelcheck.Result `json:"check"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatalf("decode check response: %v", err)
+	}
+	if result.Name != "deepseek" || result.Check == nil || result.Check.LatencyMS != 42 || result.Check.Reply != "OK" {
+		t.Fatalf("check response = %+v", result)
+	}
+	if len(checker.calls) != 1 || checker.calls[0] != "deepseek" {
+		t.Fatalf("checker calls = %v", checker.calls)
+	}
+}
+
+func TestModelProviderCheckLiveFailureReturnsBadGateway(t *testing.T) {
+	apps := newFakeProviderApps()
+	checker := &fakeModelChecker{err: errors.New("modelcheck: provider returned 401 Unauthorized: invalid key")}
+	server := NewServer(newFakeStore(), &fakeQueue{}, Config{AdminToken: "admin-token", ModelCheck: checker}, apps)
+	httpServer := httptest.NewServer(server.Handler())
+	defer httpServer.Close()
+	seedModelProvider(t, httpServer.URL)
+
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/model-providers/deepseek/check", "admin-token", nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("check status = %d, want 502", resp.StatusCode)
+	}
+	var envelope struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		t.Fatalf("decode error response: %v", err)
+	}
+	if envelope.Error.Code != "MODEL_PROVIDER_CHECK_FAILED" {
+		t.Fatalf("error code = %q", envelope.Error.Code)
 	}
 }

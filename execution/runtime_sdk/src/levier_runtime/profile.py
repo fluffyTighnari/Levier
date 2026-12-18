@@ -4,88 +4,50 @@ The CLI owns the profile file; runtimes only use it as a fallback when no
 explicit ``--config`` or environment variable is provided. Runtime authors do
 not need to parse this file themselves.
 
+The path and flat-YAML rules live in the shared baseline module
+``_profile_resolution`` (synced from ``contracts/sdk/profile_resolution.py``).
+
 Copyright 2026 The Levier Authors.
 """
 
 from __future__ import annotations
 
-import os
-import sys
+from collections.abc import Mapping
 from pathlib import Path
 
+from . import _profile_resolution as _profile
 
-def profile_path() -> Path:
+
+def profile_path(environ: Mapping[str, str] | None = None) -> Path:
     """Return the same profile path used by the Go CLI."""
-    value = os.environ.get("LEVIER_HOME")
-    if value:
-        return Path(value).expanduser() / "config.yaml"
-    if os.name == "nt":
-        base = os.environ.get("APPDATA")
-        if base:
-            return Path(base) / "levier" / "config.yaml"
-    elif sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "levier" / "config.yaml"
-    else:
-        base = os.environ.get("XDG_CONFIG_HOME")
-        if base:
-            return Path(base) / "levier" / "config.yaml"
-    return Path.home() / ".config" / "levier" / "config.yaml"
+    return _profile.profile_path(environ)
 
 
-def profile_values() -> dict[str, str]:
+def profile_values(environ: Mapping[str, str] | None = None) -> dict[str, str]:
     """Read the flat profile without adding another YAML dependency."""
-    try:
-        lines = profile_path().read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return {}
-    values: dict[str, str] = {}
-    for raw in lines:
-        line = raw.strip()
-        if not line or line.startswith("#") or ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        key = key.strip()
-        value = value.strip()
-        if not key:
-            continue
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-            value = value[1:-1]
-        values[key] = value
-    return values
+    return _profile.profile_values(environ)
 
 
-def default_runtime_config() -> str:
+def default_runtime_config(environ: Mapping[str, str] | None = None) -> str:
     """Return the configured Runtime YAML path, or an empty string."""
-    return profile_values().get("runtime_config", "")
+    return _profile.default_runtime_config(environ=environ)
 
 
-def default_mcp_socket() -> str:
+def default_mcp_socket(environ: Mapping[str, str] | None = None) -> str:
     """Return the configured MCP Runtime socket, or an empty string."""
-    return profile_values().get("mcp_socket", "")
+    return _profile.default_mcp_socket(environ=environ)
 
 
-def default_runtime_name() -> str:
+def default_runtime_name(environ: Mapping[str, str] | None = None) -> str:
     """Return the process name used when no runtime YAML is supplied."""
-    return profile_values().get("runtime_name", "")
+    return _profile.default_runtime_name(environ=environ)
 
 
-def default_runtime_token() -> str:
+def default_runtime_token(environ: Mapping[str, str] | None = None) -> str:
     """Return the local runtime credential, if one is in the user profile."""
-    return profile_values().get("runtime_token", "")
+    return _profile.default_runtime_token(environ=environ)
 
 
-def default_middleware_address() -> str:
+def default_middleware_address(environ: Mapping[str, str] | None = None) -> str:
     """Return the gRPC address derived by ``levier up``/``levier setup``."""
-    value = profile_values().get("middleware_address", "")
-    if value:
-        return value
-    server = profile_values().get("server", "")
-    if not server:
-        return ""
-    from urllib.parse import urlparse
-
-    parsed = urlparse(server if "://" in server else f"http://{server}")
-    host = parsed.hostname or ""
-    if not host:
-        return ""
-    return f"{host}:3522"
+    return _profile.default_middleware_address(environ=environ)

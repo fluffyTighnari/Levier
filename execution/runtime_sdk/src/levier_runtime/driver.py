@@ -13,6 +13,7 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterable, Protocol, runtime_checkable
 
@@ -36,10 +37,11 @@ class RuntimeCapabilities:
     ``runtime_tools``
         Register tools that execute inside this process.
     ``providers``
-        Call the model provider directly. The control plane then withholds the
-        provider API key and the runtime supplies its own credential.
+        Deployment trait: the runtime may resolve its own model source instead
+        of using the platform-supplied model profile. The platform still sends
+        its resolved profile; a runtime that wants another model ignores it.
     ``sandbox``
-        Run inside an isolated execution sandbox.
+        Deployment trait: the runtime runs inside an isolated execution sandbox.
     """
 
     checkpoint: bool = False
@@ -114,10 +116,26 @@ class RuntimeDriver(Protocol):
 
 
 def driver_capabilities(value: Any) -> RuntimeCapabilities:
-    """Return declared capabilities, or the minimal capability set."""
+    """Return declared capabilities, or the minimal capability set.
+
+    Accepts a ``RuntimeCapabilities`` attribute, a zero-argument method (for
+    example ``ReactAgent.capabilities()``), a label mapping, or a sequence of
+    capability names.
+    """
     capabilities = getattr(value, "capabilities", None)
+    if callable(capabilities) and not isinstance(capabilities, RuntimeCapabilities):
+        capabilities = capabilities()
     if isinstance(capabilities, RuntimeCapabilities):
         return capabilities
+    if isinstance(capabilities, Mapping):
+        names = [
+            str(name)
+            for name, enabled in capabilities.items()
+            if enabled is True or str(enabled).strip().lower() == "true"
+        ]
+        return RuntimeCapabilities.from_names(names)
+    if isinstance(capabilities, Iterable) and not isinstance(capabilities, (str, bytes)):
+        return RuntimeCapabilities.from_names([str(name) for name in capabilities])
     return RuntimeCapabilities()
 
 

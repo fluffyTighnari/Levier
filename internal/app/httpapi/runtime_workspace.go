@@ -202,6 +202,30 @@ func (s *Server) handleAdminRuntimeWorkspaceFilePut(w http.ResponseWriter, r *ht
 	writeJSON(w, http.StatusOK, file)
 }
 
+func (s *Server) handleAdminRuntimeWorkspaceFileDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	manager, ok := s.workspaceManager()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime workspaces are not configured", false)
+		return
+	}
+	runtimeName := strings.TrimSpace(r.PathValue("name"))
+	if canonical, ok := s.editableRuntime(w, r, runtimeName); ok {
+		runtimeName = canonical.RuntimeName
+	} else {
+		return
+	}
+	recursive := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("recursive")), "true")
+	if err := manager.DeletePath(runtimeName, r.URL.Query().Get("path"), recursive); err != nil {
+		writeWorkspaceError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleAdminRuntimeRevisionCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.isAdmin(r) {
 		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
@@ -602,6 +626,8 @@ func writeWorkspaceError(w http.ResponseWriter, err error) {
 		writeErrorCode(w, errs.CodeWorkspaceInvalidPath, err.Error(), false)
 	case errors.Is(err, workspace.ErrFileNotFound):
 		writeErrorCode(w, errs.CodeWorkspaceFileNotFound, "workspace file not found", false)
+	case errors.Is(err, workspace.ErrIsDirectory):
+		writeErrorCode(w, errs.CodeWorkspaceInvalidPath, err.Error(), false)
 	case errors.Is(err, workspace.ErrConflict):
 		writeErrorCode(w, errs.CodeWorkspaceConflict, err.Error(), false)
 	case errors.Is(err, workspace.ErrTooLarge):

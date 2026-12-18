@@ -39,6 +39,7 @@ import {
   type NavItem
 } from "../navigation";
 import { colors, moduleAccents } from "../theme";
+import BetaChip from "./BetaChip";
 import BrandMark from "./BrandMark";
 import CommandPalette from "./CommandPalette";
 import ModuleContextBar from "./ModuleContextBar";
@@ -213,6 +214,7 @@ function NavRow({
     >
       <ListItemIcon sx={{ "& svg": { fontSize: 17 } }}>{item.icon}</ListItemIcon>
       <ListItemText primary={item.label} />
+      {item.beta ? <BetaChip sx={{ ml: 0.75 }} /> : null}
       {badge !== null && badge > 0 ? (
         <Box
           component="span"

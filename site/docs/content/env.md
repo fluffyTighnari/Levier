@@ -63,7 +63,6 @@ LEVIER_MODEL_API_KEY
 | `LEVIER_RUNTIME_TOKEN` | runtime token |
 | `LEVIER_RUNTIME_TOKEN_FILE` | token 文件 |
 | `LEVIER_RUNTIME_TYPE` | Runtime 类型（兼容字段） |
-| `LEVIER_RUNTIME_CAPABILITIES` | 能力列表，逗号分隔 |
 | `LEVIER_RUNTIME_MAX_CONCURRENT_RUNS` | 并发容量 |
 | `LEVIER_RUNTIME_LABELS` | 标签 |
 | `LEVIER_RUNTIME_LOG_LEVEL` | 日志级别 |
@@ -71,6 +70,8 @@ LEVIER_MODEL_API_KEY
 | `LEVIER_MCP_SOCKET` | MCP socket |
 | `LEVIER_MCP_ADDR` | MCP TCP |
 | `LEVIER_MCP_SECRETS_FILE` | MCP secret 文件 |
+
+能力只能由 Runtime 代码声明；设置 `LEVIER_RUNTIME_CAPABILITIES` 会被配置加载器拒绝。
 
 ## 6. 控制面与部署
 

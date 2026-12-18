@@ -1,6 +1,6 @@
 // Levier — internal/controlplane/control
 //
-// Sandbox acceptance matrix: the end-to-end scenarios docs/SANDBOX_PATH.md
+// Sandbox acceptance matrix: the end-to-end scenarios docs/logs/plans/SANDBOX_PATH.md
 // requires before the path is considered usable.
 //
 // Copyright 2026 The Levier Authors.

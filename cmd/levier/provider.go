@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -14,7 +15,7 @@ import (
 func runModel(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprintln(stdout, "usage:")
-		fmt.Fprintln(stdout, "  levier model connect --url URL --key KEY --model MODEL [--name name]")
+		fmt.Fprintln(stdout, "  levier model connect --url URL --key KEY --model MODEL [--name name] [--temperature N] [--top-p N] [--max-tokens N]")
 		fmt.Fprintln(stdout, "  levier model list")
 		fmt.Fprintln(stdout, "  levier model check --name name")
 		fmt.Fprintln(stdout, "  levier model remove --name name --yes")
@@ -57,6 +58,7 @@ func runModelList(args []string, stdout, stderr io.Writer) int {
 				"base_url":      provider.BaseURL,
 				"default_model": provider.DefaultModel,
 				"models":        provider.Models,
+				"params":        provider.Params,
 				"default":       provider.Default,
 			})
 		}
@@ -110,8 +112,9 @@ func printProviderUsage(out io.Writer) {
 	fmt.Fprintln(out, "  levier provider show --name <name> [--json]")
 	fmt.Fprintln(out, "  levier provider add --name <name> --adapter openai_compatible|anthropic --secret-ref <ref> [options]")
 	fmt.Fprintln(out, "  levier provider update --name <name> ... [options]")
+	fmt.Fprintln(out, "    [--temperature 0.2] [--top-p 0.9] [--max-tokens 4096]")
 	fmt.Fprintln(out, "  levier provider remove --name <name> --yes")
-	fmt.Fprintln(out, "  levier provider check --name <name>")
+	fmt.Fprintln(out, "  levier provider check --name <name>   (live minimal completion)")
 	fmt.Fprintln(out, "")
 	fmt.Fprintln(out, "Provider mutations require an Admin token.")
 	fmt.Fprintln(out, "Secret values are supplied through LEVIER_SECRET_<REF> or LEVIER_SECRETS_FILE.")
@@ -125,6 +128,9 @@ func runProviderConnect(args []string, stdout, stderr io.Writer) int {
 	name := flags.String("name", "", "provider name (inferred from the URL)")
 	adapter := flags.String("adapter", "auto", "auto, openai_compatible, or anthropic")
 	models := flags.String("models", "", "comma-separated allowed models")
+	temperature := flags.String("temperature", "", "response temperature (0-2)")
+	topP := flags.String("top-p", "", "response top_p (0-1)")
+	maxTokens := flags.String("max-tokens", "", "response max_tokens")
 	defaultProvider := flags.Bool("default", true, "make this the default provider")
 	if ok, code := parseFlagSet(flags, args, stdout, stderr); !ok {
 		return code
@@ -171,13 +177,14 @@ func runProviderConnect(args []string, stdout, stderr io.Writer) int {
 	if !containsString(modelList, modelName) {
 		modelList = append([]string{modelName}, modelList...)
 	}
+	params := providerParamsFromFlags(*temperature, *topP, *maxTokens)
 
 	client, ok := providerAdminClient(*server, *adminToken, *timeout, stderr)
 	if !ok {
 		return 2
 	}
 	ctx := context.Background()
-	provider, err := client.upsertModelProvider(ctx, map[string]any{
+	payload := map[string]any{
 		"name":          providerName,
 		"adapter":       adapterValue,
 		"base_url":      urlValue,
@@ -186,7 +193,11 @@ func runProviderConnect(args []string, stdout, stderr io.Writer) int {
 		"secret_ref":    secretRef,
 		"enabled":       true,
 		"default":       *defaultProvider,
-	})
+	}
+	if len(params) > 0 {
+		payload["params"] = params
+	}
+	provider, err := client.upsertModelProvider(ctx, payload)
 	if err != nil {
 		return reportAPIError(err, stderr)
 	}
@@ -306,9 +317,23 @@ func providerFlagSet(name string) (*flag.FlagSet, *string, *string, *time.Durati
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	server := flags.String("server", "", "Levier HTTP address")
 	adminToken := flags.String("admin-token", "", "Admin token (or LEVIER_ADMIN_TOKEN)")
-	timeout := flags.Duration("timeout", 10*time.Second, "per-request timeout")
+	timeout := flags.Duration("timeout", 35*time.Second, "per-request timeout")
 	asJSON := flags.Bool("json", false, "print JSON")
 	return flags, server, adminToken, timeout, asJSON
+}
+
+func providerParamsFromFlags(temperature, topP, maxTokens string) map[string]string {
+	params := make(map[string]string)
+	if value := strings.TrimSpace(temperature); value != "" {
+		params["temperature"] = value
+	}
+	if value := strings.TrimSpace(topP); value != "" {
+		params["top_p"] = value
+	}
+	if value := strings.TrimSpace(maxTokens); value != "" {
+		params["max_tokens"] = value
+	}
+	return params
 }
 
 func providerAdminClient(server, token string, timeout time.Duration, stderr io.Writer) (*apiClient, bool) {
@@ -396,6 +421,9 @@ func runProviderUpsert(command string, args []string, stdout, stderr io.Writer) 
 	defaultModel := flags.String("default-model", "", "default model")
 	models := flags.String("models", "", "comma-separated allowed models")
 	secretRef := flags.String("secret-ref", "", "secret reference name")
+	temperature := flags.String("temperature", "", "response temperature (0-2)")
+	topP := flags.String("top-p", "", "response top_p (0-1)")
+	maxTokens := flags.String("max-tokens", "", "response max_tokens")
 	enabled := flags.Bool("enabled", true, "enable this provider")
 	defaultProvider := flags.Bool("default", false, "make this the default provider")
 	if ok, code := parseFlagSet(flags, args, stdout, stderr); !ok {
@@ -422,6 +450,9 @@ func runProviderUpsert(command string, args []string, stdout, stderr io.Writer) 
 		"secret_ref":    strings.TrimSpace(*secretRef),
 		"enabled":       *enabled,
 		"default":       *defaultProvider,
+	}
+	if params := providerParamsFromFlags(*temperature, *topP, *maxTokens); len(params) > 0 {
+		payload["params"] = params
 	}
 	client, ok := providerAdminClient(*server, *adminToken, *timeout, stderr)
 	if !ok {
@@ -490,6 +521,13 @@ func runProviderCheck(args []string, stdout, stderr io.Writer) int {
 		return encodeJSON(stdout, provider, stderr)
 	}
 	fmt.Fprintf(stdout, "provider check: PASS %s\n", provider.Name)
+	if provider.Check != nil {
+		fmt.Fprintf(stdout, "live_model        %s\n", provider.Check.Model)
+		fmt.Fprintf(stdout, "latency_ms        %d\n", provider.Check.LatencyMS)
+		if provider.Check.Reply != "" {
+			fmt.Fprintf(stdout, "reply             %s\n", provider.Check.Reply)
+		}
+	}
 	printProvider(stdout, provider)
 	return 0
 }
@@ -500,6 +538,18 @@ func printProvider(stdout io.Writer, provider modelProviderView) {
 	fmt.Fprintf(stdout, "base_url          %s\n", provider.BaseURL)
 	fmt.Fprintf(stdout, "default_model     %s\n", provider.DefaultModel)
 	fmt.Fprintf(stdout, "models            %s\n", strings.Join(provider.Models, ", "))
+	if len(provider.Params) > 0 {
+		keys := make([]string, 0, len(provider.Params))
+		for key := range provider.Params {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, key := range keys {
+			parts = append(parts, key+"="+provider.Params[key])
+		}
+		fmt.Fprintf(stdout, "params            %s\n", strings.Join(parts, ", "))
+	}
 	fmt.Fprintf(stdout, "secret_ref        %s\n", provider.SecretRef)
 	fmt.Fprintf(stdout, "secret_configured %t\n", provider.SecretConfigured)
 	fmt.Fprintf(stdout, "enabled           %t\n", provider.Enabled)

@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from levier_app import ToolExecutionError
+from levier_app import ToolCallContext, ToolCancelledError, ToolExecutionError
 
 from .app import App
 from .tools import Tool, schema_from_function, tool
@@ -43,6 +43,8 @@ __version__ = "1.0.0"
 __all__ = [
     "App",
     "Tool",
+    "ToolCallContext",
+    "ToolCancelledError",
     "ToolExecutionError",
     "schema_from_function",
     "tool",
@@ -52,28 +54,59 @@ __all__ = [
     "RuntimeDriver",
     "RunContext",
     "Toolbox",
+    "ConfigError",
+    "RuntimeStartupError",
+    "RuntimeUsageError",
+    "ToolCallError",
+    "SessionStateError",
+    "SessionUnavailableError",
     "__version__",
 ]
 
 
 def __getattr__(name: str) -> Any:
-    if name in {"Context", "RunContext", "Runtime", "RuntimeCapabilities", "RuntimeDriver", "Toolbox"}:
+    if name in {
+        "Context",
+        "RunContext",
+        "Runtime",
+        "RuntimeCapabilities",
+        "RuntimeDriver",
+        "Toolbox",
+        "ConfigError",
+        "RuntimeStartupError",
+        "RuntimeUsageError",
+        "ToolCallError",
+        "SessionStateError",
+        "SessionUnavailableError",
+    }:
         from levier_runtime import (
+            ConfigError,
             Context,
             RunContext,
             Runtime,
             RuntimeCapabilities,
             RuntimeDriver,
+            RuntimeStartupError,
+            RuntimeUsageError,
+            SessionStateError,
+            SessionUnavailableError,
+            ToolCallError,
         )
         from levier_runtime.toolbox import Toolbox
 
         exports = {
+            "ConfigError": ConfigError,
             "Context": Context,
             "RunContext": RunContext,
             "Runtime": Runtime,
             "RuntimeCapabilities": RuntimeCapabilities,
             "RuntimeDriver": RuntimeDriver,
+            "RuntimeStartupError": RuntimeStartupError,
+            "RuntimeUsageError": RuntimeUsageError,
             "Toolbox": Toolbox,
+            "ToolCallError": ToolCallError,
+            "SessionStateError": SessionStateError,
+            "SessionUnavailableError": SessionUnavailableError,
         }
         return exports[name]
     raise AttributeError(f"module 'levier' has no attribute {name!r}")

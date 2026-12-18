@@ -60,6 +60,19 @@ func TestRunAppInitWritesOnlyProjectMetadataAndCredentials(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(projectDir, "app.py")); !os.IsNotExist(err) {
 		t.Fatalf("app.py should not be written, err = %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(projectDir, "README.md")); !os.IsNotExist(err) {
+		t.Fatalf("README.md should not be written, err = %v", err)
+	}
+	guide, err := os.ReadFile(filepath.Join(projectDir, "APP_GUIDE.md"))
+	if err != nil {
+		t.Fatalf("read APP_GUIDE.md: %v", err)
+	}
+	if !strings.Contains(string(guide), "Levier App 快速指南") ||
+		!strings.Contains(string(guide), "my-app") ||
+		!strings.Contains(string(guide), ".levier/credentials.json") ||
+		strings.Contains(string(guide), "{{") {
+		t.Fatalf("APP_GUIDE.md = %s", guide)
+	}
 	credentials, err := os.ReadFile(filepath.Join(projectDir, ".levier", "credentials.json"))
 	if err != nil {
 		t.Fatalf("read credentials: %v", err)

@@ -1473,6 +1473,33 @@ paths:
                 $ref: '#/components/schemas/AdminRuntimeWorkspaceFile'
         default:
           $ref: '#/components/responses/Error'
+    delete:
+      summary: Delete one workspace file or directory
+      operationId: deleteAdminRuntimeWorkspaceFile
+      security:
+        - adminToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: recursive
+          in: query
+          required: false
+          description: Required to delete a directory and its contents.
+          schema:
+            type: boolean
+      responses:
+        "204":
+          description: Path deleted
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runtimes/{name}/revisions:
     get:
       summary: List immutable Runtime workspace revisions
@@ -1822,6 +1849,27 @@ paths:
                 $ref: '#/components/schemas/AdminRuntimeImportResponse'
         default:
           $ref: '#/components/responses/Error'
+  /admin/runtimes/register:
+    post:
+      summary: Register a host Runtime identity before its daemon connects
+      operationId: registerAdminRuntime
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRuntimeRegisterRequest'
+      responses:
+        "200":
+          description: Registered Runtime; existing identities are preserved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Runtime'
+        default:
+          $ref: '#/components/responses/Error'
   /admin/runtimes/adopt:
     post:
       summary: Adopt an observed Runtime into an editable managed workspace
@@ -2017,6 +2065,10 @@ paths:
                         models:
                           type: array
                           items: {type: string}
+                        params:
+                          type: object
+                          additionalProperties: {type: string}
+                          description: "Response strategy parameters: temperature (0-2), top_p (0-1), max_tokens (>0)."
                         default: {type: boolean}
         default:
           $ref: '#/components/responses/Error'
@@ -2056,6 +2108,10 @@ paths:
                 models:
                   type: array
                   items: {type: string}
+                params:
+                  type: object
+                  additionalProperties: {type: string}
+                  description: "Response strategy parameters: temperature (0-2), top_p (0-1), max_tokens (>0). Omit or send empty values for defaults (temperature 0.2, max_tokens 4096)."
                 secret_ref: {type: string}
                 enabled: {type: boolean}
                 default: {type: boolean}
@@ -2137,18 +2193,34 @@ paths:
         required: true
         schema: {type: string}
     post:
-      summary: Check provider metadata and secret resolution
+      summary: Run a live connectivity probe and a minimal completion against the provider's default model
       operationId: checkModelProvider
       security:
         - adminToken: []
       responses:
         "200":
-          description: Provider is configured
+          description: Provider view plus live probe latency, model, and reply
           content:
             application/json:
               schema:
                 type: object
-                additionalProperties: true
+                properties:
+                  name: {type: string}
+                  adapter: {type: string}
+                  base_url: {type: string}
+                  default_model: {type: string}
+                  models:
+                    type: array
+                    items: {type: string}
+                  params:
+                    type: object
+                    additionalProperties: {type: string}
+                  secret_ref: {type: string}
+                  secret_configured: {type: boolean}
+                  enabled: {type: boolean}
+                  default: {type: boolean}
+                  check:
+                    $ref: '#/components/schemas/ModelProviderCheckResult'
         default:
           $ref: '#/components/responses/Error'
   /apps:
@@ -4035,6 +4107,12 @@ components:
           type: integer
         skipped_files:
           type: integer
+    AdminRuntimeRegisterRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
     AdminRuntimeAdoptRequest:
       type: object
       required: [name]
@@ -4371,3 +4449,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminDaemonView'
+    ModelProviderCheckResult:
+      type: object
+      required: [provider, adapter, model, latency_ms]
+      properties:
+        provider:
+          type: string
+        adapter:
+          type: string
+        model:
+          type: string
+        base_url:
+          type: string
+        latency_ms:
+          type: integer
+        reply:
+          type: string

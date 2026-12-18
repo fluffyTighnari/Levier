@@ -24,16 +24,17 @@ export interface NavItem {
   icon: ReactNode;
   description: string;
   badge?: "runs" | "runtimes";
+  beta?: boolean;
 }
 
-export interface NavGroup {
+interface NavGroup {
   id: string;
   label: string;
   module?: ModuleAccent;
   items: NavItem[];
 }
 
-export interface ModuleDefinition {
+interface ModuleDefinition {
   key: ModuleAccent;
   label: string;
   description: string;
@@ -74,7 +75,8 @@ const runners: NavItem = {
   to: "/runners",
   label: "Runners",
   icon: <TerminalOutlined />,
-  description: "宿主机 Runner、已批准 specs 与进程"
+  description: "宿主机 Runner、已批准 specs 与进程；当前为 Beta",
+  beta: true
 };
 
 const models: NavItem = {
@@ -250,16 +252,6 @@ export function moduleForPath(pathname: string): ModuleDefinition | null {
     }
   }
   return null;
-}
-
-export function itemForPath(pathname: string): NavItem | null {
-  for (const module of Object.values(modules())) {
-    const item = module.items.find((candidate) => isItemActive(candidate, pathname));
-    if (item) {
-      return item;
-    }
-  }
-  return localizeItem(overview);
 }
 
 export function moduleAccent(module: ModuleDefinition) {

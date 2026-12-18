@@ -6,7 +6,6 @@
 package control
 
 import (
-	"slices"
 	"sort"
 	"strings"
 
@@ -205,8 +204,4 @@ func loadRatio(candidate Candidate) float64 {
 		maxRuns = 1
 	}
 	return float64(candidate.RunningCount) / float64(maxRuns)
-}
-
-func contains(values []string, target string) bool {
-	return slices.Contains(values, target)
 }

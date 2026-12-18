@@ -53,17 +53,17 @@ vendor/
 
 # Internal planning and development notes.
 # Published documentation lives in site/docs/.
-/docs/*_PLAN.md
-/docs/ADAPTER_ROADMAP.md
-/docs/CLI_ACTIONS.md
-/docs/DX.md
-/docs/SIMPLIFICATION.md
-/docs/START_HERE.md
-/docs/TODO.md
-/docs/configue.txt
+/docs/logs/plans/*_PLAN.md
+/docs/logs/plans/ADAPTER_ROADMAP.md
+/docs/logs/plans/CLI_ACTIONS.md
+/docs/logs/plans/DX.md
+/docs/logs/plans/SIMPLIFICATION.md
+/docs/logs/plans/START_HERE.md
+/docs/logs/plans/TODO.md
+/docs/logs/notes/configue.txt
 
 # Personal working notes; never committed.
-docs/INTERVIEW_DESIGN_CHECKLIST.md
+docs/logs/audits/INTERVIEW_DESIGN_CHECKLIST.md
 
 # Scratch area: load harnesses, acceptance scripts, traces, diagnostics.
 # Nothing here is part of the product, so it must never enter the repository.

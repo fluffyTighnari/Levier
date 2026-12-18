@@ -109,11 +109,6 @@ func (p *DockerProvider) LaunchContainer(ctx context.Context, spec ContainerSpec
 	return p.createAndStartNamed(ctx, request, spec.Name)
 }
 
-// WaitContainer blocks until a container exits and returns its exit status.
-func (p *DockerProvider) WaitContainer(ctx context.Context, id string) (int64, error) {
-	return p.waitContainer(ctx, id)
-}
-
 // ContainerLogs reads the tail of a container's stdout/stderr. Docker returns
 // a multiplexed stream for non-TTY containers; the header is stripped here.
 func (p *DockerProvider) ContainerLogs(ctx context.Context, id string, tail int) (string, error) {

@@ -122,7 +122,7 @@ docker compose exec levier /app/levier maintenance prune --yes
 
 第一版只删除超过 `run_days` 的终态 Run；它的 events、tasks 和 tool
 invocations 通过外键级联删除。过期 Session 在没有 active Run 引用时才会
-被清理。执行前请先备份，详见 `docs/LIFECYCLE.md`。
+被清理。执行前请先备份，详见 `docs/guides/LIFECYCLE.md`。
 
 ## 3. 真实模型
 
@@ -296,7 +296,7 @@ levier_mcp_socket    运行时 socket，不需要长期备份
 明确确认数据不再需要或已恢复成功后使用。
 
 Admin token、daemon token、App key 和 PostgreSQL 密码的轮换步骤见
-[`docs/LIFECYCLE.md`](../docs/LIFECYCLE.md)。所有轮换都需要先备份，并保留
+[`docs/guides/LIFECYCLE.md`](../docs/guides/LIFECYCLE.md)。所有轮换都需要先备份，并保留
 回滚用的旧 secret；不要自动轮换。
 
 ## 8. 单独构建镜像

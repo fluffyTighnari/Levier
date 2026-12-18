@@ -261,7 +261,9 @@ export default function SandboxTestDialog({
               <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
                 {taskStatus(task)}
                 <Chip size="small" variant="outlined" label={modeLabel(task.mode)} />
-                {task.runner_id ? <Chip size="small" variant="outlined" label={`runner ${task.runner_id}`} /> : null}
+                {task.runner_id ? (
+                  <Chip size="small" variant="outlined" label={`runner ${task.runner_id}`} />
+                ) : null}
                 {finished ? <Chip size="small" variant="outlined" label={`${task.duration_ms} ms`} /> : null}
                 {finished && task.exit_code !== undefined && task.exit_code !== null ? (
                   <Chip

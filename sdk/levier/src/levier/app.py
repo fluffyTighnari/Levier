@@ -10,13 +10,12 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
-import json
 import logging
 import sys
 import threading
 from typing import Any, Callable, Iterable, Sequence
 
-from levier_app import LevierApp
+from levier_app import LevierApp, ToolCallContext, ToolCancelledError
 
 from .tools import Tool, tool as tool_decorator
 
@@ -61,13 +60,13 @@ class App:
     def add(self, item: Tool | Callable[..., Any]) -> Tool:
         """Add a decorated tool, or decorate a plain function on the spot."""
         value = item if isinstance(item, Tool) else tool_decorator(item)
-        self._tools.append(value)
         self._app.tool(
             value.name,
             description=value.description,
             schema=dict(value.schema),
             timeout_ms=value.timeout_ms,
         )(value.invoke)
+        self._tools.append(value)
         return value
 
     def tool(
@@ -107,6 +106,19 @@ class App:
     def serve(self) -> int:
         """Connect and serve tool calls until signal or ``app.stop()``."""
         return self._app.run()
+
+    def start(self, *, timeout: float = 15.0) -> None:
+        """Connect in a background thread and wait for the bridge handshake.
+
+        This is the embed-friendly counterpart to :meth:`serve`: a web
+        framework can keep handling requests while this App serves local tools.
+        Call :meth:`close` or :meth:`stop` to disconnect.
+        """
+        self._start_serving(timeout=timeout)
+
+    def close(self) -> None:
+        """Stop a background connection started by :meth:`start`."""
+        self._stop_serving()
 
     def stop(self) -> None:
         """Stop a running :meth:`serve` or one-shot :meth:`run`."""
@@ -195,38 +207,7 @@ class App:
 
     def _pending_request(self, run_id: str) -> dict[str, Any]:
         """Describe the tool call the run paused on."""
-        open_calls: dict[str, dict[str, Any]] = {}
-        order: list[str] = []
-        approval: dict[str, Any] | None = None
-        for event in self._app.get_events(run_id):
-            data = event.get("data")
-            if not isinstance(data, dict):
-                continue
-            invocation_id = str(data.get("invocation_id") or "")
-            if event.get("event_type") == "TOOL_CALL_BEGIN":
-                open_calls[invocation_id] = {
-                    "kind": "question",
-                    "tool": str(data.get("tool_name") or ""),
-                    "arguments_json": str(data.get("arguments_json") or ""),
-                }
-                order.append(invocation_id)
-            elif event.get("event_type") == "TOOL_CALL_END":
-                call = open_calls.pop(invocation_id, None)
-                # An approval pause closes the call with "needs a person"
-                # instead of a result, so this is the second shape of a pause.
-                if call is not None and data.get("error_code") == "TOOL_APPROVAL_REQUIRED":
-                    call["kind"] = "permission"
-                    approval = call
-        if approval is not None:
-            approval["run_id"] = run_id
-            return approval
-        for invocation_id in reversed(order):
-            if invocation_id in open_calls:
-                request = open_calls[invocation_id]
-                request["question"] = _question_from(request["arguments_json"])
-                request["run_id"] = run_id
-                return request
-        return {"kind": "question", "tool": "", "arguments_json": "", "run_id": run_id}
+        return self._app.pending_request(run_id)
 
     def list_model_providers(self) -> list[dict[str, Any]]:
         """Return the model catalog visible to this App."""
@@ -236,9 +217,25 @@ class App:
         """Return the registered tool metadata."""
         return self._app.tools_manifest()
 
-    def submit_run(self, prompt: str, *, runtime: str | None = None, **options: Any) -> dict[str, Any]:
-        """Submit a Run without blocking."""
-        return self._app.submit_run(prompt, runtime=runtime or self.runtime, **options)
+    def wait_connected(self, timeout: float = 10.0) -> bool:
+        """Wait until the background connection completes its handshake."""
+        return self._app.wait_connected(timeout=timeout)
+
+    def submit_run(
+        self,
+        prompt: str | None = None,
+        *,
+        messages: Sequence[Mapping[str, Any]] | None = None,
+        runtime: str | None = None,
+        **options: Any,
+    ) -> dict[str, Any]:
+        """Submit a Run without blocking (prompt or structured messages)."""
+        return self._app.submit_run(
+            prompt,
+            messages=messages,
+            runtime=runtime or self.runtime,
+            **options,
+        )
 
     def wait_run(self, run_id: str, *, timeout: float = 300.0) -> dict[str, Any]:
         return self._app.wait_run(run_id, timeout=timeout)
@@ -246,8 +243,20 @@ class App:
     def get_run(self, run_id: str) -> dict[str, Any]:
         return self._app.get_run(run_id)
 
-    def get_events(self, run_id: str) -> list[dict[str, Any]]:
-        return self._app.get_events(run_id)
+    def get_events(
+        self,
+        run_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        return self._app.get_events(
+            run_id,
+            after_attempt=after_attempt,
+            after_seq=after_seq,
+            limit=limit,
+        )
 
     def cancel_run(self, run_id: str) -> dict[str, Any]:
         return self._app.cancel_run(run_id)
@@ -258,10 +267,65 @@ class App:
     def list_sessions(self, *, limit: int = 50) -> list[dict[str, Any]]:
         return self._app.list_sessions(limit=limit)
 
+    def get_session(self, session_id: str) -> dict[str, Any]:
+        return self._app.get_session(session_id)
+
+    def list_session_events(
+        self,
+        session_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        return self._app.list_session_events(
+            session_id,
+            after_attempt=after_attempt,
+            after_seq=after_seq,
+            limit=limit,
+        )
+
+    def get_session_events(
+        self,
+        session_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        return self._app.get_session_events(
+            session_id,
+            after_attempt=after_attempt,
+            after_seq=after_seq,
+            limit=limit,
+        )
+
     def close_session(self, session_id: str) -> dict[str, Any]:
+        """Logically close a session; does not delete Runtime store bytes."""
         return self._app.close_session(session_id)
 
-    def _start_serving(self) -> None:
+    def rotate_session(self, session_id: str = "", *, close: bool = True) -> str:
+        """Close the old context and return a fresh session_id for the next run."""
+        return self._app.rotate_session(session_id, close=close)
+
+    def pending_request(self, run_id: str) -> dict[str, Any]:
+        """Return the pending question/permission a waiting Run is paused on."""
+        return self._app.pending_request(run_id)
+
+    def current_call(self) -> ToolCallContext | None:
+        """Return the ambient local tool call context, if one is active."""
+        return self._app.current_call()
+
+    @property
+    def cancelled(self) -> bool:
+        """Whether the currently executing local tool call was cancelled."""
+        return self._app.cancelled
+
+    def progress(self, value: Any) -> bool:
+        """Report progress for the currently executing local tool call."""
+        return self._app.progress(value)
+
+    def _start_serving(self, *, timeout: float = 15.0) -> None:
         if self._serve_thread is not None and self._serve_thread.is_alive():
             return
 
@@ -273,7 +337,7 @@ class App:
 
         self._serve_thread = threading.Thread(target=serve, name="levier-app", daemon=True)
         self._serve_thread.start()
-        if not self._app.wait_connected(timeout=15.0):
+        if not self._app.wait_connected(timeout=timeout):
             self._stop_serving()
             raise RuntimeError("App could not connect to Levier; run `levier status` and retry")
 
@@ -303,21 +367,6 @@ def _default_runtime() -> str:
     if isinstance(value, str) and value:
         return value
     return profile_values().get("runtime", "") or ""
-
-
-def _question_from(arguments_json: str) -> str:
-    """Lift the human-readable question out of a pending tool's arguments."""
-    try:
-        arguments = json.loads(arguments_json) if arguments_json else {}
-    except (TypeError, ValueError):
-        return ""
-    if not isinstance(arguments, dict):
-        return ""
-    for key in ("question", "prompt", "reason", "message"):
-        value = arguments.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return ""
 
 
 def _final_message(events: Sequence[dict[str, Any]]) -> str:

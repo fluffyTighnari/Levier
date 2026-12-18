@@ -25,7 +25,6 @@ import sys
 from typing import Any
 
 from levier_runtime import Runtime, RuntimeCapabilities, RunContext
-from levier_runtime.session import from_config as session_store_from_config
 
 from .driver import run_graph
 
@@ -61,9 +60,7 @@ def read_runtime_specs(config: Any) -> dict[str, str]:
 def serve(factory: Any, config: Any, final_builder: Any = None) -> int:
     """Start one daemon whose runs are answered by `factory`."""
     runtime = Runtime.from_config(config)
-    store = session_store_from_config(
-        runtime.config.session_store, runtime.config.session_path
-    )
+    store = runtime.session_store()
     # Derived, not declared: a graph run through run_graph always checkpoints,
     # always pauses on interrupt and always emits node events; it keeps a
     # conversation only when a store was configured.

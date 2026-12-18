@@ -69,7 +69,7 @@ function slugify(text, used) {
   return id;
 }
 
-export function plainText(tokens) {
+function plainText(tokens) {
   if (!tokens) return "";
   return tokens
     .map((token) => {

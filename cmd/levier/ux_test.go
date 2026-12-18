@@ -81,6 +81,16 @@ func TestInitWritesDefaultsWithoutCredentialFlags(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, "demo.json")); err != nil {
 		t.Fatalf("credentials not written: %v", err)
 	}
+	guide, err := os.ReadFile("APP_GUIDE.md")
+	if err != nil {
+		t.Fatalf("read APP_GUIDE.md: %v", err)
+	}
+	if !strings.Contains(string(guide), "Levier App") ||
+		!strings.Contains(string(guide), "@tool") ||
+		!strings.Contains(string(guide), "demo") ||
+		strings.Contains(string(guide), "{{") {
+		t.Fatalf("APP_GUIDE.md = %s", guide)
+	}
 
 	stdout.Reset()
 	stderr.Reset()

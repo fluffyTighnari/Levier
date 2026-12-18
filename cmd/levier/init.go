@@ -19,6 +19,7 @@ type initResult struct {
 	Server      string `json:"server"`
 	Runtime     string `json:"runtime"`
 	Credentials string `json:"credentials,omitempty"`
+	Guide       string `json:"guide,omitempty"`
 	Created     bool   `json:"created"`
 	Reused      bool   `json:"reused"`
 }
@@ -210,6 +211,12 @@ func saveInitResult(stdout, stderr io.Writer, result initResult, asJSON bool, ru
 	if err := saveProjectConfig(project); err != nil {
 		fmt.Fprintf(stderr, "warning: could not write .levier.json: %v\n", err)
 	}
+	guidePath, err := ensureAppGuide(result.AppName, result.Credentials)
+	if err != nil {
+		fmt.Fprintf(stderr, "write %s: %v\n", guidePath, err)
+		return 1
+	}
+	result.Guide = guidePath
 	if asJSON {
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
@@ -225,6 +232,9 @@ func saveInitResult(stdout, stderr io.Writer, result initResult, asJSON bool, ru
 	}
 	fmt.Fprintf(stdout, "app:     %s\n", result.AppID)
 	fmt.Fprintf(stdout, "server:  %s\n", result.Server)
+	if result.Guide != "" {
+		fmt.Fprintf(stdout, "guide:   %s\n", result.Guide)
+	}
 	if strings.TrimSpace(result.Runtime) == "" {
 		fmt.Fprintln(stdout, "runtime: (server default binding)")
 	} else {

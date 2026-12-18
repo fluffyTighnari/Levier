@@ -394,6 +394,10 @@ export default function PairsPage() {
     });
   }, [bindingRows, daemonRows, pairList, runtimeList]);
   const selectedPair = appPairs.find((pair) => pair.pair_id === selectedPairID) ?? null;
+  const runPairApp = runPair
+    ? appList.find((app) => app.app_id === runPair.app_id) ?? null
+    : null;
+  const runAppOnline = Boolean(runPairApp && (runPairApp.websocket_connections ?? 0) > 0);
   const selectedRuntime = selectedPair
     ? runtimeNodes.find((node) => node.runtime_name === selectedPair.runtime_name) ?? null
     : null;
@@ -449,10 +453,23 @@ export default function PairsPage() {
     }
     setRunBusy(true);
     setRunError(null);
-    setRunStatus("queued");
+    setRunStatus("");
     setRunID("");
     setRunRuntime("");
     try {
+      if (!runAppOnline) {
+        throw new Error(t("App 当前没有在线连接；请先启动 App 再测试，否则本地工具无法调用。"));
+      }
+      const preflight = await postJSON<ProbeResponse>(
+        `/admin/pairs/${encodeURIComponent(runPair.pair_id)}/probe`
+      );
+      if (!preflight.ok) {
+        const failed = preflight.checks
+          .filter((check) => !check.ok)
+          .map((check) => `${check.name}${check.detail ? `: ${check.detail}` : ""}`)
+          .join("; ");
+        throw new Error(`${t("Pair 连接检查未通过")}${failed ? `: ${failed}` : ""}`);
+      }
       const payload: Record<string, unknown> = {
         app_id: runPair.app_id,
         input: [{ role: "user", content: runInput.trim() || "pair connectivity test" }],
@@ -1009,6 +1026,11 @@ export default function PairsPage() {
               <Alert severity="info">
                 {t("控制面会按健康实例、权重和可用容量选择 Runtime，实际目标可能不是当前 Pair。")}</Alert>
             ) : null}
+            {runPair && !runAppOnline ? (
+              <Alert severity="warning">
+                {t("App 当前没有在线连接；请先启动 App 再测试，否则本地工具无法调用。")}
+              </Alert>
+            ) : null}
             {runStatus ? (
               <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
                 <Chip
@@ -1039,7 +1061,11 @@ export default function PairsPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRunPair(null)}>{t("关闭")}</Button>
-          <Button variant="contained" disabled={runBusy} onClick={() => void startPairRun()}>
+          <Button
+            variant="contained"
+            disabled={runBusy || !runAppOnline}
+            onClick={() => void startPairRun()}
+          >
             {runBusy ? t("运行中…") : t("提交测试 Run")}
           </Button>
         </DialogActions>

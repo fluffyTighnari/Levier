@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from levier import App
 
@@ -48,6 +49,18 @@ class AppWrapperTest(unittest.TestCase):
         manifest = app._app.tools_manifest()
         self.assertEqual(manifest[0]["name"], "counter_add")
         self.assertEqual(manifest[0]["schema"]["properties"]["delta"], {"type": "integer"})
+
+    def test_start_and_close_background_connection(self) -> None:
+        path = self.credentials()
+        app = App(tools=[], credentials=str(path), runtime="echo1")
+        with patch.object(app._app, "run", return_value=0) as run, patch.object(
+            app._app, "wait_connected", return_value=True
+        ) as wait, patch.object(app._app, "stop") as stop:
+            app.start(timeout=4.0)
+            wait.assert_called_once_with(timeout=4.0)
+            app.close()
+            stop.assert_called_once()
+            run.assert_called_once_with(handle_signals=False)
 
 
 if __name__ == "__main__":

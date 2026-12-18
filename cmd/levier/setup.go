@@ -100,7 +100,7 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	profile.RuntimeConfig = cleanProfilePath(*runtimeConfig)
-	profile.MCPSocket = cleanProfilePath(*mcpSocket)
+	profile.MCPSocket = cleanProfileSocket(*mcpSocket)
 	profile.ControlConfig = cleanProfilePath(*controlConfig)
 	profile.StackFile = cleanProfilePath(*stackFile)
 	if profile.StackFile == "" {
@@ -136,6 +136,14 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return writeSetupResult(stdout, result, *asJSON, true)
+}
+
+func cleanProfileSocket(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.Contains(value, "://") {
+		return value
+	}
+	return cleanProfilePath(value)
 }
 
 func cleanProfilePath(value string) string {

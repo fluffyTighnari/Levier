@@ -280,15 +280,26 @@ func (c *apiClient) doWithHeaders(ctx context.Context, method, path string, body
 }
 
 type modelProviderView struct {
-	Name             string   `json:"name"`
-	Adapter          string   `json:"adapter"`
-	BaseURL          string   `json:"base_url"`
-	DefaultModel     string   `json:"default_model"`
-	Models           []string `json:"models"`
-	SecretRef        string   `json:"secret_ref"`
-	SecretConfigured bool     `json:"secret_configured"`
-	Enabled          bool     `json:"enabled"`
-	Default          bool     `json:"default"`
+	Name             string              `json:"name"`
+	Adapter          string              `json:"adapter"`
+	BaseURL          string              `json:"base_url"`
+	DefaultModel     string              `json:"default_model"`
+	Models           []string            `json:"models"`
+	Params           map[string]string   `json:"params,omitempty"`
+	SecretRef        string              `json:"secret_ref"`
+	SecretConfigured bool                `json:"secret_configured"`
+	Enabled          bool                `json:"enabled"`
+	Default          bool                `json:"default"`
+	Check            *modelProviderCheck `json:"check,omitempty"`
+}
+
+type modelProviderCheck struct {
+	Provider  string `json:"provider"`
+	Adapter   string `json:"adapter"`
+	Model     string `json:"model"`
+	BaseURL   string `json:"base_url,omitempty"`
+	LatencyMS int64  `json:"latency_ms"`
+	Reply     string `json:"reply,omitempty"`
 }
 
 type modelProviderListResponse struct {
@@ -377,6 +388,10 @@ func (c *apiClient) createApp(ctx context.Context, name string, multiagent bool,
 	}
 	err := c.do(ctx, http.MethodPost, "/admin/apps", body, &response)
 	return response.App, response.APIKey, err
+}
+
+func (c *apiClient) registerRuntime(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodPost, "/admin/runtimes/register", map[string]string{"name": name}, nil)
 }
 
 func (c *apiClient) rotateAppKey(ctx context.Context, appID string) (string, error) {

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import enum
 import inspect
+import json
 import types
 import typing
 from dataclasses import dataclass
@@ -65,11 +66,18 @@ def tool(
             raise ValueError("tool name is required")
         if timeout_ms <= 0:
             raise ValueError("tool timeout_ms must be positive")
+        if schema is not None and not isinstance(schema, Mapping):
+            raise ValueError("tool schema must be a mapping")
+        inferred = dict(schema) if schema is not None else schema_from_function(function)
+        try:
+            json.dumps(inferred, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"tool schema must be valid JSON: {exc}") from exc
         return Tool(
             name=tool_name,
             handler=function,
             description=(description or _description(function)).strip(),
-            schema=dict(schema) if schema is not None else schema_from_function(function),
+            schema=inferred,
             timeout_ms=timeout_ms,
         )
 

@@ -19,7 +19,14 @@ provider discovery, waiting, events, and cancel are methods on LevierApp.
 Copyright 2026 The Levier Authors.
 """
 
-from .app import LevierApp, PROTOCOL_VERSION, SDK_VERSION, ToolSpec
+from .app import (
+    LevierApp,
+    PROTOCOL_VERSION,
+    SDK_VERSION,
+    ToolCallContext,
+    ToolSpec,
+    describe_pending_request,
+)
 from .cli import run_app
 from .credentials import (
     Credentials,
@@ -36,6 +43,7 @@ from .errors import (
     HTTPError,
     LevierError,
     ProtocolError,
+    ToolCancelledError,
     ToolExecutionError,
     TransportError,
 )
@@ -55,6 +63,8 @@ __all__ = [
     "ProtocolError",
     "SDK_VERSION",
     "Secret",
+    "ToolCallContext",
+    "ToolCancelledError",
     "ToolExecutionError",
     "ToolSpec",
     "TransportError",
@@ -62,6 +72,7 @@ __all__ = [
     "__version__",
     "credential_fingerprint",
     "default_credentials_path",
+    "describe_pending_request",
     "load_credentials",
     "resolve_server",
     "save_credentials",

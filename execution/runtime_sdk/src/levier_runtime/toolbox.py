@@ -10,11 +10,9 @@ Copyright 2026 The Levier Authors.
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Iterator, Mapping, Sequence
 
-from .ids import new_ulid
 from .types import McpBinding, ToolResult, ToolSpec
 
 # The MCP client is imported inside the functions that open a session: a runtime
@@ -43,7 +41,12 @@ class Tool:
     ) -> ToolResult:
         """Call this tool with a mapping or a JSON object string."""
         if isinstance(arguments, Mapping):
-            payload = json.dumps(arguments, ensure_ascii=False, separators=(",", ":"))
+            payload = json.dumps(
+                arguments,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
         elif arguments is None:
             payload = "{}"
         elif isinstance(arguments, str):
@@ -94,10 +97,10 @@ class Toolbox(Sequence[Tool]):
 
                 mcp_client = McpRuntimeClient(socket_path)
                 for binding in ctx.mcp_bindings:
-                    session_id, mcp_tools = await _open_mcp(ctx, mcp_client, binding)
+                    session_id, mcp_entries = await _open_mcp(ctx, mcp_client, binding)
                     if session_id:
                         sessions.append(session_id)
-                    for tool in mcp_tools:
+                    for tool, route in mcp_entries:
                         if tool.name in seen:
                             ctx.logger.warning(
                                 "MCP tool name %r conflicts with a visible tool; skipping",
@@ -105,6 +108,9 @@ class Toolbox(Sequence[Tool]):
                             )
                             continue
                         seen.add(tool.name)
+                        register = getattr(ctx, "_register_mcp_tool", None)
+                        if callable(register):
+                            register(*route)
                         tools.append(tool)
         return cls(tools, mcp=mcp_client, sessions=sessions, logger=ctx.logger)
 
@@ -194,7 +200,7 @@ async def _open_mcp(
     ctx: Any,
     client: Any,
     binding: McpBinding,
-) -> tuple[str, list[Tool]]:
+) -> tuple[str, list[tuple[Tool, tuple[str, Any, str]]]]:
     from .mcp import McpRuntimeError
 
     try:
@@ -213,69 +219,34 @@ async def _open_mcp(
         )
         return "", []
 
-    tools: list[Tool] = []
+    entries: list[tuple[Tool, tuple[str, Any, str]]] = []
     for spec in session.tools:
-
+        # Route MCP calls through the same RunContext tool router as local
+        # tools. The registry entry is only added after Toolbox.open has
+        # accepted the name (no conflict with a visible tool or another MCP
+        # binding). That router owns TOOL_CALL_BEGIN/END, timeouts, and error
+        # normalization, so there is only one event emitter per invocation.
         async def call(
             payload: str,
             invocation_id: str,
             *,
             _name: str = spec.name,
-            _session: str = session.session_id,
         ) -> ToolResult:
-            from .mcp import McpRuntimeError
-
-            invocation_id = invocation_id or new_ulid()
-            started = time.monotonic()
-            await ctx._emit_safe(
-                "TOOL_CALL_BEGIN",
-                {
-                    "invocation_id": invocation_id,
-                    "tool_name": _name,
-                    "arguments_json": payload,
-                },
+            return await ctx.call_tool(
+                _name,
+                payload,
+                invocation_id=invocation_id,
             )
-            try:
-                result = await client.call(_session, _name, payload, _tool_timeout(ctx))
-            except McpRuntimeError as exc:
-                result = ToolResult(
-                    ok=False,
-                    error_code=exc.code,
-                    error_message=str(exc),
-                    retryable=exc.retryable,
-                )
-            except Exception as exc:  # runtime boundary
-                result = ToolResult(
-                    ok=False,
-                    error_code="MCP_RUNTIME_ERROR",
-                    error_message=str(exc),
-                    retryable=True,
-                )
-            data: dict[str, Any] = {
-                "invocation_id": invocation_id,
-                "tool_name": _name,
-                "ok": result.ok,
-                "duration_ms": int((time.monotonic() - started) * 1000),
-            }
-            if result.ok:
-                data["result_json"] = result.result_json
-            else:
-                data["error_code"] = result.error_code
-                data["error_message"] = result.error_message
-                data["retryable"] = result.retryable
-            await ctx._emit_safe("TOOL_CALL_END", data)
-            return result
 
-        tools.append(
-            Tool(
-                name=spec.name,
-                description=spec.description,
-                schema_json=spec.input_schema_json or "{}",
-                scope="mcp",
-                _caller=call,
-            )
+        tool = Tool(
+            name=spec.name,
+            description=spec.description,
+            schema_json=spec.input_schema_json or "{}",
+            scope="mcp",
+            _caller=call,
         )
-    return session.session_id, tools
+        entries.append((tool, (spec.name, client, session.session_id)))
+    return session.session_id, entries
 
 
 def _mcp_socket() -> str:
@@ -287,13 +258,6 @@ def _mcp_socket() -> str:
     from .profile import default_mcp_socket
 
     return default_mcp_socket()
-
-
-def _tool_timeout(ctx: Any) -> int:
-    try:
-        return int(ctx.timeouts.tool_ms or 60_000)
-    except Exception:
-        return 60_000
 
 
 __all__ = ["Tool", "Toolbox"]

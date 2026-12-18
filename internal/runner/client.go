@@ -81,10 +81,6 @@ type AppInitIdentity struct {
 	APIKey  string `json:"api_key"`
 }
 
-type desiredResponse struct {
-	Processes []runnerstore.ManagedProcess `json:"processes"`
-}
-
 // Register registers this runner and its secret-free spec catalog.
 func (c *Client) Register(ctx context.Context, registration runnerstore.Registration) (int64, []runnerstore.ManagedProcess, []runnerstore.SandboxTask, []runnerstore.AppInitTask, []runnerstore.RuntimeInitTask, error) {
 	var response registerResponse
@@ -128,15 +124,6 @@ func (c *Client) CompleteRuntimeInitTask(ctx context.Context, runnerID, taskID s
 	return c.do(ctx, http.MethodPost,
 		"/runner/"+url.PathEscape(runnerID)+"/runtime-init/"+url.PathEscape(taskID)+"/result",
 		result, nil)
-}
-
-// Desired fetches desired process state explicitly.
-func (c *Client) Desired(ctx context.Context, runnerID string) ([]runnerstore.ManagedProcess, error) {
-	var response desiredResponse
-	if err := c.do(ctx, http.MethodGet, "/runner/"+url.PathEscape(runnerID)+"/desired", nil, &response); err != nil {
-		return nil, err
-	}
-	return response.Processes, nil
 }
 
 // Logs sends one bounded stdout/stderr batch.

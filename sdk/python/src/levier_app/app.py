@@ -9,6 +9,10 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
+import contextvars
+import inspect
 import json
 import logging
 import os
@@ -24,6 +28,7 @@ from .errors import (
     AppInactiveError,
     HTTPError,
     ProtocolError,
+    ToolCancelledError,
     ToolExecutionError,
     TransportError,
 )
@@ -106,6 +111,55 @@ class ToolSpec:
         }
 
 
+_CURRENT_INVOCATION: contextvars.ContextVar[Any] = contextvars.ContextVar(
+    "levier_current_invocation",
+    default=None,
+)
+
+
+class ToolCallContext:
+    """Ambient handle for the local tool invocation currently executing.
+
+    Handlers can inspect ``cancelled`` (or call ``wait(timeout)``) to stop
+    cooperatively when the control plane sends a ``cancel`` message. Async
+    handlers are also cancelled at the event-loop task boundary.
+    """
+
+    def __init__(self, invocation_id: str, run_id: str, correlation_id: str, cancel_event: threading.Event) -> None:
+        self.invocation_id = invocation_id
+        self.run_id = run_id
+        self.correlation_id = correlation_id
+        self._cancel_event = cancel_event
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancel_event.is_set()
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Block until cancelled or timeout; return True when cancelled."""
+        return self._cancel_event.wait(timeout)
+
+
+class _Invocation:
+    """Internal state for one in-flight local tool invocation."""
+
+    def __init__(self, correlation_id: str, invocation_id: str, run_id: str, ws: WebSocketClient | None) -> None:
+        self.correlation_id = correlation_id
+        self.invocation_id = invocation_id
+        self.run_id = run_id
+        self.ws = ws
+        self.cancel_event = threading.Event()
+        self.future: concurrent.futures.Future[Any] | None = None
+
+    def context(self) -> ToolCallContext:
+        return ToolCallContext(
+            self.invocation_id,
+            self.run_id,
+            self.correlation_id,
+            self.cancel_event,
+        )
+
+
 class LevierApp:
     """One App connected to Levier through the Python adapter."""
 
@@ -142,10 +196,24 @@ class LevierApp:
         self._protocol = PROTOCOL_VERSION
         self._server_capabilities: set[str] = set()
         self._connection_id = ""
+        self._heartbeat_interval_ms = 0
         self._resume_cursor: dict[str, Any] | None = None
-        self._current_invocation: dict[str, Any] | None = None
         self._hello_acked = False
         self._pending_subscriptions: set[str] = set()
+        # In-flight local tool invocations keyed by invocation_id. The read
+        # loop dispatches handlers on worker threads so cancel/progress/ping
+        # can still be received while a tool is running.
+        self._invocations_lock = threading.Lock()
+        self._active_invocations: dict[str, _Invocation] = {}
+        self._workers_lock = threading.Lock()
+        self._workers: set[threading.Thread] = set()
+        self._last_worker_activity = 0.0
+        self._ws_send_lock = threading.Lock()
+        # One long-lived loop for async tool handlers, so loop-bound resources
+        # created by a handler stay valid across invocations.
+        self._async_lock = threading.Lock()
+        self._async_loop: asyncio.AbstractEventLoop | None = None
+        self._async_loop_thread: threading.Thread | None = None
 
     @classmethod
     def from_credentials(
@@ -182,11 +250,17 @@ class LevierApp:
         if normalized in self._tools:
             raise ValueError(f"tool already registered: {normalized}")
 
+        if schema is not None and not isinstance(schema, Mapping):
+            raise ValueError("tool schema must be a mapping")
         tool_schema = dict(schema) if schema is not None else {
             "type": "object",
             "properties": {},
             "additionalProperties": False,
         }
+        try:
+            json.dumps(tool_schema, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"tool schema must be valid JSON: {exc}") from exc
         if timeout_ms <= 0:
             raise ValueError("tool timeout_ms must be positive")
 
@@ -221,8 +295,9 @@ class LevierApp:
 
     def submit_run(
         self,
-        prompt: str,
+        prompt: str | None = None,
         *,
+        messages: Sequence[Mapping[str, Any]] | None = None,
         runtime: str = "",
         runtime_type: str = "",
         session_id: str = "",
@@ -236,12 +311,14 @@ class LevierApp:
     ) -> dict[str, Any]:
         """Submit a Run and subscribe this connection to its live events.
 
-        v2 Apps receive events over the WebSocket; v1 Apps keep using HTTP
-        polling. Subscription is retained across reconnects and re-sent after
-        the next hello acknowledgement.
+        Pass either a single ``prompt`` or structured ``messages``. v2 Apps
+        receive events over the WebSocket; v1 Apps keep using HTTP polling.
+        Subscription is retained across reconnects and re-sent after the next
+        hello acknowledgement.
         """
         submitted = self._client.submit_run(
             prompt,
+            messages=messages,
             runtime=runtime,
             runtime_type=runtime_type,
             session_id=session_id,
@@ -267,11 +344,7 @@ class LevierApp:
         ws = self._active_ws
         if ws is None or not self._hello_acked or self._protocol < 2:
             return False
-        try:
-            ws.send_json(_subscription_message(run_id, self._resume_cursor))
-        except (OSError, ProtocolError):
-            return False
-        return True
+        return self._send_json(ws, _subscription_message(run_id, self._resume_cursor))
 
     def wait_run(self, run_id: str, *, timeout: float = 300.0, interval: float = 0.5) -> dict[str, Any]:
         """Wait for one of this App's Runs to finish or enter waiting."""
@@ -281,9 +354,21 @@ class LevierApp:
         """Return one of this App's Runs."""
         return self._client.get_run(run_id)
 
-    def get_events(self, run_id: str, *, after_seq: int = 0, limit: int = 1000) -> list[dict[str, Any]]:
+    def get_events(
+        self,
+        run_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
         """Return events for one of this App's Runs."""
-        return self._client.get_events(run_id, after_seq=after_seq, limit=limit)
+        return self._client.get_events(
+            run_id,
+            after_attempt=after_attempt,
+            after_seq=after_seq,
+            limit=limit,
+        )
 
     def cancel_run(self, run_id: str) -> dict[str, Any]:
         """Cancel one of this App's Runs."""
@@ -297,49 +382,203 @@ class LevierApp:
         """List this App's longterm sessions."""
         return self._client.list_sessions(limit=limit)
 
+    def get_session(self, session_id: str) -> dict[str, Any]:
+        """Return one session's metadata projection (no runtime content)."""
+        return self._client.get_session(session_id)
+
+    def list_session_events(
+        self,
+        session_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        """Replay persisted events across all runs of one session."""
+        return self._client.list_session_events(
+            session_id,
+            after_attempt=after_attempt,
+            after_seq=after_seq,
+            limit=limit,
+        )
+
+    def get_session_events(
+        self,
+        session_id: str,
+        *,
+        after_attempt: int = 0,
+        after_seq: int = 0,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """Return the event list from one session's persisted event stream."""
+        return self._client.get_session_events(
+            session_id,
+            after_attempt=after_attempt,
+            after_seq=after_seq,
+            limit=limit,
+        )
+
     def close_session(self, session_id: str) -> dict[str, Any]:
-        """Close one of this App's sessions that has no active Runs."""
+        """Logically close a session that has no active Runs.
+
+        Closing updates control-plane metadata; it does not delete bytes from
+        the runtime's session store. Use :meth:`rotate_session` to move later
+        runs to a fresh context.
+        """
         return self._client.close_session(session_id)
+
+    def rotate_session(self, session_id: str = "", *, close: bool = True) -> str:
+        """Close the current context (optionally) and return a fresh session id.
+
+        The returned id is a new opaque session identifier. Pass it to the next
+        ``submit_run`` as ``session_id`` so the control plane attaches that Run
+        to a brand-new context; the old session's Runtime store bytes are left
+        to the Runtime's retention policy (closing is logical).
+        """
+        return self._client.rotate_session(session_id, close=close)
+
+    def pending_request(self, run_id: str) -> dict[str, Any]:
+        """Return the pending question/permission a waiting Run is paused on."""
+        return describe_pending_request(
+            self._run_event_history(run_id),
+            run_id=run_id,
+        )
+
+    def _run_event_history(self, run_id: str) -> list[dict[str, Any]]:
+        """Replay every persisted event page for one Run."""
+        events: list[dict[str, Any]] = []
+        after_attempt = 0
+        after_seq = 0
+        for _ in range(1000):
+            payload = self._client.list_events(
+                run_id,
+                after_attempt=after_attempt,
+                after_seq=after_seq,
+                limit=1000,
+            )
+            batch = payload.get("events")
+            if isinstance(batch, list):
+                events.extend(
+                    event for event in batch if isinstance(event, dict)
+                )
+            if payload.get("caught_up", True) or not isinstance(batch, list) or not batch:
+                break
+            next_attempt = payload.get("next_attempt")
+            next_seq = payload.get("next_seq")
+            if next_attempt is None or next_seq is None:
+                break
+            try:
+                next_attempt_int = int(next_attempt)
+                next_seq_int = int(next_seq)
+            except (TypeError, ValueError):
+                break
+            if next_attempt_int == after_attempt and next_seq_int == after_seq:
+                break
+            after_attempt, after_seq = next_attempt_int, next_seq_int
+        return events
 
     def stop(self) -> None:
         """Request a graceful stop; safe to call from a signal handler."""
         self._stop_requested = True
         active = self._active_ws
         if active is not None:
-            active.close()
+            self._close_ws(active)
 
     def wait_connected(self, timeout: float = 10.0) -> bool:
         """Wait until this App has completed its first WebSocket handshake."""
         return self._connected_event.wait(timeout)
 
+    def current_call(self) -> ToolCallContext | None:
+        """Return the ambient local tool call context, if one is active."""
+        invocation = self._current_invocation()
+        return invocation.context() if invocation is not None else None
+
+    @property
+    def cancelled(self) -> bool:
+        """Whether the currently executing local tool call was cancelled."""
+        call = self.current_call()
+        return bool(call and call.cancelled)
+
+    def _current_invocation(self) -> _Invocation | None:
+        invocation = _CURRENT_INVOCATION.get()
+        if isinstance(invocation, _Invocation):
+            return invocation
+        return None
+
+    def _send_json(self, ws: WebSocketClient, payload: dict[str, Any]) -> bool:
+        try:
+            with self._ws_send_lock:
+                ws.send_json(payload)
+        except (OSError, ProtocolError):
+            return False
+        return True
+
+    def _close_ws(self, ws: WebSocketClient) -> None:
+        try:
+            with self._ws_send_lock:
+                ws.close()
+        except Exception:
+            pass
+
     def progress(self, value: Any) -> bool:
         """Report progress for the local tool call currently executing.
 
-        Tool handlers may call this from inside their synchronous handler. The
-        message is advisory; a disconnected App keeps executing the tool so the
-        final result remains the source of truth.
+        Tool handlers may call this from inside their handler (including worker
+        threads for the current invocation). The message is advisory; a
+        disconnected App keeps executing the tool so the final result remains
+        the source of truth.
         """
-        invocation = self._current_invocation
-        ws = self._active_ws
+        invocation = self._current_invocation()
+        ws = invocation.ws if invocation is not None else None
         if invocation is None or ws is None:
             return False
         try:
             progress_json = json.dumps(value, separators=(",", ":"), allow_nan=False)
         except (TypeError, ValueError):
             return False
-        try:
-            ws.send_json(
-                {
-                    "type": "local_tool_progress",
-                    "correlation_id": invocation["correlation_id"],
-                    "invocation_id": invocation["invocation_id"],
-                    "run_id": invocation.get("run_id", ""),
-                    "progress_json": progress_json,
-                }
+        return self._send_json(
+            ws,
+            {
+                "type": "local_tool_progress",
+                "correlation_id": invocation.correlation_id,
+                "invocation_id": invocation.invocation_id,
+                "run_id": invocation.run_id,
+                "progress_json": progress_json,
+            },
+        )
+
+    def _cancel_local_tool(self, message: Mapping[str, Any]) -> None:
+        invocation_id = str(message.get("invocation_id") or "")
+        target: _Invocation | None = None
+        with self._invocations_lock:
+            if invocation_id:
+                target = self._active_invocations.get(invocation_id)
+            elif len(self._active_invocations) == 1:
+                target = next(iter(self._active_invocations.values()))
+        if target is None:
+            self.logger.warning(
+                "cancel for unknown local tool invocation %s",
+                invocation_id,
             )
-        except (OSError, ProtocolError):
-            return False
-        return True
+            return
+        target.cancel_event.set()
+        future = target.future
+        if future is not None:
+            future.cancel()
+        self.logger.info(
+            "server cancelled local tool invocation %s: %s",
+            target.invocation_id,
+            message.get("reason", ""),
+        )
+
+    def _cancel_all_invocations(self) -> None:
+        with self._invocations_lock:
+            active = list(self._active_invocations.values())
+        for invocation in active:
+            invocation.cancel_event.set()
+            future = invocation.future
+            if future is not None:
+                future.cancel()
 
     @classmethod
     def run_cli(
@@ -365,6 +604,7 @@ class LevierApp:
         handle_signals: bool = True,
     ) -> int:
         """Serve local tool calls until stopped or max_calls is reached."""
+        self._stop_requested = False
         if not self._tools:
             self.logger.warning("no local tools registered")
 
@@ -386,6 +626,11 @@ class LevierApp:
                         self._active_ws = ws
                         last_activity = time.monotonic()
                         backoff = reconnect_initial
+                        if self._stop_requested:
+                            self._close_ws(ws)
+                            ws = None
+                            self._active_ws = None
+                            return 0
                     except HTTPError as exc:
                         if exc.status in (400, 401, 403, 404, 409):
                             self.logger.error("app setup rejected: %s", exc)
@@ -411,23 +656,29 @@ class LevierApp:
                 try:
                     message = ws.recv_json(timeout=timeout)
                 except socket.timeout:
-                    if idle_timeout > 0 and time.monotonic() - last_activity >= idle_timeout:
+                    if (
+                        idle_timeout > 0
+                        and not self._has_active_workers()
+                        and time.monotonic()
+                        - max(last_activity, self._last_worker_activity)
+                        >= idle_timeout
+                    ):
                         return 0
                     if ping_interval > 0:
-                        try:
-                            ws.send_json({"type": "ping"})
-                        except OSError:
-                            ws.close()
+                        if not self._send_json(ws, {"type": "ping"}):
+                            self._close_ws(ws)
                             ws = None
                             self._active_ws = None
                             self._hello_acked = False
+                            self._cancel_all_invocations()
                     continue
                 except (OSError, ProtocolError) as exc:
                     self.logger.warning("websocket lost: %s", exc)
-                    ws.close()
+                    self._close_ws(ws)
                     ws = None
                     self._active_ws = None
                     self._hello_acked = False
+                    self._cancel_all_invocations()
                     if not self._stop_requested and self._sleep_backoff(backoff):
                         return 0
                     backoff = min(backoff * 2, reconnect_max)
@@ -438,10 +689,11 @@ class LevierApp:
                     handled = self._handle_message(ws, message)
                 except (OSError, ProtocolError) as exc:
                     self.logger.warning("websocket write failed: %s", exc)
-                    ws.close()
+                    self._close_ws(ws)
                     ws = None
                     self._active_ws = None
                     self._hello_acked = False
+                    self._cancel_all_invocations()
                     if not self._stop_requested and self._sleep_backoff(backoff):
                         return 0
                     backoff = min(backoff * 2, reconnect_max)
@@ -449,14 +701,18 @@ class LevierApp:
                 if handled:
                     calls += 1
                     if max_calls > 0 and calls >= max_calls:
+                        self._wait_for_workers()
                         return 0
             return 0
         finally:
+            self._cancel_all_invocations()
+            self._wait_for_workers(timeout=5.0)
             if ws is not None:
-                ws.close()
+                self._close_ws(ws)
             self._active_ws = None
             self._hello_acked = False
             self._connected_event.clear()
+            self._close_async_loop()
             for signum, previous in old_handlers:
                 signal.signal(signum, previous)
 
@@ -479,12 +735,12 @@ class LevierApp:
         )
         ws = WebSocketClient.connect(url)
         try:
-            ws.send_json(hello_message(self._resume_cursor, self.tools_manifest()))
+            with self._ws_send_lock:
+                ws.send_json(hello_message(self._resume_cursor, self.tools_manifest()))
         except Exception:
-            ws.close()
+            self._close_ws(ws)
             raise
         self._hello_acked = False
-        self._connected_event.set()
         self.logger.info("connected", extra={"app_id": self.credentials.app_id})
         return ws
 
@@ -494,16 +750,9 @@ class LevierApp:
             self._handle_hello_ack(message)
             return False
         if kind == "local_tool_call":
-            result = self._dispatch_local_tool(message)
-            if result is not None:
-                ws.send_json(result)
-            return result is not None
+            return self._start_local_tool(ws, message)
         if kind == "cancel":
-            self.logger.warning(
-                "server cancelled local tool invocation %s: %s",
-                message.get("invocation_id", ""),
-                message.get("reason", ""),
-            )
+            self._cancel_local_tool(message)
             return False
         if kind == "event":
             self._remember_cursor(message)
@@ -512,7 +761,7 @@ class LevierApp:
             if cursor and cursor.get("run_id") == message.get("run_id"):
                 self._resume_cursor = None
         if kind == "ping":
-            ws.send_json({"type": "pong"})
+            self._send_json(ws, {"type": "pong"})
             return False
         if kind == "pong":
             return False
@@ -526,16 +775,26 @@ class LevierApp:
     def _handle_hello_ack(self, message: dict[str, Any]) -> None:
         self._protocol = int(message.get("protocol") or PROTOCOL_VERSION)
         self._connection_id = str(message.get("connection_id") or "")
+        heartbeat = message.get("heartbeat_interval_ms")
+        if (
+            isinstance(heartbeat, (int, float))
+            and not isinstance(heartbeat, bool)
+            and heartbeat >= 0
+        ):
+            self._heartbeat_interval_ms = int(heartbeat)
+        elif isinstance(heartbeat, str) and heartbeat.strip().isdigit():
+            self._heartbeat_interval_ms = int(heartbeat.strip())
         capabilities = message.get("capabilities")
         if isinstance(capabilities, list):
             self._server_capabilities = {str(item) for item in capabilities}
         self._hello_acked = True
+        self._connected_event.set()
         ws = self._active_ws
         if ws is not None and self._protocol >= 2:
             for run_id in sorted(self._pending_subscriptions):
-                try:
-                    ws.send_json(_subscription_message(run_id, self._resume_cursor))
-                except (OSError, ProtocolError):
+                if not self._send_json(
+                    ws, _subscription_message(run_id, self._resume_cursor)
+                ):
                     break
         self.logger.info(
             "app bridge negotiated",
@@ -560,7 +819,73 @@ class LevierApp:
             "last_seq": seq,
         }
 
-    def _dispatch_local_tool(self, message: dict[str, Any]) -> dict[str, Any] | None:
+    def _start_local_tool(
+        self,
+        ws: WebSocketClient,
+        message: Mapping[str, Any],
+    ) -> bool:
+        """Dispatch one local tool call on a worker thread.
+
+        Keeping the read loop free lets cancel/progress/ping messages be
+        processed while a handler is still running.
+        """
+        correlation_id = str(message.get("msg_id") or "")
+        invocation_id = str(message.get("invocation_id") or "")
+        if not correlation_id or not invocation_id:
+            self.logger.warning("ignored local_tool_call without correlation ids")
+            return False
+        invocation = _Invocation(
+            correlation_id,
+            invocation_id,
+            str(message.get("run_id") or ""),
+            ws,
+        )
+        with self._invocations_lock:
+            existing = self._active_invocations.get(invocation_id)
+            if existing is not None:
+                self.logger.warning(
+                    "duplicate local_tool_call invocation %s; ignoring",
+                    invocation_id,
+                )
+                return False
+            self._active_invocations[invocation_id] = invocation
+
+        def worker() -> None:
+            try:
+                result = self._dispatch_local_tool(
+                    message,
+                    invocation=invocation,
+                    cleanup=False,
+                )
+                if result is not None:
+                    self._send_json(ws, result)
+            except Exception:
+                self.logger.exception(
+                    "local tool worker failed",
+                    extra={"invocation_id": invocation_id},
+                )
+            finally:
+                self._finish_invocation(invocation)
+                with self._workers_lock:
+                    self._workers.discard(threading.current_thread())
+
+        thread = threading.Thread(
+            target=worker,
+            name=f"levier-tool-{invocation_id}",
+            daemon=True,
+        )
+        with self._workers_lock:
+            self._workers.add(thread)
+        thread.start()
+        return True
+
+    def _dispatch_local_tool(
+        self,
+        message: dict[str, Any],
+        *,
+        invocation: _Invocation | None = None,
+        cleanup: bool = True,
+    ) -> dict[str, Any] | None:
         correlation_id = str(message.get("msg_id") or "")
         invocation_id = str(message.get("invocation_id") or "")
         if not correlation_id or not invocation_id:
@@ -568,25 +893,74 @@ class LevierApp:
             return None
         name = str(message.get("tool_name") or "")
         arguments_json = message.get("arguments_json")
+        run_id = str(message.get("run_id") or "")
+        if invocation is None:
+            invocation = _Invocation(correlation_id, invocation_id, run_id, None)
+            with self._invocations_lock:
+                self._active_invocations.setdefault(invocation_id, invocation)
+            cleanup = True
+
+        def finish() -> None:
+            if cleanup:
+                self._finish_invocation(invocation)
+
         try:
             arguments = _parse_arguments(arguments_json)
         except (TypeError, ValueError) as exc:
-            return _tool_error(correlation_id, invocation_id, "TOOL_EXEC_ERROR", str(exc))
+            finish()
+            return _tool_error(
+                correlation_id,
+                invocation_id,
+                "TOOL_EXEC_ERROR",
+                str(exc),
+                run_id=run_id,
+            )
 
         spec = self._tools.get(name)
         if spec is None:
+            finish()
             return _tool_error(
-                correlation_id, invocation_id, "TOOL_NOT_FOUND", f"unknown tool {name}"
+                correlation_id,
+                invocation_id,
+                "TOOL_NOT_FOUND",
+                f"unknown tool {name}",
+                run_id=run_id,
             )
-        run_id = str(message.get("run_id") or "")
-        self._current_invocation = {
-            "correlation_id": correlation_id,
-            "invocation_id": invocation_id,
-            "run_id": run_id,
-        }
+        if invocation.cancel_event.is_set():
+            finish()
+            return _tool_error(
+                correlation_id,
+                invocation_id,
+                "TOOL_CANCELLED",
+                "tool call was cancelled before it started",
+                run_id=run_id,
+            )
+        token = _CURRENT_INVOCATION.set(invocation)
         try:
             result = spec.handler(arguments)
+            if inspect.isawaitable(result):
+                # Support `async def` handlers on one long-lived loop so
+                # loop-bound resources survive across invocations, and so an
+                # embedding caller already inside a loop still works.
+                result = self._run_awaitable(result, invocation)
+            if invocation.cancel_event.is_set():
+                return _tool_error(
+                    correlation_id,
+                    invocation_id,
+                    "TOOL_CANCELLED",
+                    "tool call was cancelled",
+                    run_id=run_id,
+                )
             result_json = json.dumps(result, separators=(",", ":"), allow_nan=False)
+        except ToolCancelledError as exc:
+            return _tool_error(
+                correlation_id,
+                invocation_id,
+                exc.code,
+                exc.message,
+                exc.retryable,
+                run_id=run_id,
+            )
         except ToolExecutionError as exc:
             return _tool_error(
                 correlation_id,
@@ -594,6 +968,14 @@ class LevierApp:
                 exc.code,
                 exc.message,
                 exc.retryable,
+                run_id=run_id,
+            )
+        except (asyncio.CancelledError, concurrent.futures.CancelledError):
+            return _tool_error(
+                correlation_id,
+                invocation_id,
+                "TOOL_CANCELLED",
+                "tool handler was cancelled",
                 run_id=run_id,
             )
         except Exception as exc:  # Handler failures must become tool results.
@@ -615,7 +997,8 @@ class LevierApp:
                 run_id=run_id,
             )
         finally:
-            self._current_invocation = None
+            _CURRENT_INVOCATION.reset(token)
+            finish()
         return {
             "type": "local_tool_result",
             "correlation_id": correlation_id,
@@ -626,11 +1009,180 @@ class LevierApp:
             "idempotent": self._protocol >= 2,
         }
 
+    def _finish_invocation(self, invocation: _Invocation) -> None:
+        with self._invocations_lock:
+            if self._active_invocations.get(invocation.invocation_id) is invocation:
+                self._active_invocations.pop(invocation.invocation_id, None)
+        self._last_worker_activity = time.monotonic()
+
+    def _has_active_workers(self) -> bool:
+        with self._workers_lock:
+            workers = list(self._workers)
+        return any(worker.is_alive() for worker in workers)
+
+    def _wait_for_workers(self, timeout: float | None = None) -> None:
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            with self._workers_lock:
+                workers = list(self._workers)
+            alive = [worker for worker in workers if worker.is_alive()]
+            if not alive:
+                return
+            if deadline is not None and time.monotonic() >= deadline:
+                return
+            time.sleep(0.005)
+
     def _sleep_backoff(self, seconds: float) -> bool:
         deadline = time.monotonic() + seconds
         while not self._stop_requested and time.monotonic() < deadline:
             time.sleep(min(0.1, deadline - time.monotonic()))
         return self._stop_requested
+
+    def _ensure_async_loop(self) -> asyncio.AbstractEventLoop:
+        with self._async_lock:
+            loop = self._async_loop
+            if loop is not None and not loop.is_closed():
+                return loop
+            loop = asyncio.new_event_loop()
+            ready = threading.Event()
+
+            def run_loop() -> None:
+                asyncio.set_event_loop(loop)
+                ready.set()
+                loop.run_forever()
+
+            thread = threading.Thread(
+                target=run_loop,
+                name="levier-app-async",
+                daemon=True,
+            )
+            thread.start()
+            ready.wait()
+            self._async_loop = loop
+            self._async_loop_thread = thread
+            return loop
+
+    def _run_awaitable(self, value: Any, invocation: _Invocation | None = None) -> Any:
+        if self._stop_requested:
+            raise ToolCancelledError("app is stopped")
+        if invocation is not None and invocation.cancel_event.is_set():
+            raise ToolCancelledError()
+        loop = self._ensure_async_loop()
+        future = asyncio.run_coroutine_threadsafe(
+            _await_value(value, invocation),
+            loop,
+        )
+        if invocation is not None:
+            invocation.future = future
+            if invocation.cancel_event.is_set():
+                future.cancel()
+        try:
+            return future.result()
+        finally:
+            if invocation is not None:
+                invocation.future = None
+
+    def _close_async_loop(self) -> None:
+        with self._async_lock:
+            loop = self._async_loop
+            thread = self._async_loop_thread
+            self._async_loop = None
+            self._async_loop_thread = None
+        if loop is None or loop.is_closed():
+            return
+        if loop.is_running():
+            async def shutdown() -> None:
+                current = asyncio.current_task(loop=loop)
+                tasks = [
+                    task for task in asyncio.all_tasks(loop)
+                    if task is not current
+                ]
+                for task in tasks:
+                    task.cancel()
+                if tasks:
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                await loop.shutdown_asyncgens()
+
+            try:
+                asyncio.run_coroutine_threadsafe(shutdown(), loop).result(timeout=5.0)
+            except Exception:
+                pass
+            try:
+                loop.call_soon_threadsafe(loop.stop)
+            except RuntimeError:
+                pass
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=5.0)
+        if (thread is None or not thread.is_alive()) and not loop.is_closed():
+            loop.close()
+
+
+async def _await_value(value: Any, invocation: _Invocation | None = None) -> Any:
+    token = _CURRENT_INVOCATION.set(invocation)
+    try:
+        return await value
+    finally:
+        _CURRENT_INVOCATION.reset(token)
+
+
+def describe_pending_request(
+    events: Sequence[Mapping[str, Any]],
+    *,
+    run_id: str = "",
+) -> dict[str, Any]:
+    """Describe the tool call a waiting Run is paused on from its events.
+
+    This is the language-neutral read-model rule: scan ``TOOL_CALL_BEGIN`` /
+    ``TOOL_CALL_END`` pairs, treat an approval-required close as a permission
+    request, otherwise return the latest open tool call as a question.
+    """
+    open_calls: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    approval: dict[str, Any] | None = None
+    for event in events:
+        if not isinstance(event, Mapping):
+            continue
+        data = event.get("data")
+        if not isinstance(data, Mapping):
+            continue
+        invocation_id = str(data.get("invocation_id") or "")
+        if event.get("event_type") == "TOOL_CALL_BEGIN":
+            open_calls[invocation_id] = {
+                "kind": "question",
+                "tool": str(data.get("tool_name") or ""),
+                "arguments_json": str(data.get("arguments_json") or ""),
+            }
+            order.append(invocation_id)
+        elif event.get("event_type") == "TOOL_CALL_END":
+            call = open_calls.pop(invocation_id, None)
+            if call is not None and data.get("error_code") == "TOOL_APPROVAL_REQUIRED":
+                call["kind"] = "permission"
+                approval = call
+    if approval is not None:
+        approval["run_id"] = run_id
+        return approval
+    for invocation_id in reversed(order):
+        if invocation_id in open_calls:
+            request = open_calls[invocation_id]
+            request["question"] = _question_from(request["arguments_json"])
+            request["run_id"] = run_id
+            return request
+    return {"kind": "question", "tool": "", "arguments_json": "", "run_id": run_id}
+
+
+def _question_from(arguments_json: str) -> str:
+    """Lift the human-readable question out of a pending tool's arguments."""
+    try:
+        arguments = json.loads(arguments_json) if arguments_json else {}
+    except (TypeError, ValueError):
+        return ""
+    if not isinstance(arguments, dict):
+        return ""
+    for key in ("question", "prompt", "reason", "message"):
+        value = arguments.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
 
 
 def _subscription_message(run_id: str, cursor: dict[str, Any] | None) -> dict[str, Any]:

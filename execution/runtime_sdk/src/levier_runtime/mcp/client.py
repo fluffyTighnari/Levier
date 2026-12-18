@@ -54,7 +54,6 @@ class McpRuntimeClient:
             raise ValueError("socket_path is required")
         self.socket_path = socket_path
         self.default_timeout = default_timeout
-        self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._reader_task: asyncio.Task[None] | None = None
         self._connect_lock = asyncio.Lock()
@@ -141,7 +140,6 @@ class McpRuntimeClient:
             except ConnectionError:
                 pass
             self._writer = None
-        self._reader = None
 
     async def _request(
         self,
@@ -205,7 +203,6 @@ class McpRuntimeClient:
                     f"connect MCP runtime at {self.socket_path}: {exc}",
                     retryable=True,
                 ) from exc
-            self._reader = reader
             self._writer = writer
             self._reader_task = asyncio.create_task(
                 self._read_loop(reader, writer),
@@ -237,7 +234,6 @@ class McpRuntimeClient:
         finally:
             if self._writer is writer:
                 self._writer = None
-                self._reader = None
             self._fail_pending(
                 McpRuntimeError(
                     "MCP_RUNTIME_UNAVAILABLE",

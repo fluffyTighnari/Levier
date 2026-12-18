@@ -109,7 +109,7 @@ middleware:
 runtime:
   name: "my-runtime"
   instance_id: "daemon-remote-1"
-  capabilities: ["runtime_tools"]
+  # Capabilities are declared by RuntimeCapabilities in runtime code, not YAML.
   max_concurrent_runs: 4
 
 logging:
@@ -120,20 +120,19 @@ logging:
 Runtime.from_config("runtime.yaml").run(run)
 ```
 
-`capabilities` declares what this runtime can serve. Any combination is valid and no capability excludes another:
+Capabilities come from runtime code (`RuntimeCapabilities(...)` or `Runtime.start(run, capabilities=...)`); `runtime.capabilities` and `LEVIER_RUNTIME_CAPABILITIES` are rejected by the config loader. Any combination is valid and no capability excludes another:
 
 | Capability | Meaning |
 | --- | --- |
 | `checkpoint` | Can save and restore run snapshots |
 | `waiting` | Can pause for human input (implies `checkpoint`) |
 | `session` | Shares state across the runs of one session |
-| `sandbox` | Executes inside an isolated sandbox |
+| `sandbox` | Deployment trait: executes inside an isolated sandbox |
 | `runtime_tools` | Ships its own runtime tools |
-| `providers` | Resolves model providers itself; the platform withholds `api_key` |
+| `providers` | Deployment trait: may resolve its own model source; the platform still sends the resolved profile |
 | `custom_events` | Reports custom events |
 
-`type: normal|sandbox|longterm` still works and is translated into the equivalent
-set (`longterm` → `session`).
+`type: normal|sandbox|longterm` is kept only as a compatibility label and no longer grants capabilities.
 
 ### 4. Environment variables
 
@@ -144,7 +143,6 @@ LEVIER_RUNTIME_NAME
 LEVIER_RUNTIME_INSTANCE_ID
 LEVIER_RUNTIME_TOKEN / _FILE
 LEVIER_RUNTIME_TYPE
-LEVIER_RUNTIME_CAPABILITIES
 LEVIER_RUNTIME_MAX_CONCURRENT_RUNS
 LEVIER_RUNTIME_LABELS
 LEVIER_RUNTIME_LOG_LEVEL

@@ -12,7 +12,7 @@ from middleware.runtime.v1 import runtime_pb2
 
 from levier_runtime.channel.envelope import new_envelope, response_envelope
 from levier_runtime.manager import ManagerConfig, RunManager
-from levier_runtime.llm.base import LLMResponse, Message, ModelConfig, ToolSpec
+from levier_runtime.llm.base import LLMResponse, Message, ModelConfig
 from levier_runtime.react.checkpoint import CheckpointState
 from levier_runtime.react import ReactAgent
 

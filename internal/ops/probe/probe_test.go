@@ -105,7 +105,7 @@ func TestProbeAppOfflineWithLocalToolsFails(t *testing.T) {
 	}
 }
 
-func TestProbeAppOfflineWithoutLocalToolsIsInformational(t *testing.T) {
+func TestProbeAppOfflineWithoutLocalToolsFails(t *testing.T) {
 	service := New(Options{
 		Apps: fakeApps{app: testApp(), materials: testMaterials(0)},
 		Inventory: Inventory{
@@ -114,12 +114,12 @@ func TestProbeAppOfflineWithoutLocalToolsIsInformational(t *testing.T) {
 		},
 	})
 	response := service.Run(context.Background(), Request{AppID: "app-1", RuntimeName: "react1"})
-	if !response.OK {
-		t.Fatalf("probe failed: %+v", response.Checks)
+	if response.OK {
+		t.Fatal("probe unexpectedly passed for an offline App")
 	}
 	check := checkByName(t, response, "app.connected")
-	if !check.OK || check.Severity != SeverityInfo {
-		t.Fatalf("app.connected = %+v, want informational", check)
+	if check.OK || check.Severity != SeverityWarning {
+		t.Fatalf("app.connected = %+v, want warning", check)
 	}
 }
 

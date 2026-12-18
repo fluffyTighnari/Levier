@@ -81,6 +81,14 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	profile.Server = serverURL
 	profile.StackFile = target.file
 	profile.MiddlewareAddress = middlewareAddressFor(serverURL)
+	if isLoopbackServer(serverURL) {
+		if adminToken := localAdminToken(target.projectDir); adminToken != "" {
+			profile.AdminToken = adminToken
+		}
+		if runtimeToken := localRuntimeToken(target.projectDir); runtimeToken != "" {
+			profile.RuntimeToken = runtimeToken
+		}
+	}
 	const legacyMCPDefault = "tcp://127.0.0.1:9091"
 	if isLoopbackServer(serverURL) && (strings.TrimSpace(profile.MCPSocket) == "" || profile.MCPSocket == legacyMCPDefault) {
 		profile.MCPSocket = "tcp://127.0.0.1:3523"
@@ -105,6 +113,21 @@ func runUp(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "  levier model connect --url https://api.deepseek.com --key sk-... --model deepseek-chat\n")
 	fmt.Fprintln(stdout, "  levier init")
 	return 0
+}
+
+func localAdminToken(projectDir string) string {
+	return localStackToken(projectDir, "LEVIER_ADMIN_TOKEN")
+}
+
+func localRuntimeToken(projectDir string) string {
+	return localStackToken(projectDir, "LEVIER_RUNTIME_TOKEN")
+}
+
+func localStackToken(projectDir, key string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return dotEnvValue(filepath.Join(projectDir, ".env"), key)
 }
 
 func runDown(args []string, stdout, stderr io.Writer) int {

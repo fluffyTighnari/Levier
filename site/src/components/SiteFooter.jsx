@@ -16,8 +16,8 @@ const DOC_LINKS = [
 const PROJECT_LINKS = [
   ["GitHub", "https://github.com/fluffyTighnari/levier"],
   ["README", "https://github.com/fluffyTighnari/levier/blob/main/README.md"],
-  ["QUICKSTART", "https://github.com/fluffyTighnari/levier/blob/main/docs/QUICKSTART.md"],
-  ["SCOPE", "https://github.com/fluffyTighnari/levier/blob/main/docs/SCOPE.md"]
+  ["QUICKSTART", "https://github.com/fluffyTighnari/levier/blob/main/docs/guides/QUICKSTART.md"],
+  ["SCOPE", "https://github.com/fluffyTighnari/levier/blob/main/docs/specs/SCOPE.md"]
 ];
 
 export function SiteFooter() {

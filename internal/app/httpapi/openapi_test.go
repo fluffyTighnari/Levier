@@ -83,6 +83,7 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/runtimes":                                         {"get", "post"},
 		"/admin/runtimes/adopt":                                   {"post"},
 		"/admin/runtimes/import":                                  {"post"},
+		"/admin/runtimes/register":                                {"post"},
 		"/admin/runtimes/{name}":                                  {"delete", "get", "patch"},
 		"/admin/runtimes/{name}/clone":                            {"post"},
 		"/admin/runtimes/{name}/assist":                           {"post"},
@@ -95,7 +96,7 @@ func TestOpenAPIMatchesHTTPRoutes(t *testing.T) {
 		"/admin/runtimes/{name}/workspace/venv":                   {"post"},
 		"/admin/runtime-env-tasks/{task_id}":                      {"get"},
 		"/admin/runtimes/{name}/workspace":                        {"get"},
-		"/admin/runtimes/{name}/workspace/file":                   {"get", "put"},
+		"/admin/runtimes/{name}/workspace/file":                   {"delete", "get", "put"},
 		"/admin/runtimes/{name}/revisions":                        {"get", "post"},
 		"/admin/runtimes/{name}/revisions/{revision_id}/diff":     {"get"},
 		"/admin/runtimes/{name}/revisions/{revision_id}/apply":    {"post"},
@@ -179,7 +180,7 @@ func TestOpenAPIConsoleSchemas(t *testing.T) {
 	if _, ok := properties("SessionView")["event_attempt"]; ok {
 		t.Fatal("SessionView still documents event_attempt")
 	}
-	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPServerDetailView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AppConnectionView", "AdminTimelineResponse", "AdminLogListResponse", "AdminToolView", "AdminToolListResponse", "AdminAuditEntry", "AdminAuditListResponse", "ExplainRunRequest", "ExplainRunResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeVenvRequest", "RuntimeEnvTask", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "AdminAppInitTaskRequest", "AppInitResult", "AppInitTask", "RunnerAppInitIdentityResponse", "AdminRuntimeInitTaskRequest", "RuntimeInitResult", "RuntimeInitTask", "Runtime", "AdminRuntimeUpdateRequest", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs", "AdminAppStatusRequest"} {
+	for _, schema := range []string{"StatusSnapshot", "AdminDaemonView", "RunEventView", "MCPServerView", "MCPServerDetailView", "MCPCheckResult", "ProbeResponse", "RunnerView", "ManagedProcessView", "ManagedProcessLog", "RunnerRegisterRequest", "RunnerHeartbeatRequest", "ManagedProcessActionResponse", "AppConnectionView", "AdminTimelineResponse", "AdminLogListResponse", "AdminToolView", "AdminToolListResponse", "AdminAuditEntry", "AdminAuditListResponse", "ExplainRunRequest", "ExplainRunResponse", "AdminAppBindingView", "AdminRuntimePair", "AdminRuntimePairListResponse", "AdminRuntimePairUpsertRequest", "AdminRuntimePairUpdateRequest", "AdminRuntimeWorkspaceTree", "AdminRuntimeWorkspaceFile", "AdminRuntimeVenvRequest", "RuntimeEnvTask", "AdminRuntimeRevisionView", "AdminRuntimeRevisionListResponse", "AdminRuntimeRevisionActionResponse", "AdminRuntimeRevisionDiffResponse", "SandboxTaskRequest", "SandboxResult", "AdminSandboxTaskView", "AdminAppInitTaskRequest", "AppInitResult", "AppInitTask", "RunnerAppInitIdentityResponse", "AdminRuntimeInitTaskRequest", "RuntimeInitResult", "RuntimeInitTask", "Runtime", "AdminRuntimeUpdateRequest", "AdminRuntimeListResponse", "AdminRuntimeAdoptRequest", "AdminRuntimeCloneRequest", "AdminRuntimeImportRequest", "AdminRuntimeImportResponse", "AdminRuntimeAssistResponse", "RuntimeContainerStatus", "RuntimeContainerLogs", "ModelProviderCheckResult", "AdminAppStatusRequest"} {
 		properties(schema)
 	}
 }

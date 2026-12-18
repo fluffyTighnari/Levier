@@ -152,15 +152,129 @@ class HttpTest(unittest.TestCase):
             "http://levier:3520/api/v1/sessions/session-1/close",
         )
 
+    def test_submit_run_accepts_structured_messages(self) -> None:
+        transport = FakeTransport(response(202, {"run_id": "run-1", "status": "queued"}))
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
+        client.submit_run(
+            messages=[
+                {"role": "system", "content": "be brief"},
+                {"role": "user", "content": "hello", "name": "alice"},
+            ],
+            runtime="react1",
+        )
+        payload = json.loads(transport.requests[0].body)
+        self.assertEqual(
+            payload["input"],
+            [
+                {"role": "system", "content": "be brief"},
+                {"role": "user", "content": "hello", "name": "alice"},
+            ],
+        )
+        with self.assertRaises(ValueError):
+            client.submit_run("hello", messages=[{"role": "user", "content": "x"}])
+        with self.assertRaises(ValueError):
+            client.submit_run(messages=[])
+        with self.assertRaises(TypeError):
+            client.submit_run(messages={"role": "user", "content": "x"})
+        with self.assertRaises(ValueError):
+            client.submit_run(messages=[{"role": 1, "content": "x"}])
+        with self.assertRaises(ValueError):
+            client.submit_run(messages=[{"role": "user", "content": 1}])
+        with self.assertRaises(ValueError):
+            client.submit_run(messages=[{"role": "user"}])
+        with self.assertRaises(ValueError):
+            client.submit_run(messages=[{"role": "user", "content": "x", "name": 2}])
+        with self.assertRaises(ValueError):
+            client.submit_run(messages=[{"role": "user", "content": "x", "name": None}])
+
+    def test_submit_run_requires_run_id_and_status(self) -> None:
+        for payload in (
+            {"status": "queued"},
+            {"run_id": "run-1"},
+            {"run_id": "", "status": "queued"},
+            {"run_id": "run-1", "status": "queued"},  # sanity: valid one below
+        ):
+            transport = FakeTransport(response(202, payload))
+            client = LevierClient("http://levier:3520", "app-1", "secret", transport)
+            if payload.get("run_id") == "run-1" and payload.get("status"):
+                self.assertEqual(client.submit_run("hello")["run_id"], "run-1")
+                continue
+            with self.assertRaises(HTTPError) as raised:
+                client.submit_run("hello")
+            self.assertEqual(raised.exception.code, "BAD_RESPONSE")
+
+    def test_session_id_and_limit_validation(self) -> None:
+        transport = FakeTransport(response(200, {"sessions": []}))
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
+        with self.assertRaises(ValueError):
+            client.close_session("   ")
+        with self.assertRaises(ValueError):
+            client.get_session("")
+        with self.assertRaises(ValueError):
+            client.list_sessions(limit=0)
+        with self.assertRaises(ValueError):
+            client.list_sessions(limit=1001)
+        self.assertEqual(client.list_sessions(limit=1), [])
+
+    def test_get_session_and_session_events(self) -> None:
+        transport = FakeTransport(
+            response(200, {"session_id": "session-1", "status": "active"}),
+            response(200, {
+                "events": [{"event_type": "MESSAGE_COMPLETED", "data": {}}],
+                "caught_up": True,
+            }),
+        )
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
+        session = client.get_session("session-1")
+        self.assertEqual(session["status"], "active")
+        self.assertEqual(
+            transport.requests[0].url,
+            "http://levier:3520/api/v1/sessions/session-1",
+        )
+        payload = client.list_session_events(
+            "session-1",
+            after_attempt=1,
+            after_seq=2,
+            limit=50,
+        )
+        self.assertTrue(payload["caught_up"])
+        self.assertEqual(payload["events"][0]["event_type"], "MESSAGE_COMPLETED")
+        self.assertEqual(
+            transport.requests[1].url,
+            "http://levier:3520/api/v1/sessions/session-1/events?after_attempt=1&after_seq=2&limit=50",
+        )
+
     def test_http_error_is_normalized(self) -> None:
         transport = FakeTransport(response(401, {
-            "error": {"code": "UNAUTHORIZED", "message": "bad key"},
+            "error": {
+                "code": "UNAUTHORIZED",
+                "message": "bad key",
+                "request_id": "req-1",
+            },
         }))
         client = LevierClient("http://levier:3520", "app-1", "bad", transport)
         with self.assertRaises(HTTPError) as raised:
             client.get_app()
         self.assertEqual(raised.exception.status, 401)
         self.assertEqual(raised.exception.code, "UNAUTHORIZED")
+        self.assertEqual(raised.exception.request_id, "req-1")
+
+    def test_client_rotate_session_and_event_validation(self) -> None:
+        transport = FakeTransport(response(200, {"session_id": "old", "status": "expired"}))
+        client = LevierClient("http://levier:3520", "app-1", "secret", transport)
+        rotated = client.rotate_session("old")
+        self.assertEqual(len(rotated), 32)
+        self.assertNotEqual(rotated, "old")
+        with self.assertRaises(TypeError):
+            client.rotate_session(123)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            client.list_events("run-1", limit=0)
+        with self.assertRaises(ValueError):
+            client.list_events("run-1", after_seq=-1)
+        with self.assertRaises(ValueError):
+            client.submit_run("hello", params={"bad": float("nan")})
+        fresh = client.rotate_session("old", close=False)
+        self.assertEqual(len(fresh), 32)
 
 
 if __name__ == "__main__":

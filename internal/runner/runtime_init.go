@@ -56,6 +56,18 @@ func (r *Runner) RunRuntimeInit(ctx context.Context, task runnerstore.RuntimeIni
 		fmt.Fprintf(&output, "%s already exists; left unchanged\n", filepath.ToSlash(entrypoint))
 	}
 
+	guidePath := filepath.Join(projectDir, runtimeproject.GuideFilename)
+	if _, err := os.Stat(guidePath); os.IsNotExist(err) {
+		if err := os.WriteFile(guidePath, []byte(runtimeproject.GuideFor(filepath.ToSlash(entrypoint))), 0o644); err != nil {
+			return runnerstore.RuntimeInitResult{Error: fmt.Sprintf("write %s: %v", runtimeproject.GuideFilename, err)}
+		}
+		fmt.Fprintf(&output, "created %s\n", runtimeproject.GuideFilename)
+	} else if err != nil {
+		return runnerstore.RuntimeInitResult{Error: fmt.Sprintf("stat %s: %v", runtimeproject.GuideFilename, err)}
+	} else {
+		fmt.Fprintf(&output, "%s already exists; left unchanged\n", runtimeproject.GuideFilename)
+	}
+
 	requirements, err := safeRelativePath(task.RequirementsPath, "requirements.txt")
 	if err != nil {
 		return runnerstore.RuntimeInitResult{

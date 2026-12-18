@@ -223,8 +223,3 @@ func New(opts Options) Document {
 		},
 	}
 }
-
-// Default returns a document using all defaults.
-func Default() Document {
-	return New(Options{})
-}

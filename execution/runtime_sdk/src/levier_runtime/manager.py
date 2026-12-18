@@ -32,6 +32,10 @@ WAITING_STATUS = "waiting"
 VALID_OUTCOMES = TERMINAL_STATUSES | {WAITING_STATUS}
 
 
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"non-finite JSON number {value!r} is not allowed")
+
+
 class Runner(Protocol):
     """A runtime's `run(ctx)` function."""
 
@@ -52,6 +56,9 @@ class ManagerConfig:
 
     runtime_name: str
     max_concurrent_runs: int = 4
+    # Declared runtime capabilities; when set, RunContext enforces admission for
+    # gated operations (checkpoint/waiting/session/custom_events/runtime_tools).
+    capabilities: frozenset[str] | None = None
 
 
 class RunManager:
@@ -64,11 +71,13 @@ class RunManager:
         runner: Runner,
         *,
         logger: logging.Logger | None = None,
+        session_store: Any | None = None,
     ) -> None:
         self.sender = sender
         self.config = config
         self.runner = runner
         self.logger = logger or logging.getLogger("levier_runtime.manager")
+        self.session_store = session_store
         self.active: dict[str, RunContext] = {}
         self._closing = False
 
@@ -146,6 +155,8 @@ class RunManager:
             events=events,
             attempt=envelope.attempt,
             lease_epoch=envelope.lease_epoch,
+            session_store=self.session_store,
+            capabilities=self.config.capabilities,
         )
         ctx.task = None
         return ctx
@@ -169,8 +180,11 @@ class RunManager:
             return "runtime draining"
         if assign.resume_value_json:
             try:
-                json.loads(assign.resume_value_json.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+                json.loads(
+                    assign.resume_value_json.decode("utf-8"),
+                    parse_constant=_reject_json_constant,
+                )
+            except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
                 return "resume_value_json is invalid"
         return ""
 
@@ -193,6 +207,12 @@ class RunManager:
             if status not in VALID_OUTCOMES:
                 reason = f"runtime returned invalid status {status!r}"
                 error_code = "INVALID_RUNTIME_STATUS"
+                status = "failed"
+            elif status == WAITING_STATUS and (
+                ctx._capabilities is not None and "waiting" not in ctx._capabilities
+            ):
+                reason = "runtime returned waiting without declaring the waiting capability"
+                error_code = "WAITING_NOT_SUPPORTED"
                 status = "failed"
             elif status == WAITING_STATUS and not ctx._checkpoint_saved:
                 reason = "waiting requires a saved checkpoint"
@@ -291,6 +311,9 @@ def _parse_resume_value(raw: bytes) -> tuple[Any, bool]:
     if not raw:
         return None, False
     try:
-        return json.loads(raw.decode("utf-8")), True
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        return json.loads(
+            raw.decode("utf-8"),
+            parse_constant=_reject_json_constant,
+        ), True
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
         return None, False

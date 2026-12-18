@@ -82,12 +82,28 @@ async def run_graph(
     if thread_id is None:
         thread_id = saver.thread_id if saver is not None else (ctx.session_id or ctx.run_id)
 
-    session_store = store if (store is not None and ctx.session_id) else None
-    if session_store is not None and saver is not None:
+    use_context_session = bool(ctx.session_id) and bool(
+        getattr(getattr(ctx, "session", None), "available", False)
+    )
+    # Explicit store fallback is for direct/embedding callers without a
+    # capability declaration, or for callers that explicitly declared the
+    # session capability. An injected store must not bypass an undeclared or
+    # disabled session gate.
+    capabilities = getattr(ctx, "_capabilities", None)
+    session_declared = capabilities is None or "session" in capabilities
+    session_store = (
+        store
+        if (store is not None and ctx.session_id and session_declared)
+        else None
+    )
+    if (session_store is not None or use_context_session) and saver is not None:
         # The session's state first, so a retry's own checkpoint (loaded below)
         # still wins when both exist.
         try:
-            raw = await session_store.load(ctx.session_id)
+            if use_context_session:
+                raw = await ctx.session.load_raw()
+            else:
+                raw = await session_store.load(ctx.session_id)
         except Exception as exc:  # store boundary
             await ctx.error("SESSION_STORE_ERROR", str(exc), retryable=False)
             return "failed"
@@ -151,11 +167,35 @@ async def run_graph(
         # `waiting` is only valid once state is saved. It is saved twice on
         # purpose: the platform copy resumes *this* run, the store copy is the
         # conversation the *next* run of the session continues from.
-        if saver is not None:
-            dump = saver.dump()
+        if saver is None:
+            await ctx.error(
+                "CHECKPOINT_UNSUPPORTED",
+                "graph paused without a LevierSaver, so it cannot be resumed",
+                retryable=False,
+            )
+            return "failed"
+        dump = saver.dump()
+        try:
             await ctx.checkpoint(dump)
-            if session_store is not None:
+        except Exception as exc:  # checkpoint validation/transport boundary
+            await ctx.error(
+                str(getattr(exc, "code", "") or "CHECKPOINT_ERROR"),
+                str(exc),
+                retryable=False,
+            )
+            return "failed"
+        if use_context_session:
+            try:
+                await ctx.session.save_raw(dump)
+            except Exception as exc:  # store boundary
+                await ctx.error("SESSION_STORE_ERROR", str(exc), retryable=False)
+                return "failed"
+        elif session_store is not None:
+            try:
                 await session_store.save(ctx.session_id, dump)
+            except Exception as exc:  # store boundary
+                await ctx.error("SESSION_STORE_ERROR", str(exc), retryable=False)
+                return "failed"
         await ctx.emit_custom(
             "graph.interrupted",
             {
@@ -166,9 +206,12 @@ async def run_graph(
         )
         return "waiting"
 
-    if session_store is not None and saver is not None:
+    if (session_store is not None or use_context_session) and saver is not None:
         try:
-            await session_store.save(ctx.session_id, saver.dump())
+            if use_context_session:
+                await ctx.session.save_raw(saver.dump())
+            else:
+                await session_store.save(ctx.session_id, saver.dump())
         except Exception as exc:  # store boundary
             await ctx.error("SESSION_STORE_ERROR", str(exc), retryable=False)
             return "failed"
@@ -220,7 +263,11 @@ def tool_caller(ctx: RunContext) -> Callable[..., Any]:
         if isinstance(arguments, str):
             arguments_json = arguments
         else:
-            arguments_json = json.dumps(arguments or {}, ensure_ascii=False)
+            arguments_json = json.dumps(
+                arguments or {},
+                ensure_ascii=False,
+                allow_nan=False,
+            )
         coroutine = ctx.call_tool(name, arguments_json, timeout_ms=timeout_ms)
         return asyncio.run_coroutine_threadsafe(coroutine, loop).result(timeout=timeout)
 
@@ -271,7 +318,7 @@ def _interrupt_payload(interrupt: Any) -> dict[str, Any]:
 
 def _is_jsonable(value: Any) -> bool:
     try:
-        json.dumps(value, ensure_ascii=False)
+        json.dumps(value, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError):
         return False
     return True

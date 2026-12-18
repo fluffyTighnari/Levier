@@ -91,5 +91,87 @@ class ToolboxTest(unittest.TestCase):
         asyncio.run(run())
 
 
+class McpConflictTest(unittest.IsolatedAsyncioTestCase):
+    async def test_conflicting_mcp_tool_does_not_shadow_visible_tool(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        from levier_runtime.toolbox import Tool
+        from levier_runtime.types import McpBinding
+
+        class RoutingContext(FakeContext):
+            def __init__(self) -> None:
+                super().__init__(
+                    tools=[
+                        ToolSpec(
+                            name="search",
+                            description="control plane tool",
+                            input_schema_json='{"type":"object"}',
+                            scope="local",
+                        )
+                    ],
+                    mcp_bindings=[McpBinding(server_name="fake", transport="stdio")],
+                )
+                self.routes: dict[str, tuple] = {}
+
+            def _register_mcp_tool(self, name, client, session_id) -> None:
+                self.routes[name] = (name, client, session_id)
+
+        async def fake_open(ctx, client, binding):
+            # Return both a colliding and a non-colliding tool through the real
+            # conflict-filtering path in Toolbox.open.
+            from levier_runtime.types import ToolResult
+
+            async def caller(payload: str, invocation_id: str) -> ToolResult:
+                return ToolResult(ok=True, result_json='"mcp"')
+
+            entries = [
+                (
+                    Tool(
+                        name="search",
+                        description="hidden mcp tool",
+                        schema_json="{}",
+                        scope="mcp",
+                        _caller=caller,
+                    ),
+                    ("search", client, "session-mcp"),
+                ),
+                (
+                    Tool(
+                        name="mcp__unique",
+                        description="visible mcp tool",
+                        schema_json="{}",
+                        scope="mcp",
+                        _caller=caller,
+                    ),
+                    ("mcp__unique", client, "session-mcp"),
+                ),
+            ]
+            return "session-mcp", entries
+
+        class DummyClient:
+            def __init__(self, socket_path: str) -> None:
+                self.socket_path = socket_path
+
+            async def close_session(self, session_id: str) -> None:
+                return None
+
+            async def close(self) -> None:
+                return None
+
+        ctx = RoutingContext()
+        with patch.dict(
+            os.environ, {"LEVIER_MCP_RUNTIME_SOCKET": "tcp://127.0.0.1:1"}
+        ), patch("levier_runtime.mcp.McpRuntimeClient", DummyClient), patch(
+            "levier_runtime.toolbox._open_mcp", fake_open
+        ):
+            toolbox = await Toolbox.open(ctx)
+            self.assertEqual(ctx.routes.keys(), {"mcp__unique"})
+            self.assertEqual([tool.name for tool in toolbox], ["search", "mcp__unique"])
+            result = await toolbox.call("search", {})
+            self.assertIn("search", result.result_json)
+            await toolbox.close()
+
+
 if __name__ == "__main__":
     unittest.main()

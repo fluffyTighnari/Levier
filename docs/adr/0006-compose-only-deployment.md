@@ -5,7 +5,7 @@
 | 状态 | 已决定 |
 | 日期 | 2026-12-08 |
 | 决策者 | middleware 项目 |
-| 关联 | 取代 ADR-0005 的部署结论；`docs/ARCHITECTURE.md`、`docs/INDUSTRIAL_ROADMAP.md` |
+| 关联 | 取代 ADR-0005 的部署结论；`docs/specs/ARCHITECTURE.md`、`docs/logs/plans/INDUSTRIAL_ROADMAP.md` |
 
 ---
 

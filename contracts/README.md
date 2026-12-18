@@ -18,7 +18,8 @@
 | `docs/api/openapi.yaml` | App/Admin HTTP API（OpenAPI 3.1） |
 | `contracts/app-ws.schema.json` | App WebSocket v1（JSON Schema 2020-12） |
 | `internal/platform/errs/errors.go` | 错误码、retryable、HTTP 映射 |
-| `docs/DAEMON_CONTRACT.md` | Daemon RuntimeChannel 契约与自检 |
+| `docs/specs/DAEMON_CONTRACT.md` | Daemon RuntimeChannel 契约与自检 |
+| `contracts/sdk/` | SDK 语言无关基准：L1 模型、能力/操作词表、profile 解析、一致性 fixture |
 
 ## HTTP
 
@@ -44,11 +45,11 @@ Go 测试 `TestOpenAPIMatchesHTTPRoutes` 会检查契约与路由一致。
 
 ## WebSocket
 
-`app-ws.schema.json` 覆盖：
+`app-ws.schema.json` 覆盖（protocol v1 与 v2 additive）：
 
 ```text
-client: hello / subscribe / ping / local_tool_result
-server: event / local_tool_call / run_completed / pong / caught_up / error
+client: hello / subscribe / ping / local_tool_result / local_tool_progress
+server: hello_ack / event / local_tool_call / cancel / run_completed / pong / caught_up / error
 ```
 
 约定：
@@ -56,7 +57,7 @@ server: event / local_tool_call / run_completed / pong / caught_up / error
 ```text
 arguments_json / result_json 是字符串，不是对象
 correlation_id 必须等于收到的 msg_id
-协议版本 = 1
+协议版本 = 1；v2 增量字段/能力协商/订阅游标/进度/取消在 schema 中标注
 ```
 
 ## 错误

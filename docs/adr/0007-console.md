@@ -5,13 +5,13 @@
 | 状态 | 已决定 |
 | 日期 | 2026-12-10 |
 | 决策者 | middleware 项目 |
-| 关联 | `docs/CONSOLE.md`、`docs/ARCHITECTURE.md`、ADR-0006 |
+| 关联 | `docs/guides/CONSOLE.md`、`docs/specs/ARCHITECTURE.md`、ADR-0006 |
 
 ---
 
 ## 1. 背景
 
-`docs/CONSOLE.md` 规划的 console 需要同时满足三件事：
+`docs/guides/CONSOLE.md` 规划的 console 需要同时满足三件事：
 
 1. 浏览器通过局域网页面看 Run、App、Runtime 和后续的绑定 / probe / 托管进程 / Runtime 编辑；
 2. 浏览器永远拿不到 Admin token；

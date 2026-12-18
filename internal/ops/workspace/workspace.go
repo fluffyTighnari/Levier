@@ -44,6 +44,8 @@ var (
 	ErrInvalidPath = errors.New("workspace: invalid path")
 	// ErrFileNotFound reports a missing workspace file.
 	ErrFileNotFound = errors.New("workspace: file not found")
+	// ErrIsDirectory reports a directory deletion that did not opt into recursion.
+	ErrIsDirectory = errors.New("workspace: path is a directory")
 	// ErrConflict reports a failed optimistic-lock check.
 	ErrConflict = errors.New("workspace: content hash does not match")
 	// ErrTooLarge reports a file or workspace size/count limit.
@@ -597,6 +599,73 @@ func (m *Manager) ReadFile(runtimeName, rawPath string) (File, error) {
 	}
 	defer root.Close()
 	return readRootFile(root, rel, m.opts.MaxFileBytes)
+}
+
+// DeletePath removes one workspace file, or a directory tree when recursive is
+// true. It refuses symlinks and only operates beneath the Runtime workspace.
+func (m *Manager) DeletePath(runtimeName, rawPath string, recursive bool) error {
+	rel, err := NormalizePath(rawPath)
+	if err != nil {
+		return err
+	}
+	if err := ValidateRuntimeName(runtimeName); err != nil {
+		return err
+	}
+	current, err := m.CurrentDir(runtimeName)
+	if err != nil {
+		return err
+	}
+	m.lock(runtimeName)
+	defer m.unlock(runtimeName)
+
+	root, err := os.OpenRoot(current)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrFileNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("workspace: open current: %w", err)
+	}
+	defer root.Close()
+
+	target := filepath.FromSlash(rel)
+	info, err := root.Lstat(target)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrFileNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("workspace: stat path: %w", err)
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%w: refusing to delete a symlink", ErrInvalidPath)
+	}
+	if info.IsDir() {
+		if !recursive {
+			return fmt.Errorf("%w: %s", ErrIsDirectory, rel)
+		}
+		if err := root.RemoveAll(target); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return ErrFileNotFound
+			}
+			return fmt.Errorf("workspace: delete directory: %w", err)
+		}
+	} else if info.Mode().IsRegular() {
+		if err := root.Remove(target); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return ErrFileNotFound
+			}
+			return fmt.Errorf("workspace: delete file: %w", err)
+		}
+	} else {
+		return ErrFileNotFound
+	}
+
+	// Remove now-empty parent directories so the workspace stays tidy.
+	for parent := path.Dir(rel); parent != "."; parent = path.Dir(parent) {
+		if err := root.Remove(filepath.FromSlash(parent)); err != nil {
+			break
+		}
+	}
+	return nil
 }
 
 // WriteFile creates or replaces one UTF-8 file. baseHash is the sha256 of the

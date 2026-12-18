@@ -3,29 +3,32 @@
 The ReAct loop depends on a ToolProvider so local/global tools and MCP tools
 can share one dispatch path. Concrete bridges live in sibling modules.
 
+The canonical ``ToolResult`` is re-exported from ``levier_runtime.types`` so
+core and helper layers share one result model.
+
 Copyright 2026 The Levier Authors.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, Sequence
 
-from levier_runtime.llm.base import ToolCall, ToolSpec
+from levier_runtime.types import ToolCall, ToolResult, ToolSpec
 
 if TYPE_CHECKING:
     from levier_runtime import RunContext
 
-
-@dataclass
-class ToolResult:
-    """Result of one tool invocation."""
-
-    ok: bool
-    result_json: str = ""
-    error_code: str = ""
-    error_message: str = ""
-    retryable: bool = False
+__all__ = [
+    "ExecutorToolProvider",
+    "ToolCall",
+    "ToolExecutor",
+    "ToolProvider",
+    "ToolResult",
+    "ToolSpec",
+    "UnavailableToolExecutor",
+    "UnavailableToolProvider",
+    "as_tool_provider",
+]
 
 
 class ToolExecutor(Protocol):

@@ -209,6 +209,43 @@ func newRuntimeAPITestServer(t *testing.T, withAssistant bool) (*httptest.Server
 	return httpServer, runtimes, revisions, manager
 }
 
+func TestAdminRuntimeRegister(t *testing.T) {
+	httpServer, runtimes, _, _ := newRuntimeAPITestServer(t, false)
+
+	resp := request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/register", "admin-token",
+		[]byte(`{"name":" Host1 "}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("register status = %d", resp.StatusCode)
+	}
+	var registered runtimestore.Runtime
+	if err := json.NewDecoder(resp.Body).Decode(&registered); err != nil {
+		t.Fatalf("decode registered: %v", err)
+	}
+	resp.Body.Close()
+	if registered.RuntimeName != "host1" || registered.SourceKind != runtimestore.SourceExternal ||
+		registered.Editable || registered.WorkspaceKind != runtimestore.WorkspaceRunnerPath ||
+		registered.WorkspaceStatus != "missing" {
+		t.Fatalf("registered = %+v", registered)
+	}
+
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/register", "admin-token",
+		[]byte(`{"name":"host1"}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("repeat register status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if len(runtimes.runtimes) != 1 {
+		t.Fatalf("runtimes = %+v", runtimes.runtimes)
+	}
+
+	resp = request(t, http.MethodPost, httpServer.URL+"/admin/runtimes/register", "admin-token",
+		[]byte(`{"name":""}`))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("blank register status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+}
+
 func TestRuntimeAPI(t *testing.T) {
 	httpServer, runtimes, revisions, manager := newRuntimeAPITestServer(t, true)
 
@@ -241,6 +278,13 @@ func TestRuntimeAPI(t *testing.T) {
 	file, err := manager.ReadFile("demo", "runtime.py")
 	if err != nil || !strings.Contains(file.Content, "async def run") {
 		t.Fatalf("starter file = %+v, %v", file, err)
+	}
+	if !strings.Contains(file.Content, "capabilities") {
+		t.Fatalf("starter file is missing capability hint: %q", file.Content)
+	}
+	guide, err := manager.ReadFile("demo", "RUNTIME_GUIDE.md")
+	if err != nil || !strings.Contains(guide.Content, "能力（Capabilities）") || !strings.Contains(guide.Content, "levier_runtime.llm") {
+		t.Fatalf("starter guide = %+v, %v", guide, err)
 	}
 	history, err := revisions.ListRuntimeRevisions(context.Background(), "demo", 10)
 	if err != nil || len(history) != 1 || history[0].Status != "active" {

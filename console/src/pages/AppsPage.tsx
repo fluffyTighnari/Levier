@@ -398,7 +398,10 @@ function ConnectAppDialog({
             sx={{ borderBottom: 1, borderColor: "divider" }}
           >
             <Tab value="cli" label={t("CLI 交接")} />
-            <Tab value="runner" label={t("Runner 初始化")} />
+            <Tab
+              value="runner"
+              label={t("Runner 初始化")}
+            />
           </Tabs>
 
           {mode === "cli" ? (
@@ -406,7 +409,8 @@ function ConnectAppDialog({
               <Alert severity="info">
                 {t("在 App 项目根目录执行下面的命令。它会创建/复用控制面身份、写 credentials 和")}{" "}
                 <span className="mono">.levier.json</span>{t("，但不会生成")}{" "}
-                <span className="mono">app.py</span> {t("或 venv。Console 会等待 App 建立 WebSocket 后完成接入。")}</Alert>
+                <span className="mono">app.py</span> {t("或 venv。Console 会等待 App 建立 WebSocket 后完成接入。")}{" "}
+                {t("本机栈执行过 levier up 后，CLI 会从 0600 profile 读取 Admin token，无需手动查找。")}</Alert>
               <TextField
                 autoFocus
                 fullWidth
@@ -1035,21 +1039,23 @@ export default function AppsPage() {
                     />
                   ) : null}
                   {selectedApp.connections?.length ? (
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ gridColumn: "1 / -1" }}
+                    <Stack
+                      direction="row"
+                      spacing={0.5}
+                      sx={{ gridColumn: "1 / -1", alignItems: "center", flexWrap: "wrap" }}
                     >
-                      {t("连接来源：{0}", [
-                        selectedApp.connections
-                          .map((connection) =>
-                            connection.runner_id && connection.spec_name
-                              ? `${connection.runner_id}/${connection.spec_name}`
-                              : t("手工启动")
-                          )
-                          .join(" · ")
-                      ])}
-                    </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {t("连接来源：{0}", [
+                          selectedApp.connections
+                            .map((connection) =>
+                              connection.runner_id && connection.spec_name
+                                ? `${connection.runner_id}/${connection.spec_name}`
+                                : t("手工启动")
+                            )
+                            .join(" · ")
+                        ])}
+                      </Typography>
+                    </Stack>
                   ) : null}
                 </Box>
               </Paper>

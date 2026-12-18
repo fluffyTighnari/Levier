@@ -19,7 +19,6 @@ from typing import Awaitable, Callable, Sequence
 from middleware.runtime.v1 import runtime_pb2
 
 from .envelope import new_envelope, response_envelope
-from ..ids import new_ulid
 
 MessageHandler = Callable[[runtime_pb2.Envelope], Awaitable[None] | None]
 RunningRunsProvider = Callable[[], Sequence[tuple[str, int]]]
@@ -158,7 +157,7 @@ class ChannelClient:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # keep the daemon alive across transport errors
-                self.logger.warning("runtime channel session ended", extra={
+                self.logger.warning("runtime channel session ended: %s", exc, extra={
                     "daemon_id": self.config.daemon_id,
                     "error": str(exc),
                 })

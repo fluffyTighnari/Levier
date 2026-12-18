@@ -109,7 +109,7 @@ middleware:
 runtime:
   name: "my-runtime"
   instance_id: "daemon-remote-1"
-  capabilities: ["runtime_tools"]
+  # capabilities 由运行代码中的 RuntimeCapabilities 声明，不写入 YAML。
   max_concurrent_runs: 4
 
 logging:
@@ -120,19 +120,19 @@ logging:
 Runtime.from_config("runtime.yaml").run(run)
 ```
 
-`capabilities` 声明这个 runtime 能承担哪些能力，可以任意组合、互不排斥：
+能力由运行代码在入口处声明（`RuntimeCapabilities(...)` 或 `Runtime.start(run, capabilities=...)`），`runtime.capabilities` 与 `LEVIER_RUNTIME_CAPABILITIES` 会被配置加载器拒绝。可组合的能力：
 
 | 能力 | 含义 |
 | --- | --- |
 | `checkpoint` | 能保存 / 恢复运行快照 |
 | `waiting` | 能停在人在回路等待（隐含 `checkpoint`） |
 | `session` | 跨多次 run 共享同一份会话状态 |
-| `sandbox` | 在隔离沙箱里执行 |
+| `sandbox` | 部署属性：在隔离沙箱里执行 |
 | `runtime_tools` | 自带运行期工具 |
-| `providers` | 自己解析模型提供方，平台不再下发 `api_key` |
+| `providers` | 部署属性：可自行解析模型来源；平台仍下发已解析的 profile |
 | `custom_events` | 上报自定义事件 |
 
-`type: normal|sandbox|longterm` 仍然可用，会被翻译成对应能力集合（`longterm` → `session`）。
+`type: normal|sandbox|longterm` 仅作为兼容标签保留，不再授予能力。
 
 ### 4. 环境变量
 
@@ -143,7 +143,6 @@ LEVIER_RUNTIME_NAME
 LEVIER_RUNTIME_INSTANCE_ID
 LEVIER_RUNTIME_TOKEN / _FILE
 LEVIER_RUNTIME_TYPE
-LEVIER_RUNTIME_CAPABILITIES
 LEVIER_RUNTIME_MAX_CONCURRENT_RUNS
 LEVIER_RUNTIME_LABELS
 LEVIER_RUNTIME_LOG_LEVEL

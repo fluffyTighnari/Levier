@@ -67,7 +67,6 @@ type Daemon struct {
 	pending sync.Map
 
 	assignments chan *runtimev1.Envelope
-	events      chan *runtimev1.Envelope
 	errCh       chan error
 	seqMu       sync.Mutex
 	seq         map[string]int64
@@ -92,7 +91,6 @@ func New(ctx context.Context, conn grpc.ClientConnInterface, cfg Config) (*Daemo
 		stream:      stream,
 		cancel:      cancel,
 		assignments: make(chan *runtimev1.Envelope, 32),
-		events:      make(chan *runtimev1.Envelope, 128),
 		errCh:       make(chan error, 1),
 		seq:         make(map[string]int64),
 	}
@@ -141,23 +139,12 @@ func (d *Daemon) Send(env *runtimev1.Envelope) error {
 	if err := d.stream.Send(env); err != nil {
 		return fmt.Errorf("send envelope: %w", err)
 	}
-	if env.GetEvent() != nil {
-		select {
-		case d.events <- env:
-		default:
-		}
-	}
 	return nil
 }
 
 // Assignments returns envelopes containing TaskAssign.
 func (d *Daemon) Assignments() <-chan *runtimev1.Envelope {
 	return d.assignments
-}
-
-// Events returns outbound events observed locally. It is populated by Send.
-func (d *Daemon) Events() <-chan *runtimev1.Envelope {
-	return d.events
 }
 
 // Err returns the receive-loop error, if any.

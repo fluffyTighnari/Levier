@@ -29,7 +29,7 @@ func runRuntime(args []string, stdout, stderr io.Writer) int {
 
 func printRuntimeUsage(out io.Writer) {
 	fmt.Fprintln(out, "usage:")
-	fmt.Fprintln(out, "  levier runtime init [--file runtime.py]")
+	fmt.Fprintln(out, "  levier runtime init [--file runtime.py] [--name name] [--template echo|session-chat]")
 	fmt.Fprintln(out, "  levier runtime start [--file runtime.py] [--name name]")
 	fmt.Fprintln(out, "  levier runtime list [--json]")
 }

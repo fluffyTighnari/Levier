@@ -155,7 +155,8 @@ To start host processes from the console, open **Runners** and use
 **Generate runner.yaml**: add the host App/Runtime directories and copy or
 download the generated YAML. The Console embeds the Runner and Runtime tokens in
 that file automatically, so save it privately and run the one-line command shown
-there.
+there. Runner host interaction is currently **Beta**; see
+`docs/specs/RUNNER_BEHAVIOR_MATRIX.md` for its verified boundaries.
 
 ```sh
 levier runner --config runner.yaml

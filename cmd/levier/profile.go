@@ -52,7 +52,23 @@ func loadProfile() cliProfile {
 	if yaml.Unmarshal(data, &profile) != nil {
 		return cliProfile{}
 	}
+	normalizeLegacyProfile(&profile)
 	return profile
+}
+
+// normalizeLegacyProfile upgrades the loopback defaults from the pre-3520
+// stack. Explicit non-loopback values are preserved so custom deployments keep
+// working.
+func normalizeLegacyProfile(profile *cliProfile) {
+	profile.Server = normalizeLegacyServer(profile.Server)
+	switch profile.MiddlewareAddress {
+	case "127.0.0.1:9090", "localhost:9090":
+		profile.MiddlewareAddress = "127.0.0.1:3522"
+	}
+	switch profile.MCPSocket {
+	case "tcp://127.0.0.1:9091", "tcp://localhost:9091":
+		profile.MCPSocket = "tcp://127.0.0.1:3523"
+	}
 }
 
 func saveProfile(profile cliProfile) (string, error) {
@@ -83,7 +99,7 @@ func defaultServerValue() string {
 		return value
 	}
 	if value := strings.TrimSpace(loadProjectConfig().Server); value != "" {
-		return value
+		return normalizeLegacyServer(value)
 	}
 	if value := strings.TrimSpace(loadProfile().Server); value != "" {
 		return value

@@ -294,9 +294,11 @@ function RuntimeInitLauncher({
                 >
                   {option.meta}
                 </Typography>
-                <Typography variant="body2" sx={{ color: colors.ink, fontWeight: 600, mt: 0.15 }}>
-                  {option.title}
-                </Typography>
+                <Stack direction="row" spacing={0} sx={{ alignItems: "center", mt: 0.15 }}>
+                  <Typography variant="body2" sx={{ color: colors.ink, fontWeight: 600 }}>
+                    {option.title}
+                  </Typography>
+                </Stack>
                 <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.4, lineHeight: 1.55 }}>
                   {option.description}
                 </Typography>
@@ -822,7 +824,7 @@ export default function RuntimesPage() {
           }}
         >
           <SummaryStat label="Managed" value={managed.length} helper={t("可编辑 workspace")} />
-          <SummaryStat label="Observed" value={observed.length} helper={t("宿主 / 内置实例")} />
+          <SummaryStat label="Registered" value={observed.length} helper={t("宿主 / 内置实例")} />
           <SummaryStat label="Live daemons" value={daemonRows.length} helper={t("可用容量 {0}", [summary.available])} />
           <SummaryStat
             label="Capacity"
@@ -1035,10 +1037,10 @@ export default function RuntimesPage() {
       <Stack direction="row" spacing={1.5} sx={{ alignItems: "baseline", justifyContent: "space-between", mt: 3, mb: 1.25 }}>
         <Box>
           <Typography variant="h3" component="h2" sx={{ fontSize: 24, color: colors.ink }}>
-            Observed / built-in services
+            Host runtimes / built-in services
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            {t("Daemon 上报的宿主或 Compose 内置实例；只读。需要编辑源码时请导入或克隆。")}</Typography>
+            {t("已注册的宿主或 Compose 内置 Runtime；离线时保留身份，启动或连接后显示在线。源码只读，需要编辑时请导入或克隆。")}</Typography>
         </Box>
         <Chip size="small" label={t("{0} 个", [observed.length])} />
       </Stack>
@@ -1047,8 +1049,8 @@ export default function RuntimesPage() {
         {observed.length === 0 ? (
           <EmptyState
             icon={<DnsOutlined />}
-            title={t("没有观察到的 Runtime")}
-            description={t("宿主运行 levier runtime start 后，会根据 runtime_name 出现在这里。")}
+            title={t("还没有注册的 Runtime")}
+            description={t("运行 levier runtime init 或 levier runtime start 后，会根据 runtime_name 出现在这里。")}
           />
         ) : (
           observed.map((runtime, index) => {
@@ -1287,7 +1289,9 @@ export default function RuntimesPage() {
       </Dialog>
 
       <Dialog open={hostOpen} onClose={() => setHostOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{t("宿主本地 Runtime")}</DialogTitle>
+        <DialogTitle>
+          {t("宿主本地 Runtime")}
+        </DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
             <Alert severity="warning">
@@ -1458,7 +1462,7 @@ export default function RuntimesPage() {
                   {hostSpec}
                 </Box>
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-                  {t("把 spec 加入宿主机 runner.yaml，替换 runtime token 后由本机批准；启动后该 Runtime 会以 observed 身份出现。")}</Typography>
+                  {t("初始化完成后会注册 Runtime 身份；把 spec 加入宿主机 runner.yaml 并由本机批准启动后，它会显示在线。")}</Typography>
               </Box>
             ) : null}
           </Stack>

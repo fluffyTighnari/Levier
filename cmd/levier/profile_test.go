@@ -137,3 +137,54 @@ func TestSetupPreservesExistingValues(t *testing.T) {
 		t.Fatalf("mcp socket = %q", profile.MCPSocket)
 	}
 }
+
+func TestSetupKeepsSocketURL(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LEVIER_HOME", home)
+	t.Setenv("LEVIER_SERVER", "")
+	t.Setenv("LEVIER_CREDENTIALS", "")
+	t.Setenv("LEVIER_CONFIG", "")
+
+	var stdout, stderr bytes.Buffer
+	code := runCLI([]string{
+		"setup",
+		"--server", "http://127.0.0.1:3520",
+		"--mcp-socket", "tcp://127.0.0.1:3523",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("setup = %d, stderr = %s", code, stderr.String())
+	}
+	profile := loadProfile()
+	if profile.MCPSocket != "tcp://127.0.0.1:3523" {
+		t.Fatalf("mcp socket = %q", profile.MCPSocket)
+	}
+}
+
+func TestLegacyProfilePortsAreNormalized(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LEVIER_HOME", home)
+	t.Setenv("LEVIER_SERVER", "")
+	t.Setenv("LEVIER_CREDENTIALS", "")
+	t.Setenv("LEVIER_CONFIG", "")
+
+	if _, err := saveProfile(cliProfile{
+		Server:            "http://127.0.0.1:8080",
+		MiddlewareAddress: "127.0.0.1:9090",
+		MCPSocket:         "tcp://127.0.0.1:9091",
+	}); err != nil {
+		t.Fatalf("save profile: %v", err)
+	}
+	profile := loadProfile()
+	if profile.Server != "http://127.0.0.1:3520" {
+		t.Fatalf("server = %q", profile.Server)
+	}
+	if profile.MiddlewareAddress != "127.0.0.1:3522" {
+		t.Fatalf("grpc = %q", profile.MiddlewareAddress)
+	}
+	if profile.MCPSocket != "tcp://127.0.0.1:3523" {
+		t.Fatalf("mcp socket = %q", profile.MCPSocket)
+	}
+	if defaultServerValue() != "http://127.0.0.1:3520" {
+		t.Fatalf("defaultServerValue() = %q", defaultServerValue())
+	}
+}

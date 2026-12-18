@@ -912,7 +912,8 @@ export interface paths {
         /** Create or replace one UTF-8 workspace file */
         put: operations["putAdminRuntimeWorkspaceFile"];
         post?: never;
-        delete?: never;
+        /** Delete one workspace file or directory */
+        delete: operations["deleteAdminRuntimeWorkspaceFile"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1280,7 +1281,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check provider metadata and secret resolution */
+        /** Run a live connectivity probe and a minimal completion against the provider's default model */
         post: operations["checkModelProvider"];
         delete?: never;
         options?: never;
@@ -2517,6 +2518,14 @@ export interface components {
         };
         AdminDaemonListResponse: {
             daemons: components["schemas"]["AdminDaemonView"][];
+        };
+        ModelProviderCheckResult: {
+            provider: string;
+            adapter: string;
+            model: string;
+            base_url?: string;
+            latency_ms: number;
+            reply?: string;
         };
     };
     responses: {
@@ -4055,6 +4064,31 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    deleteAdminRuntimeWorkspaceFile: {
+        parameters: {
+            query: {
+                path: string;
+                /** @description Required to delete a directory and its contents. */
+                recursive?: boolean;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Path deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listAdminRuntimeRevisions: {
         parameters: {
             query?: {
@@ -4610,6 +4644,10 @@ export interface operations {
                             base_url?: string;
                             default_model?: string;
                             models?: string[];
+                            /** @description Response strategy parameters: temperature (0-2), top_p (0-1), max_tokens (>0). */
+                            params?: {
+                                [key: string]: string;
+                            };
                             default?: boolean;
                         }[];
                     };
@@ -4657,6 +4695,10 @@ export interface operations {
                     base_url?: string;
                     default_model?: string;
                     models?: string[];
+                    /** @description Response strategy parameters: temperature (0-2), top_p (0-1), max_tokens (>0). Omit or send empty values for defaults (temperature 0.2, max_tokens 4096). */
+                    params?: {
+                        [key: string]: string;
+                    };
                     secret_ref: string;
                     enabled?: boolean;
                     default?: boolean;
@@ -4766,14 +4808,26 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Provider is configured */
+            /** @description Provider view plus live probe latency, model, and reply */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
+                        name?: string;
+                        adapter?: string;
+                        base_url?: string;
+                        default_model?: string;
+                        models?: string[];
+                        params?: {
+                            [key: string]: string;
+                        };
+                        secret_ref?: string;
+                        secret_configured?: boolean;
+                        enabled?: boolean;
+                        default?: boolean;
+                        check?: components["schemas"]["ModelProviderCheckResult"];
                     };
                 };
             };

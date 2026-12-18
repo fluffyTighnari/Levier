@@ -1,0 +1,466 @@
+Levier Runtime SDK public API reference (generated from execution/runtime_sdk/src/levier_runtime; do not edit by hand).
+
+Import contract:
+- Runtime code normally imports: from levier import Context, Runtime (levier also re-exports RunContext, RuntimeCapabilities, RuntimeDriver, Toolbox).
+- from levier_runtime import <name> exposes every top-level export listed below; Context is an alias for RunContext.
+- Helper modules are imported explicitly, for example from levier_runtime.human import register_ask_human, from levier_runtime.llm import ProviderRouter, from levier_runtime.react import ReactAgent, or from levier_runtime.session import FileSessionStore.
+
+## Core exports (levier_runtime / levier Runtime exports)
+class Runtime — One runtime process serving one `runtime_name`.
+  attributes:
+    config
+    logger
+  session_store() -> Any | None — Return the store backing ``ctx.session`` for this process. The store is built lazily from ``runtime.session.*`` and cached, so custom runtimes and embedding callers share the same store instance.
+  classmethod from_config(path: str | Path | None = None, *, environ: dict[str, str] | None = None, logger: logging.Logger | None = None) -> Runtime — Build a runtime from `runtime.yaml`, the user profile, or defaults.
+  classmethod start(run: RunFunction, *, capabilities: CapabilityDeclaration | None = None, config: RuntimeConfig | str | Path | None = None, environ: dict[str, str] | None = None, handle_signals: bool = True) -> int — Load defaults (no YAML required) and serve one `run(ctx)`.
+  classmethod start_driver(driver: RuntimeDriver | RunFunction, *, config: RuntimeConfig | str | Path | None = None, environ: dict[str, str] | None = None, handle_signals: bool = True) -> int — Load defaults and serve a driver or a simple run function.
+  run(run: RunFunction, *, capabilities: CapabilityDeclaration | None = None, handle_signals: bool = True, has_session_store: bool | None = None) -> int — Run until SIGINT/SIGTERM or `stop()` is called.
+  run_driver(driver: RuntimeDriver | RunFunction, *, handle_signals: bool = True) -> int — Run until shutdown using an optional Runtime Driver.
+  async serve(run: RunFunction, *, handle_signals: bool = True, capabilities: CapabilityDeclaration | None = None, has_session_store: bool | None = None) -> None — Async variant used by tests and embedding callers. ``has_session_store`` says whether this process can actually keep a conversation. When it is omitted the configured store decides. A runtime that advertises ``session`` without one is refused here, because the alternative is a chat that silently forgets everything after each run.
+  async serve_driver(driver: RuntimeDriver | RunFunction, *, handle_signals: bool = True) -> None — Serve a driver while keeping the simple callable path compatible.
+  stop() -> None — Request a graceful stop.
+
+class RunContext (alias: Context) — State and operations available to one `run(ctx)` invocation.
+  attributes:
+    runtime_name: str
+    run_id: str
+    app_id: str
+    input: list[Message]
+    params: dict[str, Any]
+    model: ModelConfig | None
+    tools: list[ToolSpec]
+    mcp_bindings: list[McpBinding]
+    timeouts: Timeouts
+    session_id: str | None
+    session: SessionHandle
+    resume_from: bytes | None
+    resume_value: Any
+    resume_value_set: bool
+    trace_id: str
+    cancel_event: asyncio.Event
+    started_at: datetime
+    outcome: str
+    attempt: int
+    subagents: SubagentRegistry
+    logger: logging.LoggerAdapter
+  property cancelled -> bool — Whether the control plane has requested cancellation.
+  async reply(text: str, *, role: str = 'assistant') -> None — Emit one completed assistant message.
+  async finish(text: str, *, role: str = 'assistant', events: list[tuple[str, Mapping[str, Any]]] | tuple[tuple[str, Mapping[str, Any]], ...] | None = None) -> None — Emit one final reply followed by optional custom events. This is a small convenience over :meth:`reply` and :meth:`emit_custom`: it guarantees one ``MESSAGE_COMPLETED`` per call and keeps the event order consistent without adding protocol fields:: await ctx.finish( answer, events=[("intent", {"intent_type": "chat", "ended": False})], )
+  async emit(event_type: str, data: dict[str, Any], *, ephemeral: bool = False, name: str = '', schema_version: str = '') -> None — Emit one event by protocol name, e.g. MESSAGE_DELTA. The SDK assigns sequence numbers and envelope scope. Custom events use ``emit_custom``; this method keeps the fixed-event path compatible.
+  async emit_custom(name: str, data: dict[str, Any], *, schema_version: str = '1', ephemeral: bool = False) -> None — Emit one runtime-defined event with name and schema version.
+  register_tool(name: str, handler: Callable[..., Any], *, description: str = '', schema: Mapping[str, Any] | str | None = None, timeout_ms: int = 0) -> None — Register a tool executed inside this runtime process. Runtime-local tools join ``ctx.tools`` and therefore the same unified model tool list as App, global, and MCP tools. ``ctx.call_tool`` routes these tools directly and never sends them through the App Gateway.
+  tool(name: str | None = None, *, description: str = '', schema: Mapping[str, Any] | str | None = None, timeout_ms: int = 0) -> Callable[[Callable[..., Any]], Callable[..., Any]] — Decorator form of :meth:`register_tool`.
+  async toolbox() -> Any — Return every visible tool as one callable sequence. The toolbox includes App, global, Runtime-local, and MCP tools. MCP sessions are opened lazily on the first call and closed when the Run ends. Runtime authors do not need to construct an MCP client.
+  async chat(messages: list[Any] | None = None, *, tools: Any = None, on_delta: Any = None) -> Any — Call the model already resolved for this Run. ``ctx.chat(ctx.input)`` uses every visible tool. The returned provider response has ``content`` and ``tool_calls``. Provider failures become an ERROR event and a failed Run automatically.
+  async invoke(call: Any, *, toolbox: Any = None) -> ToolResult — Parse one model tool call and route it by its source.
+  async invoke_all(response: Any, *, toolbox: Any = None) -> list[ToolResult] — Execute every tool call in one provider response.
+  async call_tool(name: str, arguments: Mapping[str, Any] | str | None = None, *, timeout_ms: int | None = None, emit_events: bool = True, invocation_id: str = '') -> ToolResult — Call one tool through the unified runtime tool router. Runtime-local, MCP, App, and global tools all route through this method. By default the router is the single emitter of ``TOOL_CALL_BEGIN`` / ``TOOL_CALL_END`` for one invocation. Runtimes or helpers that emit those events themselves (for example the ReAct core event bridge) pass ``emit_events=False`` to avoid duplicates.
+  async call_json(name: str, arguments: Mapping[str, Any] | str | None = None, *, timeout_ms: int | None = None, emit_events: bool = True, invocation_id: str = '', default: Any = _UNSET) -> Any — Call a tool and parse its JSON result. Equivalent to :meth:`call_tool` followed by ``result.json()``: a failed call raises :class:`ToolCallError` unless ``default`` is provided, and a malformed JSON result always raises ``ToolCallError``. The original result is attached as ``error.result``.
+  async error(code: str, message: str, *, retryable: bool = False, data: dict[str, Any] | None = None) -> None — Emit one normalized ERROR event.
+  async checkpoint(state: bytes | Mapping[str, Any]) -> None — Send an opaque checkpoint for this run or session. The SDK transports the bytes; the runtime owns their schema. A run that belongs to a session stores state on the session, so a later run of the same session resumes from it. A run without a session stores state on the run itself, which is enough to resume a retry of that run and disappears with it.
+  async wait(state: bytes | Mapping[str, Any]) -> str — Persist a checkpoint and return the waiting status for ``run``.
+  async close_toolbox() -> None — Close any MCP sessions opened by :meth:`toolbox`.
+  async agent(name: str, *, agent_id: str | None = None) -> AsyncIterator['SubagentContext'] [async context manager] — Run one subagent inside this run. The child shares the channel, event writer, cancel event, toolbox, and model of the parent, so it emits into the same run stream with an ``agent`` marker instead of opening a second stream:: async with ctx.agent("researcher") as sub: await sub.reply("looking it up") Subagents are flat: they live in memory for this run, cannot resume on their own, and a parent checkpoint has to ...
+
+RunFunction = Callable[[RunContext], Awaitable[str]]
+
+class SubagentContext — A view of one run context scoped to a subagent. Everything not overridden here delegates to the parent, so a subagent uses the same channel, event writer, cancel event, toolbox, and model.
+  attributes:
+    info: SubagentInfo
+  property agent_id -> str — The identity of this subagent within the run.
+  property name -> str — The human-readable subagent name.
+  property cancelled -> bool — Cancellation follows the parent run.
+  async reply(text: str, *, role: str = 'assistant') -> None — Emit one completed assistant message tagged with this subagent.
+  async error(code: str, message: str, *, retryable: bool = False, data: dict[str, Any] | None = None) -> None — Emit one normalized ERROR event tagged with this subagent.
+  async emit(event_type: str, data: dict[str, Any], **kwargs: Any) -> None — Emit an event tagged with this subagent.
+  async emit_custom(name: str, data: dict[str, Any], **kwargs: Any) -> None — Emit a custom event tagged with this subagent.
+
+class Toolbox(Sequence[Tool]) — All tools visible to one Run, with one dispatcher.
+  classmethod async open(ctx: Any) -> Toolbox — Build the toolbox for one ``RunContext``.
+  find(name: str) -> Tool | None
+  local() -> list[Tool] — Return tools executed through the Levier tool bridge or runtime.
+  mcp() -> list[Tool] — Return only tools backed by an MCP server.
+  specs() -> list[Any] — Return model-facing tool specs for ``ctx.chat``.
+  async call(name: str, arguments: Mapping[str, Any] | str | None = None, *, invocation_id: str = '') -> ToolResult — Dispatch one tool by its model-facing name.
+  async close() -> None — Close every MCP session opened by this toolbox.
+
+class Tool — One tool with a uniform async call interface.
+  attributes:
+    name: str
+    description: str
+    schema_json: str
+    scope: str
+  async call(arguments: Mapping[str, Any] | str | None = None, *, invocation_id: str = '') -> ToolResult — Call this tool with a mapping or a JSON object string.
+
+class RuntimeCapabilities — Capabilities a Runtime may advertise to the control plane. ``checkpoint`` Save opaque state so a retried run can continue where it stopped. ``waiting`` Pause mid-run and resume after an external reply. Declaring it enables ``checkpoint`` as well, because a paused run must save state first. ``session`` Keep state across runs of one session, instead of only within a run. ``custom_events`` Emit runtime-defined events ...
+  attributes:
+    checkpoint: bool = False
+    custom_events: bool = False
+    runtime_tools: bool = False
+    providers: bool = False
+    waiting: bool = False
+    sandbox: bool = False
+    session: bool = False
+  as_dict() -> dict[str, bool] — Return the effective capability mapping. ``waiting`` implies ``checkpoint``, so a runtime never has to declare both.
+  as_labels() -> dict[str, str] — Return the enabled capabilities in handshake form. Only enabled capabilities are sent, so a config file can add to a driver's declaration without restating every flag.
+  classmethod from_names(names: Iterable[str]) -> RuntimeCapabilities — Build capabilities from names such as ``["session", "waiting"]``.
+
+class RuntimeDriver(Protocol) — A composable Runtime execution owner. A simple callable remains valid. A driver additionally exposes capability metadata and may provide optional `on_start` / `on_shutdown` hooks.
+  attributes:
+    capabilities: RuntimeCapabilities
+  async run(ctx: RunContext) -> str — Execute one run and return a terminal status or ``waiting``.
+
+def load_runtime_config(path: str | os.PathLike[str] | None = None, *, environ: Mapping[str, str] | None = None) -> RuntimeConfig — Load `runtime.yaml`, then apply `LEVIER_RUNTIME_*` overrides. A runtime can start with no YAML at all. In that case the SDK derives the server address, runtime name, and local runtime credential from the user profile written by ``levier up``/``levier init``.
+
+class RuntimeConfig — Identity and capacity for one runtime process.
+  attributes:
+    runtime_name: str
+    instance_id: str
+    middleware: MiddlewareConfig
+    runtime_type: str = 'normal'
+    max_concurrent_runs: int = 4
+    labels: Mapping[str, str] = {}
+    log_level: str = 'info'
+    capabilities: Mapping[str, str] = {}
+    session_store: str = 'none'
+    session_path: str = ''
+    health_address: str = '0.0.0.0:8081'
+    sandbox_enabled: bool = False
+
+class MiddlewareConfig — Levier RuntimeChannel connection settings.
+  attributes:
+    address: str
+    auth_token: str = ''
+    auth_token_file: str = ''
+    tls: bool = False
+
+class Message — One conversation message supplied in a run or passed to a model. The same canonical message type is used for run input and model chat messages; an input message simply leaves ``tool_call_id`` and ``tool_calls`` empty.
+  attributes:
+    role: str
+    content: str = ''
+    name: str = ''
+    tool_call_id: str = ''
+    tool_calls: tuple[ToolCall, ...] = ()
+  classmethod from_proto(value: runtime_pb2.ChatMessage) -> Message
+
+class ModelConfig — Optional model settings for a runtime that calls an LLM.
+  attributes:
+    provider: str = ''
+    model: str = ''
+    api_key: str = ''
+    base_url: str = ''
+    params: Mapping[str, str] = {}
+  classmethod from_proto(value: runtime_pb2.ModelProfile | None) -> ModelConfig | None
+  classmethod from_profile(value: runtime_pb2.ModelProfile) -> ModelConfig — Convert a runtime model profile (provider-facing alias).
+
+class ToolSpec — One tool visible to the runtime, as declared by the control plane.
+  attributes:
+    name: str
+    description: str = ''
+    input_schema_json: str = '{}'
+    scope: str = 'global'
+    timeout_ms: int = 0
+    approval: str = 'auto'
+  classmethod from_proto(value: runtime_pb2.ToolManifest) -> ToolSpec
+  classmethod from_manifest(value: runtime_pb2.ToolManifest) -> ToolSpec — Convert a runtime tool manifest into a provider-facing spec.
+
+class McpBinding — Optional MCP connection descriptor supplied by the control plane.
+  attributes:
+    server_name: str
+    transport: str
+    command: str = ''
+    args: tuple[str, ...] = ()
+    env: Mapping[str, str] = {}
+    url: str = ''
+    headers: Mapping[str, str] = {}
+    allowed_tools: tuple[str, ...] = ()
+    namespace: str = ''
+  classmethod from_proto(value: runtime_pb2.McpBinding) -> McpBinding
+
+class Timeouts — Run and per-tool deadlines in milliseconds.
+  attributes:
+    run_ms: int = 0
+    tool_ms: int = 0
+
+class ToolResult — The plain result of a `ctx.call_tool()` request.
+  attributes:
+    ok: bool
+    result_json: str = ''
+    error_code: str = ''
+    error_message: str = ''
+    retryable: bool = False
+  classmethod from_proto(value: runtime_pb2.ToolCallResult) -> ToolResult
+  json(default: Any = _UNSET) -> Any — Parse ``result_json`` as JSON. If the call failed, return ``default`` when it was provided; otherwise raise :class:`ToolCallError` <ToolCallError> carrying the error fields and this result. Invalid JSON raises ``ToolCallError`` with code ``BAD_TOOL_RESULT``.
+
+class SubagentRegistry — Track the subagents of one run, in memory only.
+  start(name: str, *, agent_id: str | None = None) -> SubagentInfo — Record a newly started subagent and return its entry.
+  finish(agent_id: str, *, status: str = STATUS_COMPLETED, error: str = '') -> SubagentInfo | None — Mark one subagent finished. Unknown ids are ignored.
+  get(agent_id: str) -> SubagentInfo | None — Return one subagent by id.
+  all() -> list[SubagentInfo] — Return every tracked subagent in start order.
+  running() -> list[SubagentInfo] — Return the subagents that have not finished yet.
+  as_dicts() -> list[dict[str, Any]] — Return every tracked subagent as a JSON-friendly list.
+
+class SubagentInfo — One subagent started by a run.
+  attributes:
+    agent_id: str
+    name: str
+    status: str = STATUS_RUNNING
+    started_at: datetime = <factory>
+    finished_at: datetime | None = None
+    error: str = ''
+  as_dict() -> dict[str, Any] — Return a JSON-friendly projection.
+
+class RuntimeUsageError(ValueError) — Raised when a runtime uses a context operation incorrectly.
+  property message -> str
+
+class ConfigError(ValueError) — Raised when a runtime configuration file is invalid.
+  property message -> str
+
+class RuntimeStartupError(RuntimeError) — Raised when a runtime cannot start with its declared wiring.
+  property message -> str
+
+class SessionHandle — JSON session-state helper exposed as ``ctx.session``. It wraps the configured :class:`SessionStore` so runtime authors do not have to load configuration, create a store, or encode bytes themselves:: state = await ctx.session.load(default={"messages": []}) state["messages"].append({"role": "user", "content": text}) await ctx.session.save(state) async with ctx.session.edit(default={"messages": []}) as state ...
+  property session_id -> str — The session id for this Run, or an empty string when absent.
+  property available -> bool — Whether this Run can read and write its session state.
+  async load_raw() -> bytes | None — Return the raw stored bytes, or None when nothing was saved yet.
+  async save_raw(state: bytes | bytearray) -> None — Replace the raw stored bytes.
+  async load(default: Any = None) -> dict[str, Any] — Load the session's JSON object; return ``default`` when empty. The default is deep-copied so callers can mutate the result without sharing state with later Runs. An empty default becomes ``{}``.
+  async save(state: Mapping[str, Any]) -> None — Replace the session's JSON object.
+  async delete() -> None — Drop this session's stored state.
+  async edit(default: Any = None) -> AsyncIterator[dict[str, Any]] [async context manager] — Load, yield for mutation, and save the session JSON object. The state is saved only when the block exits normally.
+
+class SessionStateError(ValueError) — Raised when session state bytes or payloads are not a JSON object.
+  property message -> str
+
+class SessionUnavailableError(RuntimeError) — Raised when a runtime uses ``ctx.session`` without a session or store.
+  property message -> str
+
+class ToolCall — A tool invocation requested by the model.
+  attributes:
+    call_id: str
+    name: str
+    arguments_json: str = ''
+    invocation_id: str = ''
+
+class ToolCallError(RuntimeError) — Raised when a JSON tool call fails or returns invalid JSON. The original :class:`ToolResult` is preserved in ``result`` so callers that want to inspect ``retryable`` or a structured error can still do so.
+  attributes:
+    tool_name: str
+    error_code: str
+    error_message: str
+    retryable: bool
+    result: ToolResult | None
+  property code -> str — Canonical error code alias.
+  property message -> str — Canonical error message alias.
+  classmethod from_result(result: ToolResult, *, tool_name: str = '') -> ToolCallError
+
+## levier_runtime.human
+ASK_HUMAN_TOOL = 'ask_human'
+
+ASK_HUMAN_DESCRIPTION = "Ask a person for information or a decision you cannot make yourself. Use it when the answer changes what you do next, not to confirm obvious things. The run pauses until someone replies, and their reply is returned as this tool's result."
+
+def ask_human(arguments: Mapping[str, Any] | None = None) -> str — Pause the run instead of returning a result. Raising is the whole implementation: the agent loop catches it, records the pending call in the checkpoint, and the runtime reports `waiting`.
+
+def register_ask_human(ctx: Any, *, name: str = ASK_HUMAN_TOOL, description: str = ASK_HUMAN_DESCRIPTION, schema: Mapping[str, Any] | None = None) -> None — Register the ask-human tool on one run context. Idempotent: the agent registers it itself, and an entry point that also calls this must not blow up with a duplicate-tool error.
+
+## levier_runtime.session
+class SessionUnavailableError(RuntimeError) — Raised when a runtime uses ``ctx.session`` without a session or store.
+  property message -> str
+
+class SessionStateError(ValueError) — Raised when session state bytes or payloads are not a JSON object.
+  property message -> str
+
+class SessionStore(Protocol) — Keyed storage for one session's opaque state.
+  async load(session_id: str) -> bytes | None — Return the stored state, or None when this store has never seen it.
+  async save(session_id: str, state: bytes) -> None — Replace the stored state.
+  async delete(session_id: str) -> None — Drop one session. Used when a session is closed or expired.
+
+class MemorySessionStore — Keeps sessions in this process. They die with the process. Useful for tests and for deployments where losing history on restart is acceptable. Everything else should use `FileSessionStore` or a store backed by the runtime's own database.
+  async load(session_id: str) -> bytes | None
+  async save(session_id: str, state: bytes) -> None
+  async delete(session_id: str) -> None
+
+class FileSessionStore — One file per session under a directory. Survives a process restart; does not survive losing the volume. The write is atomic (temp file + rename) so a crash mid-write cannot leave a half-written conversation behind.
+  attributes:
+    directory: Path
+  async load(session_id: str) -> bytes | None
+  async save(session_id: str, state: bytes) -> None
+  async delete(session_id: str) -> None
+
+def from_config(store: str, path: str) -> SessionStore | None — Build the store named by `runtime.session.store`. ``none`` disables session storage: a session run then starts from an empty history, which is only correct for a runtime that does not declare `session`.
+
+def describe(store: SessionStore | None) -> dict[str, object] — Small JSON-friendly summary for logs and `--print-config`.
+
+def encode_state(payload: dict[str, object]) -> bytes
+
+def decode_state(state: bytes) -> dict[str, object]
+
+class SessionHandle — JSON session-state helper exposed as ``ctx.session``. It wraps the configured :class:`SessionStore` so runtime authors do not have to load configuration, create a store, or encode bytes themselves:: state = await ctx.session.load(default={"messages": []}) state["messages"].append({"role": "user", "content": text}) await ctx.session.save(state) async with ctx.session.edit(default={"messages": []}) as state ...
+  property session_id -> str — The session id for this Run, or an empty string when absent.
+  property available -> bool — Whether this Run can read and write its session state.
+  async load_raw() -> bytes | None — Return the raw stored bytes, or None when nothing was saved yet.
+  async save_raw(state: bytes | bytearray) -> None — Replace the raw stored bytes.
+  async load(default: Any = None) -> dict[str, Any] — Load the session's JSON object; return ``default`` when empty. The default is deep-copied so callers can mutate the result without sharing state with later Runs. An empty default becomes ``{}``.
+  async save(state: Mapping[str, Any]) -> None — Replace the session's JSON object.
+  async delete() -> None — Drop this session's stored state.
+  async edit(default: Any = None) -> AsyncIterator[dict[str, Any]] [async context manager] — Load, yield for mutation, and save the session JSON object. The state is saved only when the block exits normally.
+
+## levier_runtime.llm
+class AnthropicProvider — Anthropic Messages API provider.
+  attributes:
+    transport
+    api_version: str
+    default_max_tokens: int
+  async complete(messages: Sequence[Message], tools: Sequence[ToolSpec], model: ModelConfig, *, on_delta: DeltaCallback | None = None) -> LLMResponse — Call the Messages API and parse either SSE or JSON responses.
+  build_request(messages: Sequence[Message], tools: Sequence[ToolSpec], model: ModelConfig) -> HTTPRequest — Build one streaming Messages API request.
+
+class DeltaCallback(Protocol) — Receives streamed text increments.
+
+class HTTPRequest — One streaming POST request.
+  attributes:
+    url: str
+    headers: dict[str, str] = {}
+    body: bytes = b''
+    timeout_s: float = 120.0
+
+class HTTPResponse — Status, headers, and a streaming response body.
+  attributes:
+    status: int
+    headers: dict[str, str]
+    body: AsyncIterator[bytes]
+
+class HTTPTransport — Transport contract used by providers and tests.
+  async open(request: HTTPRequest) -> HTTPResponse — Open a request and return the response stream.
+
+class HTTPTransportError(RuntimeError) — Raised when the transport cannot complete a request.
+  attributes:
+    timeout: bool
+
+class LLMError(RuntimeError) — Normalized provider error.
+  attributes:
+    code: str
+    message: str
+    retryable: bool
+    status: int
+
+class LLMProvider(Protocol) — Provider contract consumed by the ReAct runtime.
+  async complete(messages: Sequence[Message], tools: Sequence[ToolSpec], model: ModelConfig, *, on_delta: DeltaCallback | None = None) -> LLMResponse — Return one completion, optionally streaming text deltas.
+
+class LLMResponse — One provider completion.
+  attributes:
+    content: str = ''
+    tool_calls: list[ToolCall] = []
+    usage: dict[str, int] = {}
+    model: str = ''
+  property has_output -> bool — Whether the response contains text or tool calls.
+
+Message: (definition not found)
+
+class OpenAICompatibleProvider — Provider for DeepSeek/OpenAI-style /chat/completions APIs.
+  attributes:
+    transport
+    stream: bool
+  async complete(messages: Sequence[Message], tools: Sequence[ToolSpec], model: ModelConfig, *, on_delta: DeltaCallback | None = None) -> LLMResponse — Call /chat/completions and parse the JSON response.
+  build_request(messages: Sequence[Message], tools: Sequence[ToolSpec], model: ModelConfig) -> HTTPRequest — Build one non-streaming chat-completions request.
+
+class ProviderRouter — Route completions to Anthropic or an OpenAI-compatible provider.
+  attributes:
+    anthropic
+    openai
+  async complete(messages: Sequence[Message], tools: Sequence[ToolSpec], model: ModelConfig, *, on_delta: DeltaCallback | None = None) -> LLMResponse — Dispatch by model.provider.
+
+ModelConfig: (definition not found)
+
+ToolCall: (definition not found)
+
+ToolSpec: (definition not found)
+
+class UrllibTransport(HTTPTransport) — stdlib HTTP/HTTPS transport backed by a helper thread.
+  async open(request: HTTPRequest) -> HTTPResponse
+
+## levier_runtime.react
+class CheckpointError(ValueError) — Raised when checkpoint bytes are invalid or unsupported.
+
+class CheckpointState — React-Runtime-owned longterm state.
+  attributes:
+    session_id: str
+    run_id: str
+    attempt: int
+    runtime_name: str
+    step: int = 0
+    messages: list[Message] = []
+    pending_call: dict[str, Any] | None = None
+    last_event_attempt: int = 0
+    last_event_seq: int = 0
+    created_at: str = ''
+    version: int = CHECKPOINT_VERSION
+  encode() -> bytes — Encode the checkpoint as UTF-8 JSON.
+  classmethod decode(data: bytes) -> CheckpointState — Decode checkpoint bytes.
+
+class ReactAgent — Implement the standard ReAct loop for a Levier Runtime.
+  attributes:
+    provider: LLMProvider
+    tools
+    default_step_timeout_ms: int
+    default_tool_timeout_ms: int
+    session_store: Any | None
+    human_tools: bool
+    sandbox: bool
+  capabilities() -> RuntimeCapabilities — Return what this agent can actually do, derived from its wiring. The declaration has to come from here rather than from the entry point: an entry that hand-writes "session" while the agent has no store promises something nothing implements, and the run silently starts from an empty conversation. Deriving it makes that impossible. - checkpoint: the agent saves state through `ctx.checkpoint` on every step. - waiting ...
+  async run(ctx: RunContext) -> str — Adapt one RunContext to the agent core loop.
+
+def capture(*, session_id: str, run_id: str, attempt: int, runtime_name: str, step: int, messages: list[Message], last_event_seq: int, last_event_attempt: int | None = None, pending_call: dict[str, Any] | None = None) -> CheckpointState — Capture a checkpoint at a safe point.
+
+## levier_runtime.mcp
+class McpRuntimeClient — JSON-RPC client for `mcp_runtime`.
+  attributes:
+    socket_path: str
+    default_timeout: float
+  async health() -> dict[str, Any] — Return runtime health.
+  async open(binding: McpBinding) -> McpSessionInfo — Open one binding and return its namespaced tools.
+  async call(session_id: str, tool_name: str, arguments_json: str, timeout_ms: int) -> ToolResult — Call one namespaced MCP tool.
+  async close_session(session_id: str) -> None — Close one MCP session.
+  async close() -> None — Close the client and its connection.
+
+class McpRuntimeError(RuntimeError) — A normalized MCP runtime failure.
+  attributes:
+    code: str
+    retryable: bool
+
+class McpSessionInfo — One open MCP session and its namespaced tools.
+  attributes:
+    session_id: str
+    tools: list[ToolSpec] = []
+
+## levier_runtime.tools
+class ExecutorToolProvider — Adapt a simple ToolExecutor to the ToolProvider interface.
+  attributes:
+    executor: ToolExecutor
+  async open(ctx: RunContext) -> Sequence[ToolSpec]
+  async call(ctx: RunContext, call: ToolCall, timeout_ms: int) -> ToolResult
+  async close(ctx: RunContext) -> None
+
+class ToolExecutor(Protocol) — Executes one tool call for a run.
+
+class ToolProvider(Protocol) — Opens, calls, and closes the tool sources for one run.
+  async open(ctx: RunContext) -> Sequence[ToolSpec] — Return additional tools for this run.
+  async call(ctx: RunContext, call: ToolCall, timeout_ms: int) -> ToolResult — Execute one tool call.
+  async close(ctx: RunContext) -> None — Release any per-run resources.
+
+class ToolResult — The plain result of a `ctx.call_tool()` request.
+  attributes:
+    ok: bool
+    result_json: str = ''
+    error_code: str = ''
+    error_message: str = ''
+    retryable: bool = False
+  classmethod from_proto(value: runtime_pb2.ToolCallResult) -> ToolResult
+  json(default: Any = _UNSET) -> Any — Parse ``result_json`` as JSON. If the call failed, return ``default`` when it was provided; otherwise raise :class:`ToolCallError` <ToolCallError> carrying the error fields and this result. Invalid JSON raises ``ToolCallError`` with code ``BAD_TOOL_RESULT``.
+
+class UnavailableToolExecutor — Default executor used when no tool execution is configured.
+
+class UnavailableToolProvider — Provider used when no tool execution is configured.
+  async open(ctx: RunContext) -> Sequence[ToolSpec]
+  async call(ctx: RunContext, call: ToolCall, timeout_ms: int) -> ToolResult
+  async close(ctx: RunContext) -> None
+
+def as_tool_provider(value: object | None) -> ToolProvider — Normalize a ToolProvider or ToolExecutor into a ToolProvider.

@@ -9,6 +9,7 @@ import {
   DownloadOutlined,
   PlayArrow,
   Refresh as RefreshIcon,
+  ScienceOutlined,
   Stop,
   TerminalOutlined
 } from "@mui/icons-material";
@@ -572,6 +573,13 @@ export default function RunnersPage() {
         eyebrow="Host agents"
         title="Runners"
         description={t("Runner 是宿主机上的出站代理：只执行 runner.yaml 中已批准的 specs，上报进程状态、日志和沙箱任务，并可在任意已存在的宿主目录初始化项目。")}
+        meta={
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Typography variant="caption" color="text.secondary">
+              {t("宿主机交互仍在验证中；已验证：本机预检、App 来源关联、单实例锁、心跳/重启策略。")}
+            </Typography>
+          </Stack>
+        }
         actions={
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button
@@ -599,6 +607,10 @@ export default function RunnersPage() {
 
       {runners.data ? <StaleNotice error={runners.error} onRetry={runners.reload} /> : null}
       {processes.data ? <StaleNotice error={processes.error} onRetry={processes.reload} /> : null}
+
+      <Alert severity="warning" icon={<ScienceOutlined />} sx={{ mb: 2 }}>
+        {t("Runner 当前为 Beta：宿主机交互、孤儿进程回收、spec 生命周期与凭据轮换联动仍在验证中。当前已验证的边界见 Runner 行为矩阵。")}
+      </Alert>
 
       {unavailable ? (
         <EmptyState

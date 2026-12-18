@@ -36,17 +36,6 @@ export const fonts = {
   mono: '"IBM Plex Mono", "Cascadia Mono", Consolas, monospace'
 };
 
-export const layout = {
-  container: 1200,
-  docsMax: 1360,
-  docsContent: 760,
-  docsSidebar: 250,
-  docsToc: 200,
-  docsGap: 40,
-  gutter: 32,
-  gutterMobile: 20
-};
-
 export const radius = {
   control: 6,
   surface: 12,

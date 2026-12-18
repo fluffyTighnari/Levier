@@ -159,7 +159,10 @@ func migrateProject(
 	fileRows.Close()
 
 	if len(legacyFiles) == 0 {
-		legacyFiles = append(legacyFiles, legacyFile{path: entrypoint, content: runtimeproject.PythonTemplate})
+		legacyFiles = append(legacyFiles,
+			legacyFile{path: entrypoint, content: runtimeproject.PythonTemplate},
+			legacyFile{path: runtimeproject.GuideFilename, content: runtimeproject.GuideFor(entrypoint)},
+		)
 	}
 	for _, file := range legacyFiles {
 		if err := writeIfChanged(files, name, file.path, file.content); err != nil {

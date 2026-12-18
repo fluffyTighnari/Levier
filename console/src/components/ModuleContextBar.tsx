@@ -6,6 +6,7 @@ import { Link, useLocation } from "react-router-dom";
 import { moduleAccent, moduleForPath } from "../navigation";
 import { colors } from "../theme";
 import { t } from "../i18n";
+import BetaChip from "./BetaChip";
 
 
 function activeItem(pathname: string, to: string) {
@@ -134,6 +135,7 @@ export default function ModuleContextBar() {
                   {item.icon}
                 </Box>
                 {item.label}
+                {item.beta ? <BetaChip /> : null}
               </Box>
             );
           })}

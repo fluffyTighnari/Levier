@@ -8,16 +8,22 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-from .driver import RuntimeCapabilities
-
 
 class ConfigError(ValueError):
     """Raised when a runtime configuration file is invalid."""
+
+    code = "CONFIG_ERROR"
+    retryable = False
+
+    @property
+    def message(self) -> str:
+        return str(self)
 
 
 @dataclass(frozen=True)
@@ -65,15 +71,6 @@ _LEGACY_TYPE_CAPABILITIES: dict[str, tuple[str, ...]] = {
 }
 
 
-def _legacy_runtime_type(capabilities: list[str]) -> str:
-    """Derive the compatibility placement type from declared capabilities."""
-    if "sandbox" in capabilities:
-        return "sandbox"
-    if "session" in capabilities:
-        return "longterm"
-    return "normal"
-
-
 def load_runtime_config(
     path: str | os.PathLike[str] | None = None,
     *,
@@ -91,12 +88,16 @@ def load_runtime_config(
 
     from .profile import default_runtime_config
 
-    configured = path or env.get("LEVIER_RUNTIME_CONFIG", "") or default_runtime_config()
+    configured = path or env.get("LEVIER_RUNTIME_CONFIG", "") or default_runtime_config(
+        environ=env
+    )
     data: dict[str, Any] = {}
     label = "defaults"
     use_profile_defaults = True
+    config_dir: Path | None = None
     if configured and str(configured) != ".":
         config_path = Path(configured)
+        config_dir = config_path.resolve().parent
         label = str(config_path)
         try:
             raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -117,9 +118,24 @@ def load_runtime_config(
     if use_profile_defaults:
         _apply_profile_defaults(data, env)
     try:
-        return _parse_config(data, env, allow_local_defaults=use_profile_defaults)
+        config = _parse_config(data, env, allow_local_defaults=use_profile_defaults)
     except ConfigError as exc:
         raise ConfigError(f"validate config {label}: {exc}") from exc
+    # A relative file-session path in runtime.yaml is relative to that file, not
+    # to whatever working directory happened to start the process. The env
+    # override stays cwd-relative because it is usually set by a launcher.
+    if (
+        config.session_store == "file"
+        and config.session_path
+        and not Path(config.session_path).is_absolute()
+        and config_dir is not None
+        and not env.get("LEVIER_SESSION_PATH")
+    ):
+        config = dataclasses.replace(
+            config,
+            session_path=str((config_dir / config.session_path).resolve()),
+        )
+    return config
 
 
 def _apply_profile_defaults(data: dict[str, Any], env: Mapping[str, str]) -> None:
@@ -134,10 +150,10 @@ def _apply_profile_defaults(data: dict[str, Any], env: Mapping[str, str]) -> Non
         middleware = {}
         data["middleware"] = middleware
     if not middleware.get("address") and not env.get("LEVIER_MIDDLEWARE_ADDRESS"):
-        address = default_middleware_address() or "127.0.0.1:3522"
+        address = default_middleware_address(environ=env) or "127.0.0.1:3522"
         middleware["address"] = address
     if not middleware.get("auth_token") and not middleware.get("auth_token_file"):
-        token = env.get("LEVIER_RUNTIME_TOKEN") or default_runtime_token()
+        token = env.get("LEVIER_RUNTIME_TOKEN") or default_runtime_token(environ=env)
         if token:
             middleware["auth_token"] = token
 
@@ -146,7 +162,9 @@ def _apply_profile_defaults(data: dict[str, Any], env: Mapping[str, str]) -> Non
         runtime = {}
         data["runtime"] = runtime
     if not runtime.get("name"):
-        runtime["name"] = env.get("LEVIER_RUNTIME_NAME") or default_runtime_name() or "local"
+        runtime["name"] = env.get("LEVIER_RUNTIME_NAME") or default_runtime_name(
+            environ=env
+        ) or "local"
     if not runtime.get("instance_id"):
         import socket
 
@@ -165,9 +183,17 @@ def _parse_config(
     *,
     allow_local_defaults: bool = False,
 ) -> RuntimeConfig:
+    _reject_unknown(data, {"middleware", "runtime", "logging"}, "top-level")
     middleware_data = _section(data, "middleware", required=True)
     runtime_data = _section(data, "runtime", required=True)
+    _reject_unknown(
+        middleware_data,
+        {"address", "tls", "auth_token", "auth_token_file"},
+        "middleware",
+    )
     address = _string(middleware_data, "middleware.address", "127.0.0.1:3522")
+    if not address.strip():
+        raise ConfigError("middleware.address is required")
     auth_token = _string(middleware_data, "middleware.auth_token", "")
     auth_token_file = _string(middleware_data, "middleware.auth_token_file", "")
     if not auth_token and auth_token_file:
@@ -183,8 +209,7 @@ def _parse_config(
 
     runtime_name = _string(runtime_data, "runtime.name", "", required=True)
     instance_id = _string(runtime_data, "runtime.instance_id", "", required=True)
-    declared_capabilities = _string_list(runtime_data, "runtime.capabilities")
-    if declared_capabilities:
+    if "capabilities" in runtime_data:
         # Capabilities are a property of the runtime code, not of the deployment.
         # Two sources meant a YAML line could add an ability the code cannot
         # retract — and a hand-written "session" with no store produces a chat
@@ -194,6 +219,23 @@ def _parse_config(
             "runtime code (e.g. ReactAgent.capabilities()) and keep only their "
             "implementation settings here, such as runtime.session.store"
         )
+    _reject_unknown(
+        runtime_data,
+        {
+            "name",
+            "instance_id",
+            "type",
+            "max_concurrent_runs",
+            "labels",
+            "session",
+            "sandbox",
+            "health_address",
+            # Read by the optional LangGraph helper from the same runtime.yaml.
+            "graph",
+            "final",
+        },
+        "runtime",
+    )
     runtime_type = _string(runtime_data, "runtime.type", "normal")
     if runtime_type not in _LEGACY_TYPE_CAPABILITIES:
         raise ConfigError("runtime.type must be normal, sandbox, or longterm")
@@ -205,17 +247,45 @@ def _parse_config(
     labels = _string_map(runtime_data, "runtime.labels")
     # Where this runtime keeps a session's conversation. The control plane never
     # holds it, so a runtime that declares `session` must choose a real store.
-    session_data = runtime_data.get("session") or {}
-    if not isinstance(session_data, dict):
+    session_raw = runtime_data.get("session")
+    if session_raw is None:
+        session_data: dict[str, Any] = {}
+    elif not isinstance(session_raw, dict):
         raise ConfigError("runtime.session must be a mapping")
+    else:
+        session_data = session_raw
+    _reject_unknown(session_data, {"store", "path"}, "runtime.session")
     session_store = _string(session_data, "runtime.session.store", "none").strip().lower()
+    if session_store == "":
+        session_store = "none"
     session_path = _string(session_data, "runtime.session.path", "").strip()
+    if session_store not in {"none", "memory", "file"}:
+        raise ConfigError(
+            f"runtime.session.store must be none, memory, or file, got {session_store!r}"
+        )
+    if session_store == "file" and not session_path:
+        raise ConfigError("runtime.session.path is required for the file store")
     health_address = _string(runtime_data, "runtime.health_address", "0.0.0.0:8081").strip()
-    sandbox_data = runtime_data.get("sandbox") or {}
-    if not isinstance(sandbox_data, dict):
+    if health_address:
+        from .health import parse_address
+
+        try:
+            parse_address(health_address)
+        except ValueError as exc:
+            raise ConfigError(
+                f"runtime.health_address is invalid: {exc}"
+            ) from exc
+    sandbox_raw = runtime_data.get("sandbox")
+    if sandbox_raw is None:
+        sandbox_data: dict[str, Any] = {}
+    elif not isinstance(sandbox_raw, dict):
         raise ConfigError("runtime.sandbox must be a mapping")
+    else:
+        sandbox_data = sandbox_raw
+    _reject_unknown(sandbox_data, {"enabled"}, "runtime.sandbox")
     sandbox_enabled = _boolean(sandbox_data, "runtime.sandbox.enabled", False)
     logging_data = _section(data, "logging", required=False)
+    _reject_unknown(logging_data, {"level"}, "logging")
     log_level = _string(logging_data, "logging.level", "info")
 
     tls = _boolean(middleware_data, "middleware.tls", False)
@@ -254,9 +324,10 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> None:
     _set(data, "runtime", "max_concurrent_runs", env.get("LEVIER_RUNTIME_MAX_CONCURRENT_RUNS"))
     _set(data, "runtime", "health_address", env.get("LEVIER_HEALTH_ADDRESS"))
     _set_sandbox(data, "enabled", env.get("LEVIER_RUNTIME_SANDBOX"))
-    capability_names = env.get("LEVIER_RUNTIME_CAPABILITIES")
-    if capability_names:
-        # Same rule as the YAML: abilities belong to the code, not the environment.
+    if "LEVIER_RUNTIME_CAPABILITIES" in env:
+        # Same rule as the YAML: abilities belong to the code, not the
+        # environment. Even an explicitly empty value is rejected.
+        capability_names = env.get("LEVIER_RUNTIME_CAPABILITIES") or ""
         _section(data, "runtime", required=True)["capabilities"] = [
             name.strip() for name in capability_names.split(",") if name.strip()
         ]
@@ -415,3 +486,11 @@ def _deep_copy(value: Any) -> Any:
     if isinstance(value, list):
         return [_deep_copy(item) for item in value]
     return value
+
+
+def _reject_unknown(section: dict[str, Any], allowed: set[str], label: str) -> None:
+    unknown = sorted(str(key) for key in section if key not in allowed)
+    if unknown:
+        raise ConfigError(
+            f"unknown {label} field(s): {', '.join(unknown)}"
+        )

@@ -1,5 +1,4 @@
 import { readFile, readdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOC_META } from "../src/content/nav.en.js";
@@ -121,8 +120,6 @@ for (const item of items) {
     if (!englishFiles.has(target)) fail(`${item.slug}: broken English link to ${target}`);
   }
 }
-
-if (!existsSync(join(docs, "manifest.json"))) fail("manifest.json is missing");
 
 if (!process.exitCode) {
   console.log(

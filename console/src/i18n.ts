@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 
 import { EN } from "./i18n.en";
 
-export type Locale = "zh" | "en";
-export type TranslationValues = Record<string, string | number> | Array<string | number>;
+type Locale = "zh" | "en";
+type TranslationValues = Record<string, string | number> | Array<string | number>;
 
 const STORAGE_KEY = "levier-console-language";
 const listeners = new Set<() => void>();

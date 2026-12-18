@@ -103,13 +103,6 @@ func WithMetrics(metrics *observe.Registry) InvokerOption {
 	}
 }
 
-// WithResultCache overrides the in-process cache TTL and capacity.
-func WithResultCache(ttl time.Duration, maxEntries int) InvokerOption {
-	return func(invoker *Invoker) {
-		invoker.state = newInvocationState(ttl, maxEntries)
-	}
-}
-
 // Invoker routes one ToolCallRequest to a local or global executor.
 type Invoker struct {
 	resolver  ToolResolver

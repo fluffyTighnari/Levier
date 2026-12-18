@@ -137,14 +137,49 @@ Public methods:
 ```text
 LevierApp.list_model_providers()
 LevierApp.submit_run(prompt, runtime=..., provider=..., model=...)
+LevierApp.submit_run(messages=[...], runtime=..., session_id=...)
 LevierApp.wait_run(run_id, timeout=...)
 LevierApp.get_run(run_id)
 LevierApp.get_events(run_id)
 LevierApp.cancel_run(run_id)
+LevierApp.resume_run(run_id, resume=...)
+LevierApp.pending_request(run_id)
+
+# Session/context metadata, lifecycle, and persisted event projection
+LevierApp.list_sessions(limit=...)
+LevierApp.get_session(session_id)
+LevierApp.list_session_events(session_id, after_attempt=0, after_seq=0, limit=1000)
+LevierApp.get_session_events(session_id, ...)
+LevierApp.close_session(session_id)   # logical close; does not delete runtime store bytes
+LevierApp.rotate_session(session_id)  # close and return a fresh session_id for the next run
 ```
 
 `provider` and `model` are optional when the control plane has a default
 provider. App code never receives or stores the provider API key.
+`submit_run` accepts either a single `prompt` or structured `messages` (role +
+content), not both. Session content stays in the Runtime's store: the App only
+manages session identity, lifecycle, and the persisted event read model (see
+`docs/specs/SDK_PARADIGM.md` §7).
+
+Tool handlers may be synchronous or `async def`. Local tool calls run on worker
+threads while the WebSocket read loop stays responsive, so multiple calls can
+be in flight and `cancel` messages are processed. Inside a handler:
+
+```python
+@app.tool("long_job", schema={"type": "object", "properties": {}})
+def long_job(_arguments):
+    call = app.current_call()      # invocation_id / run_id / cancelled / wait()
+    while not call.cancelled:
+        app.progress({"phase": "working"})
+        if call.wait(0.1):
+            break
+    return {"done": not app.cancelled}
+```
+
+Cancelled calls return `TOOL_CANCELLED` (async handlers are cancelled at the
+task boundary; sync handlers cancel cooperatively via `app.cancelled` /
+`current_call().wait()` / `ToolCancelledError`). Profile and credential
+resolution live in the shared baseline `contracts/sdk/profile.md`.
 
 ## Credentials
 

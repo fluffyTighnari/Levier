@@ -13,6 +13,7 @@ from middleware.runtime.v1 import runtime_pb2
 from levier_runtime.channel.envelope import new_envelope, response_envelope
 from levier_runtime.context import RunContext
 from levier_runtime.manager import ManagerConfig, NoopRunner, RunManager
+from levier_runtime.session import MemorySessionStore
 
 
 class FakeSender:
@@ -60,6 +61,67 @@ class RunManagerTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.005)
 
         await asyncio.wait_for(inner(), timeout)
+
+    async def test_manager_passes_session_store_to_context(self) -> None:
+        store = MemorySessionStore()
+        seen: list[RunContext] = []
+
+        async def runner(ctx: RunContext) -> str:
+            seen.append(ctx)
+            return "completed"
+
+        sender = FakeSender()
+        self.manager = RunManager(
+            sender,
+            ManagerConfig(runtime_name="test1"),
+            runner,
+            session_store=store,
+        )
+        assign = runtime_pb2.TaskAssign(run_id="run-session", app_id="app-1", session_id="s-1")
+        envelope = new_envelope(assign, "task_assign", run_id="run-session", attempt=1, lease_epoch=1)
+        await self.manager.handle(envelope)
+        await self.wait_until(lambda: self.manager.running_count() == 0)
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(seen[0].session.available)
+        await seen[0].session.save({"turns": 1})
+        self.assertEqual(await seen[0].session.load(), {"turns": 1})
+
+    async def test_waiting_requires_declared_waiting_capability(self) -> None:
+        sender = FakeSender()
+
+        async def runner(ctx: RunContext) -> str:
+            await ctx.checkpoint({"step": 1})
+            return "waiting"
+
+        manager = RunManager(
+            sender,
+            ManagerConfig(
+                runtime_name="test1",
+                capabilities=frozenset({"checkpoint"}),
+            ),
+            runner,
+        )
+        self.manager = manager
+        assign = runtime_pb2.TaskAssign(run_id="run-wait", app_id="app-1")
+        await manager.handle(
+            new_envelope(assign, "task_assign", run_id="run-wait", attempt=1, lease_epoch=1)
+        )
+        await self.wait_until(lambda: manager.running_count() == 0)
+
+        errors = [
+            envelope.event
+            for envelope in sender.sent
+            if envelope.WhichOneof("payload") == "event"
+            and envelope.event.type == runtime_pb2.EventType.ERROR
+        ]
+        self.assertEqual(errors[-1].data.fields["code"].string_value, "WAITING_NOT_SUPPORTED")
+        status = [
+            envelope.event
+            for envelope in sender.sent
+            if envelope.WhichOneof("payload") == "event"
+            and envelope.event.type == runtime_pb2.EventType.RUN_STATUS
+        ][-1]
+        self.assertEqual(status.data.fields["status"].string_value, "failed")
 
     async def test_accept_and_complete(self) -> None:
         sender = FakeSender()

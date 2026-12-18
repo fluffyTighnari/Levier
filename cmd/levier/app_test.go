@@ -64,6 +64,7 @@ func newAppTestServer(t *testing.T) *httptest.Server {
 }
 
 func TestRunAppInitShowRotate(t *testing.T) {
+	t.Chdir(t.TempDir())
 	server := newAppTestServer(t)
 	defer server.Close()
 	path := filepath.Join(t.TempDir(), "credentials.json")
@@ -88,6 +89,22 @@ func TestRunAppInitShowRotate(t *testing.T) {
 	}
 	if credentials.AppID != "app_1" || credentials.APIKey != "secret-key" {
 		t.Fatalf("credentials = %+v", credentials)
+	}
+	guide, err := os.ReadFile("APP_GUIDE.md")
+	if err != nil {
+		t.Fatalf("read APP_GUIDE.md: %v", err)
+	}
+	if !strings.Contains(string(guide), "Levier App") ||
+		!strings.Contains(string(guide), "@tool") ||
+		!strings.Contains(string(guide), "demo") ||
+		strings.Contains(string(guide), "{{") {
+		t.Fatalf("APP_GUIDE.md = %s", guide)
+	}
+	if _, err := os.Stat("README.md"); !os.IsNotExist(err) {
+		t.Fatalf("README.md should not be created, err = %v", err)
+	}
+	if !strings.Contains(stdout.String(), `"guide": "APP_GUIDE.md"`) {
+		t.Fatalf("app init JSON missing guide: %s", stdout.String())
 	}
 
 	stdout.Reset()
@@ -128,6 +145,7 @@ func TestRunAppInitShowRotate(t *testing.T) {
 }
 
 func TestRunAppCheckAndList(t *testing.T) {
+	t.Chdir(t.TempDir())
 	t.Setenv("LEVIER_HOME", t.TempDir())
 	t.Setenv("LEVIER_SERVER", "")
 	t.Setenv("LEVIER_CREDENTIALS", "")
@@ -181,6 +199,7 @@ func TestRunAppCheckAndList(t *testing.T) {
 }
 
 func TestRunAppInitUsesAdminTokenEnv(t *testing.T) {
+	t.Chdir(t.TempDir())
 	server := newAppTestServer(t)
 	defer server.Close()
 	path := filepath.Join(t.TempDir(), "credentials.json")
@@ -206,6 +225,7 @@ func TestRunAppInitUsesAdminTokenEnv(t *testing.T) {
 }
 
 func TestRunAppInitDryRunNeedsNoToken(t *testing.T) {
+	t.Chdir(t.TempDir())
 	path := filepath.Join(t.TempDir(), "credentials.json")
 	var stdout, stderr bytes.Buffer
 	code := runAppInit([]string{
@@ -216,15 +236,19 @@ func TestRunAppInitDryRunNeedsNoToken(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("app init --dry-run = %d, stderr = %s", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "would create app") {
+	if !strings.Contains(stdout.String(), "would create app") || !strings.Contains(stdout.String(), "guide: APP_GUIDE.md") {
 		t.Fatalf("dry-run output = %s", stdout.String())
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("dry-run wrote credentials: %v", err)
 	}
+	if _, err := os.Stat("APP_GUIDE.md"); !os.IsNotExist(err) {
+		t.Fatalf("dry-run wrote guide: %v", err)
+	}
 }
 
 func TestRunAppInitRefusesExistingCredentials(t *testing.T) {
+	t.Chdir(t.TempDir())
 	path := filepath.Join(t.TempDir(), "credentials.json")
 	if err := os.WriteFile(path, []byte(`{"app_id":"app_1","api_key":"x"}`), 0o600); err != nil {
 		t.Fatalf("write credentials: %v", err)
@@ -238,5 +262,117 @@ func TestRunAppInitRefusesExistingCredentials(t *testing.T) {
 	}, &stdout, &stderr)
 	if code != 2 {
 		t.Fatalf("app init existing = %d, want 2", code)
+	}
+}
+
+func TestRunAppInitKeepsExistingGuide(t *testing.T) {
+	t.Chdir(t.TempDir())
+	server := newAppTestServer(t)
+	defer server.Close()
+	if err := os.WriteFile("APP_GUIDE.md", []byte("# custom guide\n"), 0o644); err != nil {
+		t.Fatalf("seed APP_GUIDE.md: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	var stdout, stderr bytes.Buffer
+	code := runAppInit([]string{
+		"--name", "demo",
+		"--credentials-out", path,
+		"--server", server.URL,
+		"--admin-token", "admin",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("app init = %d, stderr = %s", code, stderr.String())
+	}
+	guide, err := os.ReadFile("APP_GUIDE.md")
+	if err != nil || string(guide) != "# custom guide\n" {
+		t.Fatalf("APP_GUIDE.md was overwritten: %q, %v", guide, err)
+	}
+}
+
+func TestRunAppInitFastAPIBridgeTemplate(t *testing.T) {
+	t.Chdir(t.TempDir())
+	server := newAppTestServer(t)
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "credentials.json")
+
+	var stdout, stderr bytes.Buffer
+	code := runAppInit([]string{
+		"--name", "demo",
+		"--credentials-out", path,
+		"--server", server.URL,
+		"--admin-token", "admin",
+		"--template", "fastapi-bridge",
+		"--json",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("app init = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"template_file": "levier_bridge.py"`) {
+		t.Fatalf("app init JSON missing template_file: %s", stdout.String())
+	}
+	raw, err := os.ReadFile("levier_bridge.py")
+	if err != nil {
+		t.Fatalf("read levier_bridge.py: %v", err)
+	}
+	for _, want := range []string{"class LevierBridge", "def chat(", "MESSAGE_COMPLETED"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("levier_bridge.py missing %q", want)
+		}
+	}
+	if _, err := os.Stat("README.md"); !os.IsNotExist(err) {
+		t.Fatalf("README.md should not be created, err = %v", err)
+	}
+}
+
+func TestRunAppInitFastAPIBridgeKeepsExistingFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	server := newAppTestServer(t)
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	if err := os.WriteFile("levier_bridge.py", []byte("# custom bridge\n"), 0o644); err != nil {
+		t.Fatalf("seed levier_bridge.py: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := runAppInit([]string{
+		"--name", "demo",
+		"--credentials-out", path,
+		"--server", server.URL,
+		"--admin-token", "admin",
+		"--template", "fastapi-bridge",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("app init = %d, stderr = %s", code, stderr.String())
+	}
+	raw, err := os.ReadFile("levier_bridge.py")
+	if err != nil || string(raw) != "# custom bridge\n" {
+		t.Fatalf("levier_bridge.py changed: %q, %v", raw, err)
+	}
+}
+
+func TestRunAppInitTemplateDryRunAndUnknown(t *testing.T) {
+	t.Chdir(t.TempDir())
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	var stdout, stderr bytes.Buffer
+	code := runAppInit([]string{
+		"--name", "demo",
+		"--credentials-out", path,
+		"--dry-run",
+		"--template", "fastapi-bridge",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("dry-run = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "template: levier_bridge.py") {
+		t.Fatalf("dry-run output = %s", stdout.String())
+	}
+	if _, err := os.Stat("levier_bridge.py"); !os.IsNotExist(err) {
+		t.Fatalf("dry-run wrote levier_bridge.py: %v", err)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = runAppInit([]string{"--name", "demo", "--template", "nope"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "unknown app template") {
+		t.Fatalf("unknown template = %d, stderr = %s", code, stderr.String())
 	}
 }

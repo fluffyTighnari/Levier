@@ -40,6 +40,10 @@ class CustomEventTest(unittest.IsolatedAsyncioTestCase):
         writer = EventWriter(FakeSender(), "run-1", 1, 1)
         with self.assertRaises(ValueError):
             await writer.emit("CUSTOM", {})
+        with self.assertRaises(ValueError):
+            await writer.emit("CUSTOM", {}, name="intent")
+        with self.assertRaises(ValueError):
+            await writer.emit("CUSTOM", {}, name="   ", schema_version="1")
 
     async def test_fixed_event_rejects_custom_metadata(self) -> None:
         writer = EventWriter(FakeSender(), "run-1", 1, 1)

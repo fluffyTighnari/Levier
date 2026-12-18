@@ -61,13 +61,6 @@ func (c *AppConn) Subscribe(runID string) {
 	c.mu.Unlock()
 }
 
-// Unsubscribe removes a run subscription.
-func (c *AppConn) Unsubscribe(runID string) {
-	c.mu.Lock()
-	delete(c.subscriptions, runID)
-	c.mu.Unlock()
-}
-
 // Send writes one non-stream payload to the connection sink.
 func (c *AppConn) Send(payload []byte) error {
 	c.sendMu.Lock()

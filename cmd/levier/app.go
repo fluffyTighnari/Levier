@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
+
+	"github.com/fluffyTighnari/levier/internal/ops/appproject"
 )
 
 type appInitResult struct {
@@ -16,6 +19,8 @@ type appInitResult struct {
 	AppName           string `json:"app_name"`
 	Server            string `json:"server,omitempty"`
 	Credentials       string `json:"credentials"`
+	Guide             string `json:"guide,omitempty"`
+	TemplateFile      string `json:"template_file,omitempty"`
 	CredentialVersion int    `json:"credential_version,omitempty"`
 	KeyFingerprint    string `json:"key_fingerprint,omitempty"`
 	Created           bool   `json:"created"`
@@ -61,7 +66,7 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 
 func printAppUsage(out io.Writer) {
 	fmt.Fprintln(out, "usage:")
-	fmt.Fprintln(out, "  levier app init --name <app> [--credentials-out path] [--mcp-ref name,name]")
+	fmt.Fprintln(out, "  levier app init --name <app> [--credentials-out path] [--mcp-ref name,name] [--template fastapi-bridge]")
 	fmt.Fprintln(out, "  levier app init --name <app> --credentials-out path --rotate --yes   # recover lost credentials")
 	fmt.Fprintln(out, "  levier app show --credentials path")
 	fmt.Fprintln(out, "  levier app check --credentials path")
@@ -80,11 +85,17 @@ func runAppInit(args []string, stdout, stderr io.Writer) int {
 	yes := flags.Bool("yes", false, "confirm rotation")
 	force := flags.Bool("force", false, "overwrite an existing credentials file")
 	mcpRefs := flags.String("mcp-ref", "", "comma-separated MCP server names")
+	template := flags.String("template", "", "optional App scaffold template: fastapi-bridge")
 	dryRun := flags.Bool("dry-run", false, "show what would happen")
 	asJSON := flags.Bool("json", false, "print JSON")
 	timeout := flags.Duration("timeout", 10*time.Second, "per-request timeout")
 	if ok, code := parseFlagSet(flags, args, stdout, stderr); !ok {
 		return code
+	}
+	templateName := strings.ToLower(strings.TrimSpace(*template))
+	if templateName != "" && templateName != "fastapi-bridge" {
+		fmt.Fprintf(stderr, "unknown app template %q; use fastapi-bridge\n", *template)
+		return 2
 	}
 
 	name := *nameFlag
@@ -103,7 +114,10 @@ func runAppInit(args []string, stdout, stderr io.Writer) int {
 	}
 	serverURL := resolveServer(*server, nil)
 	if *dryRun {
-		result := appInitResult{AppName: name, Server: serverURL, Credentials: credentialsPath}
+		result := appInitResult{AppName: name, Server: serverURL, Credentials: credentialsPath, Guide: appproject.GuideFilename}
+		if templateName != "" {
+			result.TemplateFile = appproject.BridgeFilename
+		}
 		return writeAppInitResult(stdout, result, *asJSON, true)
 	}
 	admin := *adminToken
@@ -135,7 +149,16 @@ func runAppInit(args []string, stdout, stderr io.Writer) int {
 	rotated := false
 	if !created {
 		if !*rotate {
-			result := appInitResult{AppID: app.AppID, AppName: app.Name, Server: serverURL, Credentials: credentialsPath}
+			guidePath, guideErr := ensureAppGuide(app.Name, credentialsPath)
+			if guideErr != nil {
+				fmt.Fprintf(stderr, "write %s: %v\n", guidePath, guideErr)
+				return 1
+			}
+			result := appInitResult{AppID: app.AppID, AppName: app.Name, Server: serverURL, Credentials: credentialsPath, Guide: guidePath}
+			if err := applyAppTemplate(&result, templateName); err != nil {
+				fmt.Fprintf(stderr, "write %s: %v\n", appproject.BridgeFilename, err)
+				return 1
+			}
 			if *asJSON {
 				return writeAppInitResult(stdout, result, true, false)
 			}
@@ -144,6 +167,9 @@ func runAppInit(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stdout, "credentials file is missing; recover it with:")
 			} else {
 				fmt.Fprintln(stdout, "key was not returned; keep the existing credentials file or rotate it with:")
+			}
+			if result.TemplateFile != "" {
+				fmt.Fprintf(stdout, "template: %s\n", result.TemplateFile)
 			}
 			fmt.Fprintf(stdout, "  levier app init --name %s --credentials-out %s --rotate --yes\n", app.Name, credentialsPath)
 			return 0
@@ -190,18 +216,41 @@ func runAppInit(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	guidePath, err := ensureAppGuide(app.Name, credentialsPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "write %s: %v\n", guidePath, err)
+		return 1
+	}
 	result := appInitResult{
 		AppID:             app.AppID,
 		AppName:           app.Name,
 		Server:            serverURL,
 		Credentials:       credentialsPath,
+		Guide:             guidePath,
 		CredentialVersion: credentialVersion,
 		KeyFingerprint:    credentialFingerprint(key),
 		Created:           created,
 		Rotated:           rotated,
 		Backup:            backup,
 	}
+	if err := applyAppTemplate(&result, templateName); err != nil {
+		fmt.Fprintf(stderr, "write %s: %v\n", appproject.BridgeFilename, err)
+		return 1
+	}
 	return writeAppInitResult(stdout, result, *asJSON, false)
+}
+
+// applyAppTemplate writes opt-in scaffold files without overwriting existing
+// files. The default app init flow stays unchanged when no template is given.
+func applyAppTemplate(result *appInitResult, template string) error {
+	if template != "fastapi-bridge" {
+		return nil
+	}
+	if _, err := writeGuideIfMissing(appproject.BridgeFilename, appproject.BridgeTemplate); err != nil {
+		return err
+	}
+	result.TemplateFile = appproject.BridgeFilename
+	return nil
 }
 
 func verifyAppKey(ctx context.Context, server, appID, key string, timeout time.Duration) (appView, error) {
@@ -229,6 +278,12 @@ func writeAppInitResult(stdout io.Writer, result appInitResult, asJSON, dryRun b
 		fmt.Fprintf(stdout, "would create app %q\n", result.AppName)
 		fmt.Fprintf(stdout, "server: %s\n", result.Server)
 		fmt.Fprintf(stdout, "credentials: %s\n", result.Credentials)
+		if result.Guide != "" {
+			fmt.Fprintf(stdout, "guide: %s\n", result.Guide)
+		}
+		if result.TemplateFile != "" {
+			fmt.Fprintf(stdout, "template: %s\n", result.TemplateFile)
+		}
 		return 0
 	}
 	switch {
@@ -247,6 +302,12 @@ func writeAppInitResult(stdout io.Writer, result appInitResult, asJSON, dryRun b
 	}
 	if result.Credentials != "" {
 		fmt.Fprintf(stdout, "credentials: %s (0600)\n", result.Credentials)
+	}
+	if result.Guide != "" {
+		fmt.Fprintf(stdout, "guide: %s\n", result.Guide)
+	}
+	if result.TemplateFile != "" {
+		fmt.Fprintf(stdout, "template: %s\n", result.TemplateFile)
 	}
 	if result.KeyFingerprint != "" {
 		fmt.Fprintf(stdout, "key fingerprint: %s\n", result.KeyFingerprint)

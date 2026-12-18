@@ -36,13 +36,6 @@ func CheckpointTooLargeError(size int) error {
 // Option customizes a new Envelope.
 type Option func(*runtimev1.Envelope)
 
-// WithMsgID overrides the generated message identifier.
-func WithMsgID(msgID string) Option {
-	return func(env *runtimev1.Envelope) {
-		env.MsgId = msgID
-	}
-}
-
 // WithCorrelationID sets the response correlation identifier.
 func WithCorrelationID(correlationID string) Option {
 	return func(env *runtimev1.Envelope) {
@@ -56,13 +49,6 @@ func WithRun(runID string, attempt int32, leaseEpoch int64) Option {
 		env.RunId = runID
 		env.Attempt = attempt
 		env.LeaseEpoch = leaseEpoch
-	}
-}
-
-// WithTimestamp overrides the envelope timestamp.
-func WithTimestamp(tsMillis int64) Option {
-	return func(env *runtimev1.Envelope) {
-		env.TsMs = tsMillis
 	}
 }
 

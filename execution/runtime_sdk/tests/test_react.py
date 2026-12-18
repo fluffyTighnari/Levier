@@ -351,6 +351,18 @@ class ReactAgentTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(begin.event.data.fields["tool_name"].string_value, "runtime_add")
         self.assertEqual(begin.event.data.fields["tool_scope"].string_value, "runtime")
+        self.assertEqual(
+            [event.event.type for event in events].count(
+                runtime_pb2.EventType.TOOL_CALL_BEGIN
+            ),
+            1,
+        )
+        self.assertEqual(
+            [event.event.type for event in events].count(
+                runtime_pb2.EventType.TOOL_CALL_END
+            ),
+            1,
+        )
         self.assertEqual(end.event.data.fields["tool_scope"].string_value, "runtime")
         self.assertEqual(end.event.data.fields["result_json"].string_value, '{"sum":5}')
         tool_message = next(

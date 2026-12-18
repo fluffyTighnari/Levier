@@ -16,7 +16,6 @@ from levier_agent_core import (
     ToolCall,
     ToolFinished,
     ToolResult,
-    ToolSpec,
     Usage,
     UsageEvent,
     event_to_dict,

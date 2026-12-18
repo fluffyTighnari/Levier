@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "tier": "G1",
+  "description": "Runtime capability admission vectors (G1 features; runners skip cases for operations they do not implement). Every case builds a RunContext with declared capabilities and invokes operation; expect_error is the canonical error code class attribute or null when admitted. An explicit declared list (including []) is strict; absent declaration (legacy permissive mode) is a separate SDK test, not a fixture case.",
+  "cases": [
+    {
+      "name": "runtime_tools_requires_declaration",
+      "declared": [],
+      "operation": "register_tool",
+      "expect_error": "RUNTIME_USAGE"
+    },
+    {
+      "name": "runtime_tools_allowed",
+      "declared": ["runtime_tools"],
+      "operation": "register_tool",
+      "expect_error": null
+    },
+    {
+      "name": "custom_events_requires_declaration",
+      "declared": ["checkpoint"],
+      "operation": "emit_custom",
+      "expect_error": "RUNTIME_USAGE"
+    },
+    {
+      "name": "custom_events_allowed",
+      "declared": ["custom_events"],
+      "operation": "emit_custom",
+      "expect_error": null
+    },
+    {
+      "name": "direct_custom_emit_gated",
+      "declared": ["checkpoint"],
+      "operation": "emit_custom_direct",
+      "expect_error": "RUNTIME_USAGE"
+    },
+    {
+      "name": "checkpoint_requires_declaration",
+      "declared": [],
+      "operation": "checkpoint",
+      "expect_error": "RUNTIME_USAGE"
+    },
+    {
+      "name": "waiting_implies_checkpoint",
+      "declared": ["waiting"],
+      "operation": "wait",
+      "expect_error": null
+    },
+    {
+      "name": "waiting_implies_checkpoint_operation",
+      "declared": ["waiting"],
+      "operation": "checkpoint",
+      "expect_error": null
+    },
+    {
+      "name": "wait_requires_declaration",
+      "declared": ["checkpoint"],
+      "operation": "wait",
+      "expect_error": "RUNTIME_USAGE"
+    },
+    {
+      "name": "session_requires_declaration",
+      "declared": ["checkpoint"],
+      "operation": "session_load",
+      "expect_error": "SESSION_UNAVAILABLE"
+    },
+    {
+      "name": "session_allowed",
+      "declared": ["session"],
+      "operation": "session_load",
+      "expect_error": null
+    },
+    {
+      "name": "finish_events_require_custom_events",
+      "declared": [],
+      "operation": "finish_custom",
+      "expect_error": "RUNTIME_USAGE"
+    },
+    {
+      "name": "finish_events_allowed",
+      "declared": ["custom_events"],
+      "operation": "finish_custom",
+      "expect_error": null
+    },
+    {
+      "name": "agent_requires_custom_events",
+      "declared": ["checkpoint"],
+      "operation": "agent",
+      "expect_error": "RUNTIME_USAGE"
+    }
+  ]
+}

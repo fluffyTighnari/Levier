@@ -411,16 +411,6 @@ func (c *Config) ResolveToken() error {
 	return nil
 }
 
-// SpecByName returns one approved spec.
-func (c Config) SpecByName(name string) (Spec, bool) {
-	for _, spec := range c.Specs {
-		if spec.Name == name {
-			return spec, true
-		}
-	}
-	return Spec{}, false
-}
-
 func validRuntimeName(name string) bool {
 	if name == "" || len(name) > 64 {
 		return false

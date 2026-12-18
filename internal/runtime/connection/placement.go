@@ -253,15 +253,6 @@ func cloneStringMap(value map[string]string) map[string]string {
 	return result
 }
 
-func contains(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
 func labelsMatch(have, want map[string]string) bool {
 	for key, value := range want {
 		if have[key] != value {

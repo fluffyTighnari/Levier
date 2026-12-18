@@ -33,6 +33,7 @@ import (
 	"github.com/fluffyTighnari/levier/internal/ops/assistant"
 	"github.com/fluffyTighnari/levier/internal/ops/maintenance"
 	"github.com/fluffyTighnari/levier/internal/ops/mcpcheck"
+	"github.com/fluffyTighnari/levier/internal/ops/modelcheck"
 	"github.com/fluffyTighnari/levier/internal/ops/probe"
 	"github.com/fluffyTighnari/levier/internal/ops/quota"
 	"github.com/fluffyTighnari/levier/internal/ops/runtimecontainer"
@@ -635,6 +636,7 @@ func runServer(args []string) {
 		Presence:           &presence,
 		Probes:             probes,
 		MCPCheck:           mcpChecks,
+		ModelCheck:         modelcheck.New(registry),
 		Runners:            runnerStore,
 		RunnerToken:        cfg.Runner.Token,
 		RuntimeToken:       cfg.Runtime.Token,

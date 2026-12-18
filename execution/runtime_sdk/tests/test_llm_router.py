@@ -23,7 +23,6 @@ class FakeProvider:
     def __init__(self, name: str) -> None:
         self.name = name
         self.calls = 0
-        self.last_model: ModelConfig | None = None
 
     async def complete(
         self,
@@ -34,7 +33,6 @@ class FakeProvider:
         on_delta: DeltaCallback | None = None,
     ) -> LLMResponse:
         self.calls += 1
-        self.last_model = model
         return LLMResponse(content=self.name, model=model.model)
 
 

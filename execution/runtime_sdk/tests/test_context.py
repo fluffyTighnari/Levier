@@ -9,7 +9,8 @@ from middleware.runtime.v1 import runtime_pb2
 
 from levier_runtime.context import MAX_CHECKPOINT_BYTES, RunContext, RuntimeUsageError
 from levier_runtime.events import EventWriter
-from levier_runtime.types import Message, Timeouts, ToolSpec
+from levier_runtime.session import MemorySessionStore, SessionUnavailableError
+from levier_runtime.types import Message, Timeouts, ToolCallError, ToolResult, ToolSpec
 
 
 class FakeChannel:
@@ -31,6 +32,8 @@ def make_context(
     *,
     session_id: str = "",
     tools: list[ToolSpec] | None = None,
+    session_store: object | None = None,
+    capabilities: object | None = None,
 ) -> RunContext:
     return RunContext(
         runtime_name="test1",
@@ -49,6 +52,8 @@ def make_context(
         events=EventWriter(channel, "run-1", 1, 1),
         attempt=1,
         lease_epoch=1,
+        session_store=session_store,
+        capabilities=capabilities,
     )
 
 
@@ -97,6 +102,21 @@ class ContextTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event.type, runtime_pb2.EventType.ERROR)
         self.assertEqual(event.data.fields["code"].string_value, "MODEL_TIMEOUT")
         self.assertTrue(event.data.fields["retryable"].bool_value)
+
+    async def test_error_data_cannot_override_normalized_fields(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel)
+        await ctx.error(
+            "REAL_CODE",
+            "real message",
+            retryable=False,
+            data={"code": "FAKE", "message": "fake", "retryable": True, "extra": 1},
+        )
+        fields = channel.sent[0].event.data.fields
+        self.assertEqual(fields["code"].string_value, "REAL_CODE")
+        self.assertEqual(fields["message"].string_value, "real message")
+        self.assertFalse(fields["retryable"].bool_value)
+        self.assertEqual(fields["extra"].number_value, 1)
 
     async def test_logger_carries_run_context(self) -> None:
         ctx = make_context(FakeChannel())
@@ -220,6 +240,18 @@ class ContextTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("boom", result.error_message)
         self.assertEqual(channel.requests, [])
 
+    async def test_runtime_tool_rejects_bad_arguments(self) -> None:
+        ctx = make_context(FakeChannel())
+        ctx.register_tool("lookup", lambda arguments: arguments)
+        bad_json = await ctx.call_tool("lookup", "{")
+        self.assertEqual(bad_json.error_code, "BAD_TOOL_ARGUMENTS")
+        non_object = await ctx.call_tool("lookup", "[]")
+        self.assertEqual(non_object.error_code, "BAD_TOOL_ARGUMENTS")
+        non_finite = await ctx.call_tool("lookup", '{"x": NaN}')
+        self.assertEqual(non_finite.error_code, "BAD_TOOL_ARGUMENTS")
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.call_tool("lookup", {}, timeout_ms=-1)
+
     async def test_runtime_tool_rejects_control_tool_collision(self) -> None:
         ctx = make_context(
             FakeChannel(),
@@ -279,3 +311,176 @@ class ContextTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContextHelpersTest(unittest.IsolatedAsyncioTestCase):
+    async def test_finish_emits_one_reply_then_custom_events(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel)
+        await ctx.finish("final", events=[("intent", {"intent_type": "chat", "ended": False})])
+        events = [
+            item.event for item in channel.sent
+            if item.WhichOneof("payload") == "event"
+        ]
+        self.assertEqual(
+            [event.type for event in events],
+            [
+                runtime_pb2.EventType.MESSAGE_COMPLETED,
+                runtime_pb2.EventType.CUSTOM,
+            ],
+        )
+        self.assertEqual(events[0].data.fields["content"].string_value, "final")
+        self.assertEqual(events[1].name, "intent")
+        self.assertEqual(events[1].data.fields["intent_type"].string_value, "chat")
+
+    async def test_finish_rejects_invalid_event_shapes_before_reply(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel)
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.finish("final", events=[("intent", "not-a-mapping")])
+        self.assertEqual(channel.sent, [])
+
+    async def test_finish_checks_custom_events_capability_before_reply(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel, capabilities=set())
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.finish("final", events=[("intent", {})])
+        self.assertEqual(channel.sent, [])
+
+    async def test_finish_rejects_empty_name_and_non_json_payload_before_reply(self) -> None:
+        channel = FakeChannel()
+        ctx = make_context(channel, capabilities=set())
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.finish("final", events=[("", {})])
+        ctx = make_context(channel, capabilities={"custom_events"})
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.finish("final", events=[("intent", {"bad": object()})])
+        self.assertEqual(channel.sent, [])
+
+    async def test_call_json_returns_parsed_result(self) -> None:
+        channel = FakeChannel()
+        channel.result = runtime_pb2.ToolCallResult(
+            ok=True,
+            result_json='{"session_id":"","turns":2}',
+        )
+        ctx = make_context(channel)
+        value = await ctx.call_json("get_session_state", {"a": 1})
+        self.assertEqual(value, {"session_id": "", "turns": 2})
+
+    async def test_call_json_raises_tool_call_error_with_context(self) -> None:
+        channel = FakeChannel()
+        channel.result = runtime_pb2.ToolCallResult(
+            ok=False,
+            error=runtime_pb2.ErrorInfo(code="TOOL_NOT_FOUND", message="unknown tool", retryable=False),
+        )
+        ctx = make_context(channel)
+        with self.assertRaises(ToolCallError) as raised:
+            await ctx.call_json("missing_tool", {})
+        error = raised.exception
+        self.assertEqual(error.tool_name, "missing_tool")
+        self.assertEqual(error.error_code, "TOOL_NOT_FOUND")
+        self.assertEqual(error.error_message, "unknown tool")
+        self.assertEqual(error.result.ok, False)
+
+    async def test_call_json_default_returns_on_failure(self) -> None:
+        channel = FakeChannel()
+        channel.result = runtime_pb2.ToolCallResult(
+            ok=False,
+            error=runtime_pb2.ErrorInfo(code="TOOL_NOT_FOUND", message="unknown tool"),
+        )
+        ctx = make_context(channel)
+        self.assertEqual(await ctx.call_json("missing_tool", default={}), {})
+
+    async def test_call_json_rejects_bad_json(self) -> None:
+        channel = FakeChannel()
+        channel.result = runtime_pb2.ToolCallResult(ok=True, result_json="not-json")
+        ctx = make_context(channel)
+        with self.assertRaises(ToolCallError) as raised:
+            await ctx.call_json("bad_tool", {})
+        self.assertEqual(raised.exception.error_code, "BAD_TOOL_RESULT")
+
+    async def test_call_json_rejects_non_finite_json(self) -> None:
+        channel = FakeChannel()
+        channel.result = runtime_pb2.ToolCallResult(ok=True, result_json="NaN")
+        ctx = make_context(channel)
+        with self.assertRaises(ToolCallError) as raised:
+            await ctx.call_json("bad_tool", {})
+        self.assertEqual(raised.exception.error_code, "BAD_TOOL_RESULT")
+
+    async def test_custom_event_validation_uses_runtime_usage_error(self) -> None:
+        ctx = make_context(FakeChannel(), capabilities={"custom_events"})
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.emit_custom("   ", {})
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.emit("CUSTOM", {}, name="intent", schema_version="")
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.emit_custom("intent", {"bad": float("nan")})
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.emit("NOT_A_REAL_EVENT", {})
+
+    async def test_runtime_tools_must_be_registered_before_first_use(self) -> None:
+        ctx = make_context(FakeChannel(), capabilities={"runtime_tools"})
+        await ctx.invoke_all([], toolbox=[])
+        with self.assertRaises(RuntimeUsageError):
+            ctx.register_tool("late_tool", lambda arguments: arguments)
+
+    def test_tool_spec_from_proto_preserves_approval(self) -> None:
+        manifest = runtime_pb2.ToolManifest(
+            name="danger",
+            description="Needs a person.",
+            input_schema_json='{"type":"object"}',
+            scope=runtime_pb2.LOCAL,
+            approval=runtime_pb2.TOOL_APPROVAL_HUMAN,
+        )
+        spec = ToolSpec.from_proto(manifest)
+        self.assertEqual(spec.scope, "local")
+        self.assertEqual(spec.approval, "human")
+        self.assertEqual(spec.timeout_ms, 0)
+        default = ToolSpec.from_proto(runtime_pb2.ToolManifest(name="safe"))
+        self.assertEqual(default.approval, "auto")
+        self.assertEqual(default.scope, "global")
+
+    async def test_tool_result_json_helpers(self) -> None:
+        ok = ToolResult(ok=True, result_json='{"a":1}')
+        self.assertEqual(ok.json(), {"a": 1})
+        self.assertIsNone(ToolResult(ok=True, result_json="").json())
+        failed = ToolResult(ok=False, error_code="E", error_message="boom", retryable=True)
+        self.assertEqual(failed.json(default="fallback"), "fallback")
+        with self.assertRaises(ToolCallError) as raised:
+            failed.json()
+        self.assertTrue(raised.exception.retryable)
+        self.assertEqual(raised.exception.error_code, "E")
+        with self.assertRaises(ToolCallError) as bad:
+            ToolResult(ok=True, result_json="Infinity").json()
+        self.assertEqual(bad.exception.error_code, "BAD_TOOL_RESULT")
+
+    async def test_context_session_round_trip(self) -> None:
+        store = MemorySessionStore()
+        ctx = make_context(FakeChannel(), session_id="session-1", session_store=store)
+        state = await ctx.session.load(default={"messages": []})
+        self.assertEqual(state, {"messages": []})
+        state["messages"].append({"role": "user", "content": "hi"})
+        await ctx.session.save(state)
+        reopened = make_context(FakeChannel(), session_id="session-1", session_store=store)
+        self.assertEqual(
+            await reopened.session.load(),
+            {"messages": [{"role": "user", "content": "hi"}]},
+        )
+        async with reopened.session.edit() as edited:
+            edited["turns"] = 1
+        self.assertEqual((await reopened.session.load())["turns"], 1)
+        await reopened.session.delete()
+        self.assertEqual(await reopened.session.load(), {})
+
+    async def test_context_session_requires_session_and_store(self) -> None:
+        no_session = make_context(FakeChannel(), session_store=MemorySessionStore())
+        self.assertFalse(no_session.session.available)
+        with self.assertRaises(SessionUnavailableError) as raised:
+            await no_session.session.load()
+        self.assertIn("session_id", str(raised.exception))
+
+        no_store = make_context(FakeChannel(), session_id="session-1")
+        self.assertFalse(no_store.session.available)
+        with self.assertRaises(SessionUnavailableError) as raised:
+            await no_store.session.save({"a": 1})
+        self.assertIn("runtime.session.store", str(raised.exception))

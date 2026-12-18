@@ -12,10 +12,12 @@ import {
   Button,
   Checkbox,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControl,
   FormControlLabel,
   IconButton,
@@ -44,6 +46,7 @@ type ModelProvider = {
   base_url: string;
   default_model: string;
   models: string[];
+  params?: Record<string, string>;
   secret_ref: string;
   secret_configured: boolean;
   enabled: boolean;
@@ -52,6 +55,28 @@ type ModelProvider = {
 
 type ModelProviderListResponse = { providers: ModelProvider[] };
 
+type ModelProviderCheck = {
+  provider: string;
+  adapter: string;
+  model: string;
+  base_url?: string;
+  latency_ms: number;
+  reply?: string;
+};
+
+type ModelProviderCheckResponse = ModelProvider & {
+  check?: ModelProviderCheck;
+};
+
+type CheckFeedback = {
+  name: string;
+  ok: boolean;
+  model?: string;
+  latencyMs?: number;
+  reply?: string;
+  message?: string;
+};
+
 type ProviderForm = {
   name: string;
   adapter: string;
@@ -59,6 +84,9 @@ type ProviderForm = {
   default_model: string;
   models: string;
   secret_ref: string;
+  temperature: string;
+  topP: string;
+  maxTokens: string;
   enabled: boolean;
   default: boolean;
 };
@@ -70,6 +98,9 @@ const emptyForm: ProviderForm = {
   default_model: "",
   models: "",
   secret_ref: "",
+  temperature: "",
+  topP: "",
+  maxTokens: "",
   enabled: true,
   default: false
 };
@@ -90,6 +121,7 @@ export default function ModelsPage() {
   const [secretError, setSecretError] = useState<string | null>(null);
   const [secretSaving, setSecretSaving] = useState(false);
   const [checking, setChecking] = useState("");
+  const [lastCheck, setLastCheck] = useState<CheckFeedback | null>(null);
   const [toast, setToast] = useState<{ severity: "success" | "error"; message: string } | null>(null);
 
   const list = providers.data?.providers ?? [];
@@ -110,6 +142,9 @@ export default function ModelsPage() {
       default_model: provider.default_model,
       models: (provider.models ?? []).join(", "),
       secret_ref: provider.secret_ref,
+      temperature: provider.params?.temperature ?? "",
+      topP: provider.params?.top_p ?? "",
+      maxTokens: provider.params?.max_tokens ?? "",
       enabled: provider.enabled,
       default: provider.default
     });
@@ -123,6 +158,34 @@ export default function ModelsPage() {
       setFormError(t("name、adapter、secret_ref 必填。"));
       return;
     }
+    const params: Record<string, string> = {};
+    const temperature = form.temperature.trim();
+    if (temperature) {
+      const value = Number(temperature);
+      if (!Number.isFinite(value) || value < 0 || value > 2) {
+        setFormError(t("temperature 必须在 0 到 2 之间。"));
+        return;
+      }
+      params.temperature = temperature;
+    }
+    const topP = form.topP.trim();
+    if (topP) {
+      const value = Number(topP);
+      if (!Number.isFinite(value) || value < 0 || value > 1) {
+        setFormError(t("top_p 必须在 0 到 1 之间。"));
+        return;
+      }
+      params.top_p = topP;
+    }
+    const maxTokens = form.maxTokens.trim();
+    if (maxTokens) {
+      const value = Number(maxTokens);
+      if (!Number.isInteger(value) || value <= 0) {
+        setFormError(t("max_tokens 必须是正整数。"));
+        return;
+      }
+      params.max_tokens = maxTokens;
+    }
     setSaving(true);
     setFormError(null);
     try {
@@ -132,6 +195,7 @@ export default function ModelsPage() {
         base_url: form.base_url.trim(),
         default_model: form.default_model.trim(),
         models: form.models.split(",").map((item) => item.trim()).filter(Boolean),
+        params,
         secret_ref: form.secret_ref.trim(),
         enabled: form.enabled,
         default: form.default
@@ -170,11 +234,29 @@ export default function ModelsPage() {
 
   const check = async (provider: ModelProvider) => {
     setChecking(provider.name);
+    setLastCheck(null);
     try {
-      await postJSON(`/admin/model-providers/${encodeURIComponent(provider.name)}/check`);
-      setToast({ severity: "success", message: t("{0} 配置检查通过", [provider.name]) });
+      const result = await postJSON<ModelProviderCheckResponse>(
+        `/admin/model-providers/${encodeURIComponent(provider.name)}/check`
+      );
+      const checkInfo = result.check;
+      setLastCheck({
+        name: provider.name,
+        ok: true,
+        model: checkInfo?.model ?? result.default_model,
+        latencyMs: checkInfo?.latency_ms,
+        reply: checkInfo?.reply
+      });
+      setToast({
+        severity: "success",
+        message: checkInfo
+          ? t("{0} 连接成功 · {1} · {2} ms", [provider.name, checkInfo.model, checkInfo.latency_ms])
+          : t("{0} 连接成功", [provider.name])
+      });
     } catch (error) {
-      setToast({ severity: "error", message: error instanceof Error ? error.message : t("检查失败") });
+      const message = error instanceof Error ? error.message : t("连接失败");
+      setLastCheck({ name: provider.name, ok: false, message });
+      setToast({ severity: "error", message });
     } finally {
       setChecking("");
     }
@@ -222,6 +304,29 @@ export default function ModelsPage() {
       render: (provider) => <Typography variant="caption" className="mono">{provider.base_url || "—"}</Typography>
     },
     {
+      id: "params",
+      label: t("响应策略"),
+      width: 200,
+      render: (provider) => {
+        const params = provider.params ?? {};
+        const chips = [
+          params.temperature ? `temp ${params.temperature}` : "",
+          params.top_p ? `top_p ${params.top_p}` : "",
+          params.max_tokens ? `max ${params.max_tokens}` : ""
+        ].filter(Boolean);
+        if (chips.length === 0) {
+          return <Typography variant="caption" color="text.secondary">{t("默认（0.2 / 4096）")}</Typography>;
+        }
+        return (
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+            {chips.map((chip) => (
+              <Chip key={chip} size="small" variant="outlined" label={chip} sx={{ height: 20, fontSize: 10.5 }} />
+            ))}
+          </Stack>
+        );
+      }
+    },
+    {
       id: "secret",
       label: "Secret",
       width: 170,
@@ -240,7 +345,7 @@ export default function ModelsPage() {
     {
       id: "actions",
       label: t("操作"),
-      width: 220,
+      width: 330,
       render: (provider) => (
         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Button size="small" variant="outlined" onClick={() => openEdit(provider)}>{t("编辑")}</Button>
@@ -256,18 +361,22 @@ export default function ModelsPage() {
           >
             Secret
           </Button>
-          <Tooltip title={t("检查 provider 配置和 secret 解析")}>
-            <span>
-              <IconButton
-                size="small"
-                disabled={checking === provider.name}
-                onClick={() => void check(provider)}
-                aria-label={t("检查 {0}", [provider.name])}
-              >
-                <NetworkCheckOutlined fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
+          <Button
+            size="small"
+            variant="text"
+            startIcon={
+              checking === provider.name ? (
+                <CircularProgress size={12} color="inherit" />
+              ) : (
+                <NetworkCheckOutlined />
+              )
+            }
+            disabled={checking === provider.name}
+            onClick={() => void check(provider)}
+            aria-label={t("测试连接 {0}", [provider.name])}
+          >
+            {checking === provider.name ? t("测试中…") : t("测试连接")}
+          </Button>
           <Tooltip title={t("删除 provider")}>
             <span>
               <IconButton size="small" color="error" onClick={() => void remove(provider)} aria-label={t("删除 {0}", [provider.name])}>
@@ -324,13 +433,29 @@ export default function ModelsPage() {
             action={<Button variant="contained" startIcon={<AddOutlined />} onClick={openCreate}>{t("添加 Provider")}</Button>}
           />
         ) : (
-          <DataTable
-            columns={columns}
-            rows={list}
-            getRowKey={(provider) => provider.name}
-            ariaLabel={t("Model provider 列表")}
-            minWidth={900}
-          />
+          <>
+            {lastCheck ? (
+              <Box sx={{ px: 2, pt: 1.5 }}>
+                <Alert
+                  severity={lastCheck.ok ? "success" : "error"}
+                  onClose={() => setLastCheck(null)}
+                >
+                  {lastCheck.ok
+                    ? `${t("连接测试通过")} · ${lastCheck.name} · ${lastCheck.model ?? ""} · ${lastCheck.latencyMs ?? 0} ms${
+                        lastCheck.reply ? ` · ${t("回复：{0}", [lastCheck.reply])}` : ""
+                      }`
+                    : `${t("连接测试失败")} · ${lastCheck.name} · ${lastCheck.message ?? t("连接失败")}`}
+                </Alert>
+              </Box>
+            ) : null}
+            <DataTable
+              columns={columns}
+              rows={list}
+              getRowKey={(provider) => provider.name}
+              ariaLabel={t("Model provider 列表")}
+              minWidth={1150}
+            />
+          </>
         )}
       </Panel>
 
@@ -383,6 +508,39 @@ export default function ModelsPage() {
               value={form.secret_ref}
               onChange={(event) => setForm({ ...form, secret_ref: event.target.value })}
             />
+            <Divider />
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{t("响应策略")}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {t("留空使用默认值：temperature 0.2、max_tokens 4096；用于 Runtime AI 助手和 Runtime 模型调用。")}
+              </Typography>
+            </Box>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+              <TextField
+                fullWidth
+                label="temperature"
+                placeholder="0.2"
+                helperText={t("0 – 2，越高越发散")}
+                value={form.temperature}
+                onChange={(event) => setForm({ ...form, temperature: event.target.value })}
+              />
+              <TextField
+                fullWidth
+                label="top_p"
+                placeholder={t("可选")}
+                helperText={t("0 – 1，可选")}
+                value={form.topP}
+                onChange={(event) => setForm({ ...form, topP: event.target.value })}
+              />
+              <TextField
+                fullWidth
+                label="max_tokens"
+                placeholder="4096"
+                helperText={t("正整数，可选")}
+                value={form.maxTokens}
+                onChange={(event) => setForm({ ...form, maxTokens: event.target.value })}
+              />
+            </Stack>
             <Stack direction="row" spacing={2}>
               <FormControlLabel
                 control={<Checkbox checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} />}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { isAbortError } from "../api/client";
 
-export interface ApiState<T> {
+interface ApiState<T> {
   data?: T;
   error?: Error;
   loading: boolean;

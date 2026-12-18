@@ -22,8 +22,9 @@ execution/react_runtime/
 | 工具 | App / global / MCP 来自 `ctx.toolbox()`，本地工具来自 `ctx.register_tool` |
 | 子 agent | `ctx.agent(name)`，共享同一个事件流 |
 
-它**不声明** `custom_events`（只发标准事件）、`providers`（默认用平台下发的 key）、
-`sandbox`（那是部署形态，不是 runtime 代码）。这三项按需在配置里加。
+它**不声明** `custom_events`（只发标准事件），也不声明 `providers`（默认使用平台下发的模型 profile）。
+`sandbox` 是部署属性，由 `runtime.sandbox.enabled`（或 `ReactAgent(sandbox=True)`）上报；能力都由运行代码派生，
+不在 YAML 或环境变量里声明。
 
 ## What lives where
 
@@ -41,7 +42,7 @@ The ReAct helper is optional. A custom runtime can use the SDK alone, or import
 
 ## Configuration
 
-`react.example.yaml` 使用标准 Runtime SDK 结构，能力用列表声明：
+`react.example.yaml` 使用标准 Runtime SDK 结构；能力由 `ReactAgent.capabilities()` 按实际装配派生，不写进 YAML：
 
 ```yaml
 middleware:
@@ -51,18 +52,16 @@ middleware:
 runtime:
   name: "react1"
   instance_id: "daemon-local-1"
-  capabilities:
-    - checkpoint
-    - session
-    - waiting
+  session:
+    store: file
+    path: /var/lib/levier/sessions
   max_concurrent_runs: 4
 
 logging:
   level: "info"
 ```
 
-能力可任意叠加、互不排斥；旧的 `type: normal|sandbox|longterm` 仍可用，会被翻译成对应集合
-（`longterm` → `session`）。`waiting` 隐含 `checkpoint`。
+能力可任意叠加、互不排斥；旧的 `type: normal|sandbox|longterm` 仅作为兼容标签保留，不再授予能力。`runtime.capabilities`（YAML 与环境变量 `LEVIER_RUNTIME_CAPABILITIES`）会被配置加载器拒绝。`waiting` 隐含 `checkpoint`。
 
 The SDK reads `middleware`, `runtime`, and `logging`. MCP is resolved per run by
 `ctx.toolbox()` from the profile or `LEVIER_MCP_RUNTIME_SOCKET`; there is no
@@ -79,7 +78,6 @@ LEVIER_RUNTIME_TOKEN_FILE
 LEVIER_RUNTIME_NAME
 LEVIER_RUNTIME_INSTANCE_ID
 LEVIER_RUNTIME_TYPE
-LEVIER_RUNTIME_CAPABILITIES
 LEVIER_RUNTIME_MAX_CONCURRENT_RUNS
 LEVIER_RUNTIME_LABELS
 LEVIER_RUNTIME_LOG_LEVEL

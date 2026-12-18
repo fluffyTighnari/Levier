@@ -33,7 +33,7 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 CONSOLE_DIST := internal/console/dist
 CONSOLE_TAGS := $(if $(wildcard $(CONSOLE_DIST)/index.html),consoleembed,)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test assistant-sdk-reference assistant-sdk-reference-check image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -99,7 +99,7 @@ test:
 test-postgres:
 	LEVIER_TEST_POSTGRES=1 $(GO) test ./...
 
-lint: fmt-check vet secrets-check structure-check scripts-check
+lint: fmt-check vet secrets-check structure-check scripts-check assistant-sdk-reference-check
 
 fmt-check:
 	@files="$$(gofmt -l $(GO_FILES))"; \
@@ -150,6 +150,12 @@ react-runtime-test:
 
 runtime-sdk-test:
 	PYTHONPATH="execution/agent_core/src$(PYTHONPATH_SEP)execution/runtime_sdk/src" $(PYTHON) -m unittest discover -s execution/runtime_sdk/tests -v
+
+assistant-sdk-reference:
+	$(PYTHON) scripts/generate_runtime_sdk_reference.py
+
+assistant-sdk-reference-check:
+	$(PYTHON) scripts/generate_runtime_sdk_reference.py --check
 
 langgraph-runtime-test:
 	PYTHONPATH="execution/runtime_sdk/src$(PYTHONPATH_SEP)execution/langgraph_runtime/src" $(PYTHON) -m unittest discover -s execution/langgraph_runtime/tests -v

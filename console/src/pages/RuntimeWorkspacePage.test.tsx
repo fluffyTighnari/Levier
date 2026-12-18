@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { errorResponse, installFetch, jsonResponse, renderWithRouter } from "../test/helpers";
 import RuntimeWorkspacePage from "./RuntimeWorkspacePage";
@@ -81,6 +81,20 @@ function renderWorkspace() {
 }
 
 describe("RuntimeWorkspacePage", () => {
+  beforeEach(() => {
+    for (const key of [
+      "levier-runtime-terminal-dock-open",
+      "levier-runtime-terminal-dock-height",
+      "levier-runtime-ai-open",
+      "levier-runtime-ai-width",
+      "levier-runtime-explorer-open",
+      "levier-runtime-explorer-width",
+      "levier-runtime-terminal-theme"
+    ]) {
+      window.localStorage.removeItem(key);
+    }
+  });
+
   it("loads a file and saves it with the optimistic-lock hash", async () => {
     const fetchMock = installFetch({
       "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
@@ -172,6 +186,7 @@ describe("RuntimeWorkspacePage", () => {
     renderWorkspace();
 
     await screen.findByLabelText("文件内容");
+    await userEvent.click(screen.getByRole("tab", { name: "版本" }));
     const testButtons = screen.getAllByRole("button", { name: "测试" });
     await userEvent.click(testButtons[0]);
     const dialog = await screen.findByRole("dialog");
@@ -222,8 +237,10 @@ describe("RuntimeWorkspacePage", () => {
     });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     renderWorkspace();
+    expect(screen.queryByRole("complementary", { name: "AI 助手" })).not.toBeInTheDocument();
 
     await screen.findByLabelText("文件内容");
+    await userEvent.click(screen.getByRole("tab", { name: "版本" }));
     expect(screen.getAllByText("本机已批准").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "应用并重启" }));
 
@@ -293,18 +310,64 @@ describe("RuntimeWorkspacePage", () => {
     renderWorkspace();
 
     await screen.findByLabelText("文件内容");
-    await userEvent.type(screen.getByLabelText("目标逻辑"), "replace the output");
+    await userEvent.click(screen.getByRole("button", { name: "AI 助手" }));
+    await userEvent.type(await screen.findByLabelText("目标逻辑"), "replace the output");
     await userEvent.click(screen.getByRole("button", { name: "AI 生成 / 修改" }));
 
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("test-model")).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "应用并保存" }));
+    expect(await screen.findByText("test-model")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "应用并保存" }));
 
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/admin/runtimes/echo1/assist"),
       expect.objectContaining({ method: "POST" })
     );
     expect(await screen.findByText("AI 修改已保存")).toBeInTheDocument();
+  });
+
+  it("opens and closes the AI panel from the fixed right-side button", async () => {
+    installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": () => jsonResponse(fileFixture)
+    });
+    renderWorkspace();
+    await screen.findByLabelText("文件内容");
+    expect(screen.queryByRole("complementary", { name: "AI 助手" })).not.toBeInTheDocument();
+
+    const floatingButton = screen.getByRole("button", { name: "展开 AI 面板" });
+    // Centering must live on a wrapper; MuiButton's :active transform would
+    // otherwise replace translateY(-50%) and move the control while pressed.
+    expect(floatingButton.style.transform).toBe("");
+    await userEvent.click(floatingButton);
+    expect(await screen.findByRole("complementary", { name: "AI 助手" })).toBeInTheDocument();
+    expect(screen.getByText("快捷目标")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "隐藏 AI 面板" }));
+    expect(screen.queryByRole("complementary", { name: "AI 助手" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "展开 AI 面板" })).toBeInTheDocument();
+  });
+
+  it("fills the goal from a quick prompt and links to model configuration on assistant errors", async () => {
+    installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(treeFixture),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": () => jsonResponse(fileFixture),
+      "/admin/runtimes/echo1/assist": () =>
+        errorResponse("configure a default model provider and secret to use Runtime AI", 503, "ASSISTANT_NOT_CONFIGURED")
+    });
+    renderWorkspace();
+    await screen.findByLabelText("文件内容");
+    await userEvent.click(screen.getByRole("button", { name: "AI 助手" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "补充注释" }));
+    const goalInput = screen.getByLabelText("目标逻辑") as HTMLTextAreaElement;
+    expect(goalInput.value).toContain("类型注解");
+
+    await userEvent.click(screen.getByRole("button", { name: "AI 生成 / 修改" }));
+    expect(await screen.findByText(/configure a default model provider/)).toBeInTheDocument();
+    const configLinks = screen.getAllByRole("link", { name: "模型配置" });
+    expect(configLinks.some((link) => link.getAttribute("href") === "/models")).toBe(true);
+    expect(screen.getByRole("button", { name: "清空对话" })).toBeEnabled();
   });
 
   it("shows container controls for a container-backed runtime", async () => {
@@ -342,14 +405,114 @@ describe("RuntimeWorkspacePage", () => {
           revision_id: "rev-2"
         })
     });
+    // Old persisted open flags must not force AI or the dock open.
+    window.localStorage.setItem("levier-runtime-ai-open", "true");
+    window.localStorage.setItem("levier-runtime-terminal-dock-open", "true");
     renderWorkspace();
 
     expect(await screen.findByText("容器")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "AI 助手" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("runtime-terminal")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "展开终端" }));
+    expect(screen.getByRole("button", { name: "收起终端" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "收起终端" }));
+    expect(screen.getByRole("button", { name: "展开终端" })).toBeInTheDocument();
+    expect(screen.getByTestId("runtime-terminal")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "容器" }));
     await userEvent.click(screen.getByRole("button", { name: "重启" }));
     expect(fetchMock).toHaveBeenCalledWith(
       "/admin/runtimes/echo1/container/restart",
       expect.objectContaining({ method: "POST" })
     );
     expect(await screen.findByText("容器已重启")).toBeInTheDocument();
+  });
+
+  it("renders markdown files in preview mode and can switch to source", async () => {
+    const tree = {
+      ...treeFixture,
+      files: [
+        ...treeFixture.files,
+        {
+          path: "README.md",
+          size: 24,
+          hash: "hash-readme",
+          modified_at: "2026-12-11T08:00:00Z"
+        }
+      ]
+    };
+    installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(tree),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": (url) => {
+        if (url.searchParams.get("path") === "README.md") {
+          return jsonResponse({
+            ...fileFixture,
+            path: "README.md",
+            content: "# Runtime Guide\n\nSome **bold** text.\n",
+            hash: "hash-readme"
+          });
+        }
+        return jsonResponse(fileFixture);
+      }
+    });
+    renderWorkspace();
+
+    await screen.findByLabelText("文件内容");
+    await userEvent.click(screen.getByRole("button", { name: "README.md" }));
+    expect(await screen.findByTestId("markdown-preview")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Runtime Guide" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("文件内容")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "源码" }));
+    const editor = (await screen.findByLabelText("文件内容")) as HTMLTextAreaElement;
+    expect(editor.value).toContain("Some **bold** text.");
+  });
+
+  it("deletes files and directories from the explorer", async () => {
+    const tree = {
+      ...treeFixture,
+      files: [
+        ...treeFixture.files,
+        {
+          path: "pkg/tool.py",
+          size: 18,
+          hash: "hash-tool",
+          modified_at: "2026-12-11T08:00:00Z"
+        }
+      ]
+    };
+    const fetchMock = installFetch({
+      "/admin/runtimes/echo1/workspace": () => jsonResponse(tree),
+      "/admin/runtimes/echo1/revisions": () => jsonResponse(revisionsFixture),
+      "/admin/runtimes/echo1/workspace/file": (url, init) => {
+        if (init?.method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        if (url.searchParams.get("path") === "pkg/tool.py") {
+          return jsonResponse({ ...fileFixture, path: "pkg/tool.py", content: "print('tool')\n" });
+        }
+        return jsonResponse(fileFixture);
+      }
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderWorkspace();
+
+    await screen.findByLabelText("文件内容");
+    await userEvent.click(screen.getByRole("button", { name: "删除文件 util.py" }));
+    expect(confirm).toHaveBeenCalledWith("删除文件 util.py？");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/runtimes/echo1/workspace/file?path=util.py"),
+      expect.objectContaining({ method: "DELETE" })
+    );
+    expect(await screen.findByText("已删除文件 util.py")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "删除目录 pkg" }));
+    expect(confirm).toHaveBeenCalledWith("删除目录 pkg 及其中的所有文件？");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/runtimes/echo1/workspace/file?path=pkg&recursive=true"),
+      expect.objectContaining({ method: "DELETE" })
+    );
+    expect(await screen.findByText("已删除目录 pkg")).toBeInTheDocument();
+    confirm.mockRestore();
   });
 });

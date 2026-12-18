@@ -429,3 +429,57 @@ func TestRuntimeWorkspaceRejectsUnsafePaths(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+func TestRuntimeWorkspaceDeleteFileAndDirectory(t *testing.T) {
+	httpServer, _ := newWorkspaceTestServer(t)
+
+	for path, content := range map[string]string{
+		"app.py":      "print('app')\n",
+		"pkg/tool.py": "print('tool')\n",
+	} {
+		resp := request(t, http.MethodPut, workspaceFileURL(httpServer.URL, "echo1", path), "admin-token",
+			[]byte(fmt.Sprintf(`{"content":%q,"base_hash":""}`, content)))
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("PUT %s status = %d", path, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	resp := request(t, http.MethodDelete, workspaceFileURL(httpServer.URL, "echo1", "app.py"), "admin-token", nil)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("DELETE file status = %d, want 204", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodGet, workspaceFileURL(httpServer.URL, "echo1", "app.py"), "admin-token", nil)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET deleted file status = %d, want 404", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	resp = request(t, http.MethodDelete, workspaceFileURL(httpServer.URL, "echo1", "pkg"), "admin-token", nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("DELETE directory without recursive status = %d, want 400", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodDelete, workspaceFileURL(httpServer.URL, "echo1", "pkg")+"&recursive=true", "admin-token", nil)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("DELETE directory recursive status = %d, want 204", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodGet, workspaceFileURL(httpServer.URL, "echo1", "pkg/tool.py"), "admin-token", nil)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET deleted directory file status = %d, want 404", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	resp = request(t, http.MethodDelete, workspaceFileURL(httpServer.URL, "echo1", "missing.py"), "admin-token", nil)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("DELETE missing status = %d, want 404", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = request(t, http.MethodDelete, workspaceFileURL(httpServer.URL, "echo1", "../escape"), "admin-token", nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("DELETE unsafe status = %d, want 400", resp.StatusCode)
+	}
+	resp.Body.Close()
+}

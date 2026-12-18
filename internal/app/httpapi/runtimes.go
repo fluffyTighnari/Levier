@@ -99,6 +99,12 @@ type AdminRuntimeAssistResponse struct {
 	Model    string `json:"model,omitempty"`
 }
 
+// AdminRuntimeRegisterRequest records a host Runtime identity before its
+// daemon connects. Registration never creates a managed workspace.
+type AdminRuntimeRegisterRequest struct {
+	Name string `json:"name"`
+}
+
 // AdminRuntimeAdoptRequest registers an observed Runtime as editable.
 type AdminRuntimeAdoptRequest struct {
 	Name        string `json:"name"`
@@ -217,6 +223,11 @@ func (s *Server) handleAdminRuntimeCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if _, err := manager.WriteFile(created.RuntimeName, created.Entrypoint, runtimeproject.PythonTemplate, ""); err != nil {
+		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
+		writeWorkspaceError(w, err)
+		return
+	}
+	if _, err := manager.WriteFile(created.RuntimeName, runtimeproject.GuideFilename, runtimeproject.GuideFor(created.Entrypoint), ""); err != nil {
 		s.cleanupRuntime(r.Context(), store, manager, created.RuntimeName)
 		writeWorkspaceError(w, err)
 		return
@@ -356,6 +367,34 @@ func (s *Server) handleAdminRuntimeDelete(w http.ResponseWriter, r *http.Request
 	}
 	s.logAdminAction(r, "runtime.delete", "runtime", runtime.RuntimeName)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func (s *Server) handleAdminRuntimeRegister(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeErrorCode(w, errs.CodeUnauthorized, "admin token is required", false)
+		return
+	}
+	store, ok := s.runtimeStore()
+	if !ok {
+		writeErrorCode(w, errs.CodeNotImplemented, "runtime store is not configured", false)
+		return
+	}
+	var request AdminRuntimeRegisterRequest
+	if _, ok := s.readJSONBody(w, r, &request, true); !ok {
+		return
+	}
+	request.Name = strings.ToLower(strings.TrimSpace(request.Name))
+	if request.Name == "" {
+		writeErrorCode(w, errs.CodeBadRequest, "name is required", false)
+		return
+	}
+	runtime, err := store.EnsureObservedRuntime(r.Context(), request.Name)
+	if err != nil {
+		writeRuntimeError(w, err)
+		return
+	}
+	s.logAdminAction(r, "runtime.register", "runtime", runtime.RuntimeName)
+	writeJSON(w, http.StatusOK, runtime)
 }
 
 func (s *Server) handleAdminRuntimeAdopt(w http.ResponseWriter, r *http.Request) {
@@ -902,7 +941,10 @@ func (s *Server) copyRuntimeWorkspace(manager *workspace.Manager, source runtime
 	if copied {
 		return nil
 	}
-	_, err := manager.WriteFile(target, source.Entrypoint, runtimeproject.PythonTemplate, "")
+	if _, err := manager.WriteFile(target, source.Entrypoint, runtimeproject.PythonTemplate, ""); err != nil {
+		return err
+	}
+	_, err := manager.WriteFile(target, runtimeproject.GuideFilename, runtimeproject.GuideFor(source.Entrypoint), "")
 	return err
 }
 

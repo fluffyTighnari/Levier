@@ -61,13 +61,60 @@ func runDev(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+type runtimeLocator struct {
+	RuntimeName string `json:"runtime_name,omitempty"`
+	Entrypoint  string `json:"entrypoint,omitempty"`
+	Server      string `json:"server,omitempty"`
+	Python      string `json:"python,omitempty"`
+}
+
+func loadRuntimeLocator() runtimeLocator {
+	data, err := os.ReadFile(".levier-runtime.json")
+	if err != nil {
+		return runtimeLocator{}
+	}
+	var locator runtimeLocator
+	if json.Unmarshal(data, &locator) != nil {
+		return runtimeLocator{}
+	}
+	return locator
+}
+
+func defaultRuntimeName(explicit string) string {
+	name := strings.TrimSpace(explicit)
+	if name == "" {
+		name = strings.TrimSpace(os.Getenv("LEVIER_RUNTIME_NAME"))
+	}
+	if name == "" {
+		workingDir, err := os.Getwd()
+		if err == nil {
+			name = safeAppName(filepath.Base(workingDir))
+		}
+	}
+	if name == "" || name == "app" {
+		name = "local"
+	}
+	return name
+}
+
+func registerRuntimeIdentity(ctx context.Context, name string) (bool, error) {
+	admin := defaultAdminTokenValue()
+	if admin == "" {
+		return false, nil
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	client := newAPIClient(resolveServer("", nil), admin, 5*time.Second)
+	return true, client.registerRuntime(requestCtx, name)
+}
+
 // runRuntimeStart starts a runtime file with profile-derived identity and
 // connectivity. Runtime token and YAML are optional in the golden path.
 func runRuntimeStart(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("runtime start", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "runtime file (default: runtime.py)")
-	name := flags.String("name", "", "runtime routing name (default: current directory)")
+	name := flags.String("name", "", "runtime routing name (default: locator or current directory)")
 	token := flags.String("token", "", "runtime credential (or profile / LEVIER_RUNTIME_TOKEN)")
 	address := flags.String("grpc", defaultMiddlewareAddressValue(), "Levier gRPC address")
 	python := flags.String("python", "", "Python executable")
@@ -76,6 +123,10 @@ func runRuntimeStart(args []string, stdout, stderr io.Writer) int {
 	if ok, code := parseFlagSet(flags, args, stdout, stderr); !ok {
 		return code
 	}
+	locator := loadRuntimeLocator()
+	if strings.TrimSpace(*file) == "" && strings.TrimSpace(locator.Entrypoint) != "" {
+		*file = locator.Entrypoint
+	}
 	runtimeFile, err := resolveProjectFile(*file, "runtime.py", "levier_runtime.py", "my_runtime.py")
 	if err != nil {
 		fmt.Fprintln(stderr, "runtime start:", err)
@@ -83,16 +134,11 @@ func runRuntimeStart(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *name == "" {
-		*name = strings.TrimSpace(os.Getenv("LEVIER_RUNTIME_NAME"))
+		*name = locator.RuntimeName
 	}
-	if *name == "" {
-		workingDir, err := os.Getwd()
-		if err == nil {
-			*name = safeAppName(filepath.Base(workingDir))
-		}
-	}
-	if *name == "" || *name == "app" {
-		*name = "local"
+	*name = defaultRuntimeName(*name)
+	if *python == "" {
+		*python = locator.Python
 	}
 	if *token == "" {
 		*token = defaultRuntimeTokenValue()
@@ -134,19 +180,98 @@ func runRuntimeInit(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("runtime init", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("file", "runtime.py", "runtime file to create")
+	name := flags.String("name", "", "runtime routing name (default: current directory)")
+	template := flags.String("template", runtimeproject.TemplateEcho, "runtime template: echo or session-chat")
 	force := flags.Bool("force", false, "overwrite an existing file")
 	if ok, code := parseFlagSet(flags, args, stdout, stderr); !ok {
 		return code
+	}
+	entrypoint, err := runtimeproject.PythonFor(*template)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	if _, err := os.Stat(*file); err == nil && !*force {
 		fmt.Fprintf(stderr, "runtime file already exists: %s\n", *file)
 		return 2
 	}
-	if err := os.WriteFile(*file, []byte(runtimeproject.PythonTemplate), 0o644); err != nil {
+	runtimeName := defaultRuntimeName(*name)
+	if err := os.WriteFile(*file, []byte(entrypoint), 0o644); err != nil {
 		fmt.Fprintf(stderr, "write %s: %v\n", *file, err)
 		return 1
 	}
 	fmt.Fprintf(stdout, "created %s\n", *file)
+	guidePath := filepath.Join(filepath.Dir(*file), runtimeproject.GuideFilename)
+	created, err := writeGuideIfMissing(guidePath, runtimeproject.GuideFor(filepath.Base(*file)))
+	if err != nil {
+		fmt.Fprintf(stderr, "write %s: %v\n", guidePath, err)
+		return 1
+	}
+	if created {
+		fmt.Fprintf(stdout, "created %s\n", guidePath)
+	} else {
+		fmt.Fprintf(stdout, "%s already exists; left unchanged\n", guidePath)
+	}
+	if strings.EqualFold(strings.TrimSpace(*template), runtimeproject.TemplateSessionChat) {
+		configPath := filepath.Join(filepath.Dir(*file), "runtime.yaml")
+		if _, err := os.Stat(configPath); os.IsNotExist(err) {
+			starter := fmt.Sprintf(`middleware:
+  address: "127.0.0.1:3522"
+  # `+"`levier runtime start`"+` injects LEVIER_RUNTIME_TOKEN; for direct python
+  # execution set auth_token or auth_token_file here.
+runtime:
+  name: %q
+  instance_id: %s-local
+  type: longterm
+  max_concurrent_runs: 4
+  session:
+    store: file
+    path: sessions
+logging:
+  level: info
+`, runtimeName, runtimeName)
+			if err := os.WriteFile(configPath, []byte(starter), 0o644); err != nil {
+				fmt.Fprintf(stderr, "write %s: %v\n", configPath, err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "created %s\n", configPath)
+		} else if err != nil {
+			fmt.Fprintf(stderr, "stat %s: %v\n", configPath, err)
+			return 1
+		} else {
+			fmt.Fprintf(stdout, "%s already exists; left unchanged\n", configPath)
+		}
+	}
+	locatorPath := filepath.Join(filepath.Dir(*file), ".levier-runtime.json")
+	if _, err := os.Stat(locatorPath); os.IsNotExist(err) {
+		locator := map[string]any{
+			"runtime_name": runtimeName,
+			"entrypoint":   filepath.ToSlash(filepath.Base(*file)),
+			"server":       serverBase(defaultServerValue()),
+			"created_at":   time.Now().UTC().Format(time.RFC3339),
+		}
+		encoded, err := json.MarshalIndent(locator, "", "  ")
+		if err != nil {
+			fmt.Fprintf(stderr, "encode %s: %v\n", locatorPath, err)
+			return 1
+		}
+		if err := os.WriteFile(locatorPath, append(encoded, '\n'), 0o644); err != nil {
+			fmt.Fprintf(stderr, "write %s: %v\n", locatorPath, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "created %s\n", locatorPath)
+	} else if err != nil {
+		fmt.Fprintf(stderr, "stat %s: %v\n", locatorPath, err)
+		return 1
+	}
+	registered, err := registerRuntimeIdentity(context.Background(), runtimeName)
+	if err != nil {
+		fmt.Fprintf(stderr, "warning: runtime created locally, but identity could not be registered: %v\n", err)
+	} else if registered {
+		fmt.Fprintf(stdout, "registered runtime: %s\n", runtimeName)
+	} else {
+		fmt.Fprintln(stdout, "runtime identity not registered (admin token unavailable)")
+	}
 	fmt.Fprintln(stdout, "start it with: levier runtime start")
 	return 0
 }

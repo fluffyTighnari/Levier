@@ -74,8 +74,10 @@ class EventWriter:
         else:
             wire_type = event_type
         if wire_type == runtime_pb2.EventType.CUSTOM:
-            if not name:
+            if not str(name or "").strip():
                 raise ValueError("custom event name is required")
+            if not str(schema_version or "").strip():
+                raise ValueError("custom event schema_version is required")
         elif name or schema_version:
             raise ValueError("event name and schema_version are only valid for CUSTOM events")
 

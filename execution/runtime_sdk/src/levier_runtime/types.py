@@ -8,19 +8,88 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from middleware.runtime.v1 import runtime_pb2
 
+_UNSET = object()
+
+
+def _reject_json_constant(value: str) -> Any:
+    raise ValueError(f"non-finite JSON number {value!r} is not allowed")
+
+
+class ToolCallError(RuntimeError):
+    """Raised when a JSON tool call fails or returns invalid JSON.
+
+    The original :class:`ToolResult` is preserved in ``result`` so callers that
+    want to inspect ``retryable`` or a structured error can still do so.
+    """
+
+    def __init__(
+        self,
+        *,
+        tool_name: str,
+        error_code: str,
+        error_message: str,
+        retryable: bool = False,
+        result: "ToolResult | None" = None,
+    ) -> None:
+        self.tool_name = tool_name
+        self.error_code = error_code
+        self.error_message = error_message
+        self.retryable = retryable
+        self.result = result
+        prefix = f"tool {tool_name!r} " if tool_name else "tool "
+        super().__init__(f"{prefix}failed: {error_code}: {error_message}")
+
+    @property
+    def code(self) -> str:
+        """Canonical error code alias."""
+        return self.error_code
+
+    @property
+    def message(self) -> str:
+        """Canonical error message alias."""
+        return self.error_message
+
+    @classmethod
+    def from_result(cls, result: "ToolResult", *, tool_name: str = "") -> "ToolCallError":
+        return cls(
+            tool_name=tool_name,
+            error_code=result.error_code or "TOOL_EXEC_ERROR",
+            error_message=result.error_message or "tool call failed",
+            retryable=result.retryable,
+            result=result,
+        )
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    """A tool invocation requested by the model."""
+
+    call_id: str
+    name: str
+    arguments_json: str = ""
+    invocation_id: str = ""
+
 
 @dataclass(frozen=True)
 class Message:
-    """One conversation message supplied in a run."""
+    """One conversation message supplied in a run or passed to a model.
+
+    The same canonical message type is used for run input and model chat
+    messages; an input message simply leaves ``tool_call_id`` and
+    ``tool_calls`` empty.
+    """
 
     role: str
     content: str = ""
     name: str = ""
+    tool_call_id: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
 
     @classmethod
     def from_proto(cls, value: runtime_pb2.ChatMessage) -> "Message":
@@ -31,8 +100,8 @@ class Message:
 class ModelConfig:
     """Optional model settings for a runtime that calls an LLM."""
 
-    provider: str
-    model: str
+    provider: str = ""
+    model: str = ""
     api_key: str = field(default="", repr=False)
     base_url: str = ""
     params: Mapping[str, str] = field(default_factory=dict)
@@ -41,6 +110,17 @@ class ModelConfig:
     def from_proto(cls, value: runtime_pb2.ModelProfile | None) -> "ModelConfig | None":
         if value is None or not value.provider or not value.model:
             return None
+        return cls(
+            provider=value.provider,
+            model=value.model,
+            api_key=value.api_key,
+            base_url=value.base_url,
+            params=dict(value.params),
+        )
+
+    @classmethod
+    def from_profile(cls, value: runtime_pb2.ModelProfile) -> "ModelConfig":
+        """Convert a runtime model profile (provider-facing alias)."""
         return cls(
             provider=value.provider,
             model=value.model,
@@ -58,14 +138,35 @@ class ToolSpec:
     description: str = ""
     input_schema_json: str = "{}"
     scope: str = "global"
+    timeout_ms: int = 0
+    approval: str = "auto"
 
     @classmethod
     def from_proto(cls, value: runtime_pb2.ToolManifest) -> "ToolSpec":
+        scope = (
+            "global"
+            if value.scope == runtime_pb2.TOOL_SCOPE_UNSPECIFIED
+            else runtime_pb2.ToolScope.Name(value.scope).lower()
+        )
         return cls(
             name=value.name,
             description=value.description,
             input_schema_json=value.input_schema_json,
-            scope=runtime_pb2.ToolScope.Name(value.scope).lower(),
+            scope=scope,
+            approval=(
+                "human"
+                if value.approval == runtime_pb2.TOOL_APPROVAL_HUMAN
+                else "auto"
+            ),
+        )
+
+    @classmethod
+    def from_manifest(cls, value: runtime_pb2.ToolManifest) -> "ToolSpec":
+        """Convert a runtime tool manifest into a provider-facing spec."""
+        return cls(
+            name=value.name,
+            description=value.description,
+            input_schema_json=value.input_schema_json,
         )
 
 
@@ -126,6 +227,34 @@ class ToolResult:
             error_message=error.message if error is not None else "",
             retryable=error.retryable if error is not None else False,
         )
+
+    def json(self, default: Any = _UNSET) -> Any:
+        """Parse ``result_json`` as JSON.
+
+        If the call failed, return ``default`` when it was provided; otherwise
+        raise :class:`ToolCallError` <ToolCallError> carrying the error fields
+        and this result. Invalid JSON raises ``ToolCallError`` with code
+        ``BAD_TOOL_RESULT``.
+        """
+        if not self.ok:
+            if default is not _UNSET:
+                return default
+            raise ToolCallError.from_result(self)
+        if not self.result_json.strip():
+            return None
+        try:
+            return json.loads(
+                self.result_json,
+                parse_constant=_reject_json_constant,
+            )
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ToolCallError(
+                tool_name="",
+                error_code="BAD_TOOL_RESULT",
+                error_message=f"tool result is not valid JSON: {exc}",
+                retryable=False,
+                result=self,
+            ) from exc
 
 
 def params_from_proto(value: Any) -> dict[str, Any]:

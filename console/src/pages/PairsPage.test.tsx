@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { appsFixture, bindingsFixture, daemonsFixture } from "../test/fixtures";
+import { appFixture, appsFixture, bindingsFixture, daemonsFixture } from "../test/fixtures";
 import { installFetch, jsonResponse, renderWithRouter } from "../test/helpers";
 import PairsPage from "./PairsPage";
 
@@ -184,6 +184,12 @@ describe("PairsPage", () => {
 
   it("submits a routed test run without an explicit runtime", async () => {
     const fetchMock = installRoutes({
+      "/admin/pairs/pair-1/probe": () =>
+        jsonResponse({
+          ok: true,
+          checks: [{ name: "app.connected", ok: true, severity: "info", detail: "1 live connection" }],
+          duration_ms: 2
+        }),
       "/api/v1/runs": () => jsonResponse({ run_id: "run-route", status: "queued" }),
       "/api/v1/runs/run-route": () => jsonResponse({ status: "completed", runtime_name: "echo1" })
     });
@@ -197,5 +203,20 @@ describe("PairsPage", () => {
     const body = JSON.parse(String(call?.[1]?.body));
     expect(body.runtime_name).toBeUndefined();
     expect(await screen.findByText("Runtime: echo1", {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("blocks a test run while the App has no live connection", async () => {
+    const fetchMock = installRoutes({
+      "/admin/apps": () =>
+        jsonResponse({ apps: [{ ...appFixture, websocket_connections: 0 }] })
+    });
+    renderWithRouter(<PairsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "测试" }));
+    expect(
+      await screen.findByText("App 当前没有在线连接；请先启动 App 再测试，否则本地工具无法调用。")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "提交测试 Run" })).toBeDisabled();
+    expect(fetchMock.mock.calls.find(([url]) => url === "/api/v1/runs")).toBeUndefined();
   });
 });

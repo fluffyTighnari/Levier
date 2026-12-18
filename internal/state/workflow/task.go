@@ -126,11 +126,6 @@ func NewTask(runID string, taskType TaskType, availableAt time.Time, maxAttempts
 	}
 }
 
-// IsActive reports whether the task is PENDING or LEASED.
-func (t Task) IsActive() bool {
-	return t.Status.Active()
-}
-
 // Validate checks task invariants before persistence or worker handling.
 func (t Task) Validate() error {
 	if _, err := id.Parse(t.ID); err != nil {

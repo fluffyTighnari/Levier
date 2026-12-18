@@ -70,6 +70,11 @@ class ConfigTest(unittest.TestCase):
                 self.write(VALID),
                 environ={"LEVIER_RUNTIME_CAPABILITIES": "runtime_tools,providers"},
             )
+        with self.assertRaises(ConfigError):
+            load_runtime_config(
+                self.write(VALID),
+                environ={"LEVIER_RUNTIME_CAPABILITIES": ""},
+            )
 
     def test_env_overrides(self) -> None:
         config = load_runtime_config(
@@ -98,6 +103,26 @@ class ConfigTest(unittest.TestCase):
         )
         self.assertEqual(config.session_store, "file")
         self.assertEqual(config.session_path, "/sessions")
+
+    def test_relative_session_path_is_relative_to_config_file(self) -> None:
+        content = VALID.replace(
+            '  max_concurrent_runs: 4',
+            '  max_concurrent_runs: 4\n  session:\n    store: file\n    path: sessions',
+        )
+        path = self.write(content)
+        config = load_runtime_config(path)
+        self.assertEqual(config.session_store, "file")
+        self.assertEqual(config.session_path, str((path.parent / "sessions").resolve()))
+
+    def test_env_session_path_is_not_rewritten(self) -> None:
+        config = load_runtime_config(
+            self.write(VALID),
+            environ={
+                "LEVIER_SESSION_STORE": "file",
+                "LEVIER_SESSION_PATH": "relative-sessions",
+            },
+        )
+        self.assertEqual(config.session_path, "relative-sessions")
 
     def test_sandbox_flag_defaults_off(self) -> None:
         config = load_runtime_config(self.write(VALID))
@@ -161,6 +186,29 @@ class ConfigTest(unittest.TestCase):
         content = VALID.replace('type: "normal"', 'type: "vm"')
         with self.assertRaises(ConfigError):
             load_runtime_config(self.write(content))
+
+    def test_rejects_unknown_yaml_fields(self) -> None:
+        content = VALID.replace(
+            '  max_concurrent_runs: 4',
+            '  max_concurrent_runs: 4\n  bogus: true',
+        )
+        with self.assertRaises(ConfigError) as raised:
+            load_runtime_config(self.write(content))
+        self.assertIn("unknown runtime field", str(raised.exception))
+        with self.assertRaises(ConfigError):
+            load_runtime_config(
+                self.write(VALID.replace('logging:', 'unexpected: true\nlogging:'))
+            )
+
+    def test_rejects_invalid_health_address_and_empty_middleware_address(self) -> None:
+        with self.assertRaises(ConfigError):
+            load_runtime_config(
+                self.write(VALID.replace('  max_concurrent_runs: 4', '  max_concurrent_runs: 4\n  health_address: "bad"'))
+            )
+        with self.assertRaises(ConfigError):
+            load_runtime_config(
+                self.write(VALID.replace('address: "127.0.0.1:3522"', 'address: "   "'))
+            )
 
 
 if __name__ == "__main__":

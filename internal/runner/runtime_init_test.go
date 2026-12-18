@@ -49,6 +49,15 @@ func TestRunRuntimeInitWritesScaffoldAndLocator(t *testing.T) {
 	if !strings.Contains(string(entrypoint), "async def run") {
 		t.Fatalf("runtime.py = %s", entrypoint)
 	}
+	readme, err := os.ReadFile(filepath.Join(projectDir, "RUNTIME_GUIDE.md"))
+	if err != nil {
+		t.Fatalf("read RUNTIME_GUIDE.md: %v", err)
+	}
+	for _, want := range []string{"Levier Runtime 快速指南", "能力（Capabilities）", "runtime.py", "levier_runtime.react"} {
+		if !strings.Contains(string(readme), want) {
+			t.Fatalf("RUNTIME_GUIDE.md missing %q: %s", want, readme)
+		}
+	}
 	locator, err := os.ReadFile(filepath.Join(projectDir, ".levier-runtime.json"))
 	if err != nil {
 		t.Fatalf("read locator: %v", err)
@@ -61,9 +70,12 @@ func TestRunRuntimeInitWritesScaffoldAndLocator(t *testing.T) {
 		t.Fatalf(".venv should not exist, err = %v", err)
 	}
 
-	// A second run must not overwrite the entrypoint.
+	// A second run must not overwrite the entrypoint or an edited guide.
 	if err := os.WriteFile(filepath.Join(projectDir, "runtime.py"), []byte("# edited\n"), 0o644); err != nil {
 		t.Fatalf("edit runtime.py: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(projectDir, "RUNTIME_GUIDE.md"), []byte("# custom readme\n"), 0o644); err != nil {
+		t.Fatalf("edit RUNTIME_GUIDE.md: %v", err)
 	}
 	result = runner.RunRuntimeInit(t.Context(), runnerstore.RuntimeInitTask{
 		TaskID:      "task-2",
@@ -77,6 +89,10 @@ func TestRunRuntimeInitWritesScaffoldAndLocator(t *testing.T) {
 	entrypoint, err = os.ReadFile(filepath.Join(projectDir, "runtime.py"))
 	if err != nil || string(entrypoint) != "# edited\n" {
 		t.Fatalf("runtime.py was overwritten: %q, %v", entrypoint, err)
+	}
+	readme, err = os.ReadFile(filepath.Join(projectDir, "RUNTIME_GUIDE.md"))
+	if err != nil || string(readme) != "# custom readme\n" {
+		t.Fatalf("RUNTIME_GUIDE.md was overwritten: %q, %v", readme, err)
 	}
 }
 

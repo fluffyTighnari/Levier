@@ -1,0 +1,76 @@
+{
+  "schema_version": "1",
+  "app_features": {
+    "description": "App Bridge hello capabilities negotiated per WebSocket connection. Declare only what the adapter implements.",
+    "names": [
+      "tool_call_v2",
+      "tool_progress",
+      "tool_cancel",
+      "idempotent_result",
+      "resume_cursor"
+    ]
+  },
+  "runtime_capabilities": {
+    "description": "Execution abilities declared in runtime code and used by placement and SDK admission checks.",
+    "items": {
+      "checkpoint": {
+        "summary": "Save opaque state for retry/resume of the same run.",
+        "requires": ["checkpoint"],
+        "tier": "G1"
+      },
+      "waiting": {
+        "summary": "Pause a run and resume it after an external value.",
+        "requires": ["checkpoint"],
+        "implies": ["checkpoint"],
+        "tier": "G1"
+      },
+      "session": {
+        "summary": "Keep state across runs of one session; requires a configured session store.",
+        "requires": ["session"],
+        "requires_store": true,
+        "tier": "G1"
+      },
+      "custom_events": {
+        "summary": "Emit runtime-defined CUSTOM events and subagent events.",
+        "requires": ["custom_events"],
+        "tier": "G1"
+      },
+      "runtime_tools": {
+        "summary": "Register tools that execute inside the runtime process.",
+        "requires": ["runtime_tools"],
+        "tier": "G1"
+      },
+      "providers": {
+        "summary": "Deployment trait: runtime may resolve its own model source instead of using the platform profile.",
+        "category": "trait",
+        "tier": "G2"
+      },
+      "sandbox": {
+        "summary": "Deployment trait: runtime runs inside an isolated sandbox environment.",
+        "category": "trait",
+        "tier": "G2"
+      }
+    }
+  },
+  "runtime_traits": [
+    "sandbox",
+    "providers",
+    "labels",
+    "max_concurrent_runs",
+    "health_address"
+  ],
+  "run_requirements": {
+    "description": "Derived by the control plane from request fields; clients do not pass capability arrays.",
+    "derivations": [
+      {"field": "session_id", "requires": ["session"]},
+      {"field": "runtime=longterm", "requires": ["session"], "legacy": true},
+      {"field": "runtime=sandbox", "requires": ["sandbox"], "legacy": true},
+      {"field": "runtime=normal", "requires": [], "legacy": true}
+    ]
+  },
+  "legacy_runtime_types": {
+    "normal": [],
+    "sandbox": ["sandbox"],
+    "longterm": ["session"]
+  }
+}

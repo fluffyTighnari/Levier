@@ -9,9 +9,8 @@ middleware:
 runtime:
   name: "echo1"
   instance_id: "echo-local-1"
-  # Abilities this runtime advertises. Any combination is valid; "type" is a
-  # legacy shorthand for normal, sandbox, or longterm.
-  capabilities: []
+  # Capabilities are declared by the runtime code, not in YAML/env. The echo
+  # runtime declares none. "type" is only a legacy compatibility label.
   max_concurrent_runs: 4
   labels:
     pool: "local"

@@ -26,7 +26,7 @@ export function DocsFooter({ copy }) {
               GitHub ↗
             </Link>
             <Box component="span" aria-hidden="true">·</Box>
-            <Link href="https://github.com/fluffyTighnari/levier/blob/main/docs/SCOPE.md" target="_blank" rel="noopener noreferrer" underline="hover">
+            <Link href="https://github.com/fluffyTighnari/levier/blob/main/docs/specs/SCOPE.md" target="_blank" rel="noopener noreferrer" underline="hover">
               SCOPE ↗
             </Link>
           </Box>

@@ -15,7 +15,7 @@
 
 Loop, tool orchestration, events, and cancellation shared by daemons.
 
-- Contract: `docs/AGENT_CORE_CONTRACT.md`
+- Contract: `docs/specs/AGENT_CORE_CONTRACT.md`
 - No Levier runtime / MCP / protobuf imports.
 - Adapters own transport, MW event mapping, tool bridges, and persistence.
 

@@ -4,6 +4,10 @@ Defines the provider contract consumed by the ReAct runtime, including
 per-run model configuration, streaming deltas, and normalized provider
 errors.
 
+The data models (``Message``, ``ModelConfig``, ``ToolSpec``, ``ToolCall``)
+are the canonical Runtime SDK types re-exported here so optional LLM helpers
+and core runtime code share one definition.
+
 Copyright 2026 The Levier Authors.
 """
 
@@ -12,73 +16,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol, Sequence
 
-from middleware.runtime.v1 import runtime_pb2
+from ..types import Message, ModelConfig, ToolCall, ToolSpec
 
-
-@dataclass(frozen=True)
-class ToolSpec:
-    """One tool definition exposed to the model."""
-
-    name: str
-    description: str = ""
-    input_schema_json: str = ""
-
-    @classmethod
-    def from_manifest(cls, manifest: runtime_pb2.ToolManifest) -> "ToolSpec":
-        """Convert a runtime tool manifest into a provider-facing spec."""
-        return cls(
-            name=manifest.name,
-            description=manifest.description,
-            input_schema_json=manifest.input_schema_json,
-        )
-
-
-@dataclass(frozen=True)
-class ToolCall:
-    """A tool invocation requested by the model."""
-
-    call_id: str
-    name: str
-    arguments_json: str = ""
-    invocation_id: str = ""
-
-
-@dataclass
-class Message:
-    """One conversation message passed to the provider."""
-
-    role: str
-    content: str = ""
-    name: str = ""
-    tool_call_id: str = ""
-    tool_calls: tuple[ToolCall, ...] = ()
-
-    @classmethod
-    def from_proto(cls, message: runtime_pb2.ChatMessage) -> "Message":
-        """Convert a runtime input message."""
-        return cls(role=message.role, content=message.content, name=message.name)
-
-
-@dataclass(frozen=True)
-class ModelConfig:
-    """Per-run model and credential settings."""
-
-    provider: str = ""
-    model: str = ""
-    api_key: str = ""
-    base_url: str = ""
-    params: dict[str, str] = field(default_factory=dict)
-
-    @classmethod
-    def from_profile(cls, profile: runtime_pb2.ModelProfile) -> "ModelConfig":
-        """Convert a runtime model profile."""
-        return cls(
-            provider=profile.provider,
-            model=profile.model,
-            api_key=profile.api_key,
-            base_url=profile.base_url,
-            params=dict(profile.params),
-        )
+__all__ = [
+    "DeltaCallback",
+    "LLMError",
+    "LLMProvider",
+    "LLMResponse",
+    "Message",
+    "ModelConfig",
+    "ToolCall",
+    "ToolSpec",
+]
 
 
 @dataclass
@@ -109,6 +58,7 @@ class LLMError(RuntimeError):
     ) -> None:
         super().__init__(message)
         self.code = code
+        self.message = message
         self.retryable = retryable
         self.status = status
 

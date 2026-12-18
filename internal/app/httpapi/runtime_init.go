@@ -173,5 +173,12 @@ func (s *Server) handleRunnerRuntimeInitResult(w http.ResponseWriter, r *http.Re
 		writeErrorCode(w, errs.CodeInternal, "complete runtime init task failed", true)
 		return
 	}
+	if task.Status == runnerstore.RuntimeInitCompleted {
+		if runtimes, ok := s.runtimeStore(); ok {
+			if _, err := runtimes.EnsureObservedRuntime(r.Context(), task.RuntimeName); err != nil {
+				s.log.Warn("register initialized runtime failed", "runtime", task.RuntimeName, "err", err)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, task)
 }

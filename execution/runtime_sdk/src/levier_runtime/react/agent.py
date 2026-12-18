@@ -73,7 +73,6 @@ class ReactAgent:
         sandbox: bool = False,
     ) -> None:
         self.provider = provider
-        self._uses_context_tools = tools is None
         self.tools = _ContextToolProvider() if tools is None else as_tool_provider(tools)
         self.default_step_timeout_ms = default_step_timeout_ms
         self.default_tool_timeout_ms = default_tool_timeout_ms
@@ -104,6 +103,7 @@ class ReactAgent:
             checkpoint=True,
             waiting=True,
             session=self.session_store is not None,
+            runtime_tools=self.human_tools,
             sandbox=self.sandbox,
         )
     async def run(self, ctx: RunContext) -> str:
@@ -122,12 +122,11 @@ class ReactAgent:
         messages = [_message_from_context(message) for message in ctx.input]
         start_step = 1
         resume: CheckpointState | None = None
-        store = self.session_store
-        session_run = bool(ctx.session_id) and store is not None
+        session_run = self._session_enabled(ctx)
         # A session run continues the conversation the store holds. This is a new
         # turn, not a resume: the platform only told us which session it is.
         if session_run and not ctx.resume_from:
-            history, ok = await self._load_session(ctx, store)
+            history, ok = await self._load_session(ctx)
             if not ok:
                 return "failed"
             if history:
@@ -156,7 +155,7 @@ class ReactAgent:
                 # The checkpoint only records where the attempt stopped; the
                 # conversation is in the store, which already contains this run's
                 # input because every completed step writes it back.
-                history, ok = await self._load_session(ctx, store)
+                history, ok = await self._load_session(ctx)
                 if not ok:
                     return "failed"
                 if not history:
@@ -227,18 +226,22 @@ class ReactAgent:
                     # Close the tool-start event the paused attempt left open, so
                     # an observer does not see a call that never finishes.
                     if pending.get("invocation_id"):
-                        await ctx.emit(
-                            "TOOL_CALL_END",
-                            {
-                                "invocation_id": str(pending["invocation_id"]),
-                                "tool_name": str(pending.get("name", "")),
-                                "tool_scope": "runtime",
-                                "ok": True,
-                                "result_json": answer,
-                                "duration_ms": 0,
-                                "resumed": True,
-                            },
-                        )
+                        finish: dict[str, Any] = {
+                            "invocation_id": str(pending["invocation_id"]),
+                            "tool_name": str(pending.get("name", "")),
+                            "ok": True,
+                            "result_json": answer,
+                            "duration_ms": 0,
+                            "resumed": True,
+                        }
+                        finish_scope = _tool_scope(ctx, str(pending.get("name", "")))
+                        if finish_scope:
+                            finish["tool_scope"] = finish_scope
+                        emit_end = getattr(ctx, "_emit_tool_end", None)
+                        if callable(emit_end):
+                            await emit_end(finish)
+                        else:
+                            await ctx.emit("TOOL_CALL_END", finish)
 
         try:
             tools = [_tool_from_context(tool) for tool in ctx.tools]
@@ -298,11 +301,7 @@ class ReactAgent:
 
             result = await core.run(
                 spec,
-                lambda event: _emit_core_event(
-                    ctx,
-                    event,
-                    emit_tool_events=not self._uses_context_tools,
-                ),
+                lambda event: _emit_core_event(ctx, event),
                 abort=_CtxAbort(ctx),
                 on_step_end=on_step_end,
                 on_cancel=on_cancel,
@@ -348,15 +347,46 @@ class ReactAgent:
                 pass
         return result.status if result is not None else "failed"
 
-    async def _load_session(self, ctx: RunContext, store: Any) -> tuple[list[Message], bool]:
-        """Read this session's conversation from the runtime-side store.
+    def _session_enabled(self, ctx: RunContext) -> bool:
+        """Whether this run can persist cross-run conversation state."""
+        if not ctx.session_id:
+            return False
+        if getattr(ctx.session, "available", False):
+            return True
+        if self.session_store is None:
+            return False
+        # With a capability declaration, an injected store is only usable when
+        # the runtime actually declared the session capability; it must not
+        # bypass an undeclared/disabled session gate.
+        capabilities = getattr(ctx, "_capabilities", None)
+        if capabilities is None:
+            return True
+        return "session" in capabilities
 
-        Returns (messages, ok). A store failure or an unreadable state fails the
-        run: starting from an empty history would look like a successful answer
-        to a conversation the model never saw.
+    def _explicit_store(self, ctx: RunContext) -> Any | None:
+        if self.session_store is None:
+            return None
+        capabilities = getattr(ctx, "_capabilities", None)
+        if capabilities is None or "session" in capabilities:
+            return self.session_store
+        return None
+
+    async def _load_session(self, ctx: RunContext) -> tuple[list[Message], bool]:
+        """Read this session's conversation from the unified session context.
+
+        Uses ``ctx.session`` when the runtime configured a store and falls back
+        to an explicitly injected ``session_store`` for embedding callers.
+        Returns (messages, ok): a store failure or unreadable state fails the
+        run rather than silently starting from empty history.
         """
         try:
-            raw = await store.load(ctx.session_id)
+            if getattr(ctx.session, "available", False):
+                raw = await ctx.session.load_raw()
+            else:
+                fallback = self._explicit_store(ctx)
+                if fallback is None:
+                    return [], True
+                raw = await fallback.load(ctx.session_id)
         except Exception as exc:  # store boundary
             await self._emit_error(ctx, "SESSION_STORE_ERROR", str(exc))
             return [], False
@@ -384,7 +414,7 @@ class ReactAgent:
         *,
         pending_call: dict[str, Any] | None = None,
     ) -> None:
-        session_run = bool(ctx.session_id) and self.session_store is not None
+        session_run = self._session_enabled(ctx)
         # The checkpoint is what a retry of *this run* needs. For a session run
         # the conversation is in the store, so keeping it here too would tie the
         # checkpoint to the length of the chat.
@@ -410,7 +440,12 @@ class ReactAgent:
                 pending_call=pending_call,
                 last_event_seq=0,
             )
-            await self.session_store.save(ctx.session_id, session_state.encode())
+            if getattr(ctx.session, "available", False):
+                await ctx.session.save_raw(session_state.encode())
+            else:
+                fallback = self._explicit_store(ctx)
+                if fallback is not None:
+                    await fallback.save(ctx.session_id, session_state.encode())
 
     async def __call__(self, ctx: RunContext) -> str:
         """Allow the agent to be used as a RunManager runner."""
@@ -448,24 +483,39 @@ class _ContextToolProvider:
         call: ToolCall,
         timeout_ms: int,
     ) -> ToolResult:
-        toolbox = await ctx.toolbox()
-        tool = toolbox.find(call.name)
-        if tool is not None and tool.scope == "mcp":
-            result = await toolbox.call(
-                call.name,
-                call.arguments_json,
-                invocation_id=call.invocation_id,
-            )
-        else:
-            result = await ctx.call_tool(
-                call.name,
-                call.arguments_json,
-                timeout_ms=timeout_ms,
-                invocation_id=call.invocation_id,
-            )
+        # Ensure MCP bindings are open and routed on ctx before calling.
+        await ctx.toolbox()
+        # ReactAgent emits TOOL_CALL_* from the agent-core event bridge, so the
+        # router must not emit a second pair for the same invocation.
+        result = await ctx.call_tool(
+            call.name,
+            call.arguments_json,
+            timeout_ms=timeout_ms,
+            invocation_id=call.invocation_id,
+            emit_events=False,
+        )
         if result.error_code == APPROVAL_REQUIRED_CODE:
-            # The platform wants a person's decision. Pause instead of feeding
-            # the model a fake result; the resumed attempt runs the call.
+            # The platform wants a person's decision. Close the tool span with
+            # the approval error so pending-request readers see a permission
+            # pause, then pause instead of feeding the model a fake result; the
+            # resumed attempt runs the call.
+            end: dict[str, Any] = {
+                "invocation_id": call.invocation_id,
+                "tool_name": call.name,
+                "ok": False,
+                "duration_ms": 0,
+                "error_code": result.error_code,
+                "error_message": result.error_message,
+                "retryable": result.retryable,
+            }
+            scope = _tool_scope(ctx, call.name)
+            if scope:
+                end["tool_scope"] = scope
+            emit_end = getattr(ctx, "_emit_tool_end", None)
+            if callable(emit_end):
+                await emit_end(end)
+            else:
+                await ctx.emit("TOOL_CALL_END", end)
             raise SuspendRun(kind="permission")
         return ToolResult(
             ok=result.ok,
@@ -543,8 +593,6 @@ class _ToolAdapter:
 async def _emit_core_event(
     ctx: RunContext,
     event: Any,
-    *,
-    emit_tool_events: bool = True,
 ) -> None:
     if isinstance(event, MessageDelta):
         await ctx.emit(
@@ -577,33 +625,41 @@ async def _emit_core_event(
         await ctx.emit("USAGE", event.usage.to_dict())
         return
     if isinstance(event, ToolStarted):
-        if not emit_tool_events:
-            return
-        await ctx.emit(
-            "TOOL_CALL_BEGIN",
-            {
-                "invocation_id": event.invocation_id,
-                "tool_name": event.tool_name,
-                "arguments_json": event.arguments_json,
-            },
-        )
+        data: dict[str, Any] = {
+            "invocation_id": event.invocation_id,
+            "tool_name": event.tool_name,
+            "arguments_json": event.arguments_json,
+        }
+        scope = _tool_scope(ctx, event.tool_name)
+        if scope:
+            data["tool_scope"] = scope
+        emit_begin = getattr(ctx, "_emit_tool_begin", None)
+        if callable(emit_begin):
+            await emit_begin(data)
+        else:
+            await ctx.emit("TOOL_CALL_BEGIN", data)
         return
     if isinstance(event, ToolFinished):
-        if not emit_tool_events:
-            return
         data = {
             "invocation_id": event.invocation_id,
             "tool_name": event.tool_name,
             "ok": event.ok,
             "duration_ms": event.duration_ms,
         }
+        scope = _tool_scope(ctx, event.tool_name)
+        if scope:
+            data["tool_scope"] = scope
         if event.ok:
             data["result_json"] = event.result_json
         else:
             data["error_code"] = event.error_code
             data["error_message"] = event.error_message
             data["retryable"] = event.retryable
-        await ctx.emit("TOOL_CALL_END", data)
+        emit_end = getattr(ctx, "_emit_tool_end", None)
+        if callable(emit_end):
+            await emit_end(data)
+        else:
+            await ctx.emit("TOOL_CALL_END", data)
         return
     if isinstance(event, ErrorEvent):
         code = "MAX_STEPS_EXCEEDED" if event.code == "MAX_STEPS" else event.code
@@ -708,7 +764,19 @@ def _int_param(params: dict[str, Any], name: str, default: int) -> int:
     return default
 
 
+def _tool_scope(ctx: RunContext, tool_name: str) -> str:
+    lookup = getattr(ctx, "_tool_scope", None)
+    if callable(lookup):
+        try:
+            return str(lookup(tool_name) or "")
+        except Exception:
+            return ""
+    return ""
+
+
 def _message_from_context(message: Any) -> Message:
+    if isinstance(message, Message):
+        return message
     return Message(
         role=message.role,
         content=message.content,
@@ -717,6 +785,8 @@ def _message_from_context(message: Any) -> Message:
 
 
 def _tool_from_context(tool: Any) -> ToolSpec:
+    if isinstance(tool, ToolSpec):
+        return tool
     return ToolSpec(
         name=tool.name,
         description=tool.description,
@@ -727,6 +797,8 @@ def _tool_from_context(tool: Any) -> ToolSpec:
 def _model_from_context(model: Any) -> ModelConfig | None:
     if model is None:
         return None
+    if isinstance(model, ModelConfig):
+        return model
     return ModelConfig(
         provider=model.provider,
         model=model.model,

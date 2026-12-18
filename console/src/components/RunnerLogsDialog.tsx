@@ -75,7 +75,9 @@ export default function RunnerLogsDialog({ open, runnerID, name, onClose }: Runn
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>
-        {t("进程日志：")}{name}
+        <Stack direction="row" spacing={0} sx={{ alignItems: "center" }}>
+          <span>{t("进程日志：")}{name}</span>
+        </Stack>
         <Typography component="div" variant="caption" color="text.secondary" className="mono">
           runner {runnerID}
         </Typography>

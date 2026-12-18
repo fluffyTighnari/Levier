@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import unittest
 
 from middleware.runtime.v1 import runtime_pb2
@@ -134,6 +133,21 @@ class RunManagerTest(unittest.IsolatedAsyncioTestCase):
             CapturingRunner(),
         )
         await manager.handle(assign_envelope(resume_value_json=b"{"))
+        ack = next(
+            item for item in sender.sent
+            if item.WhichOneof("payload") == "task_ack"
+        )
+        self.assertFalse(ack.task_ack.accepted)
+        self.assertIn("resume_value_json", ack.task_ack.reason)
+
+    async def test_non_finite_resume_value_is_rejected(self) -> None:
+        sender = FakeSender()
+        manager = RunManager(
+            sender,
+            ManagerConfig(runtime_name="echo1"),
+            CapturingRunner(),
+        )
+        await manager.handle(assign_envelope(resume_value_json=b"NaN"))
         ack = next(
             item for item in sender.sent
             if item.WhichOneof("payload") == "task_ack"

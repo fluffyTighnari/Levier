@@ -24,7 +24,6 @@ import (
 )
 
 type fakeStore struct {
-	run             runstore.Run
 	runs            map[string]runstore.Run
 	idempotency     map[string]runstore.Run
 	events          []runstore.Event

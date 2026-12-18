@@ -1,6 +1,6 @@
 # ADR-0001：PostgreSQL RunTaskQueue（Workflow v1）
 
-> **Historical design record.** Strategy was removed in the App/Runtime simplification step 0. The current protocol is defined by `proto/middleware/runtime/v1/runtime.proto` and `docs/DAEMON_CONTRACT.md`.
+> **Historical design record.** Strategy was removed in the App/Runtime simplification step 0. The current protocol is defined by `proto/middleware/runtime/v1/runtime.proto` and `docs/specs/DAEMON_CONTRACT.md`.
 
 
 | 项目 | 内容 |
@@ -9,7 +9,7 @@
 | 日期 | 2026-11-03 |
 | 决策者 | middleware 项目 |
 | 取代 | 旧 `workflow_engine`（DAG/Effect/Saga，已归档） |
-| 关联 | `docs/DESIGN.md`、`docs/ARCHITECTURE.md` |
+| 关联 | `docs/specs/DESIGN.md`、`docs/specs/ARCHITECTURE.md` |
 
 ---
 

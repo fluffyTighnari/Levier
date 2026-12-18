@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/fluffyTighnari/levier/internal/ops/modelcheck"
 	"github.com/fluffyTighnari/levier/internal/platform/errs"
 	"github.com/fluffyTighnari/levier/internal/state/register"
 )
@@ -37,37 +38,46 @@ type ModelProviderSecretRequest struct {
 
 // ModelProviderUpsertRequest is the admin POST body.
 type ModelProviderUpsertRequest struct {
-	Name         string   `json:"name"`
-	Adapter      string   `json:"adapter"`
-	BaseURL      string   `json:"base_url"`
-	DefaultModel string   `json:"default_model"`
-	Models       []string `json:"models,omitempty"`
-	SecretRef    string   `json:"secret_ref"`
-	Enabled      *bool    `json:"enabled,omitempty"`
-	Default      *bool    `json:"default,omitempty"`
+	Name         string            `json:"name"`
+	Adapter      string            `json:"adapter"`
+	BaseURL      string            `json:"base_url"`
+	DefaultModel string            `json:"default_model"`
+	Models       []string          `json:"models,omitempty"`
+	Params       map[string]string `json:"params,omitempty"`
+	SecretRef    string            `json:"secret_ref"`
+	Enabled      *bool             `json:"enabled,omitempty"`
+	Default      *bool             `json:"default,omitempty"`
 }
 
 // ModelProviderView is the admin-visible provider projection.
 type ModelProviderView struct {
-	Name             string   `json:"name"`
-	Adapter          string   `json:"adapter"`
-	BaseURL          string   `json:"base_url"`
-	DefaultModel     string   `json:"default_model"`
-	Models           []string `json:"models"`
-	SecretRef        string   `json:"secret_ref"`
-	SecretConfigured bool     `json:"secret_configured"`
-	Enabled          bool     `json:"enabled"`
-	Default          bool     `json:"default"`
+	Name             string            `json:"name"`
+	Adapter          string            `json:"adapter"`
+	BaseURL          string            `json:"base_url"`
+	DefaultModel     string            `json:"default_model"`
+	Models           []string          `json:"models"`
+	Params           map[string]string `json:"params,omitempty"`
+	SecretRef        string            `json:"secret_ref"`
+	SecretConfigured bool              `json:"secret_configured"`
+	Enabled          bool              `json:"enabled"`
+	Default          bool              `json:"default"`
 }
 
 // ModelProviderPublicView omits secret references and configuration state.
 type ModelProviderPublicView struct {
-	Name         string   `json:"name"`
-	Adapter      string   `json:"adapter"`
-	BaseURL      string   `json:"base_url"`
-	DefaultModel string   `json:"default_model"`
-	Models       []string `json:"models"`
-	Default      bool     `json:"default"`
+	Name         string            `json:"name"`
+	Adapter      string            `json:"adapter"`
+	BaseURL      string            `json:"base_url"`
+	DefaultModel string            `json:"default_model"`
+	Models       []string          `json:"models"`
+	Params       map[string]string `json:"params,omitempty"`
+	Default      bool              `json:"default"`
+}
+
+// ModelProviderCheckResponse is a provider view plus the live probe result.
+type ModelProviderCheckResponse struct {
+	ModelProviderView
+	Check *modelcheck.Result `json:"check,omitempty"`
 }
 
 // ModelProviderListResponse is the list body.
@@ -90,12 +100,17 @@ func modelProviderView(provider register.ModelProvider) ModelProviderView {
 	if models == nil {
 		models = []string{}
 	}
+	params := provider.Params
+	if len(params) == 0 {
+		params = nil
+	}
 	return ModelProviderView{
 		Name:             provider.Name,
 		Adapter:          provider.Adapter,
 		BaseURL:          provider.BaseURL,
 		DefaultModel:     provider.DefaultModel,
 		Models:           models,
+		Params:           params,
 		SecretRef:        provider.SecretRef,
 		SecretConfigured: provider.SecretConfigured,
 		Enabled:          provider.Enabled,
@@ -108,12 +123,17 @@ func publicModelProviderView(provider register.ModelProvider) ModelProviderPubli
 	if models == nil {
 		models = []string{}
 	}
+	params := provider.Params
+	if len(params) == 0 {
+		params = nil
+	}
 	return ModelProviderPublicView{
 		Name:         provider.Name,
 		Adapter:      provider.Adapter,
 		BaseURL:      provider.BaseURL,
 		DefaultModel: provider.DefaultModel,
 		Models:       models,
+		Params:       params,
 		Default:      provider.Default,
 	}
 }
@@ -197,6 +217,7 @@ func (s *Server) handleAdminUpsertModelProvider(w http.ResponseWriter, r *http.R
 		BaseURL:      strings.TrimSpace(request.BaseURL),
 		DefaultModel: strings.TrimSpace(request.DefaultModel),
 		Models:       request.Models,
+		Params:       request.Params,
 		SecretRef:    strings.TrimSpace(request.SecretRef),
 		Enabled:      enabled,
 		Default:      defaultProvider,
@@ -270,7 +291,26 @@ func (s *Server) handleAdminCheckModelProvider(w http.ResponseWriter, r *http.Re
 		writeModelProviderError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, modelProviderView(provider))
+	response := ModelProviderCheckResponse{ModelProviderView: modelProviderView(provider)}
+	if s.cfg.ModelCheck != nil {
+		result, err := s.cfg.ModelCheck.Check(r.Context(), provider.Name)
+		if err != nil {
+			switch {
+			case errors.Is(err, register.ErrModelProviderNotFound):
+				writeErrorCode(w, errs.CodeModelProviderNotFound, err.Error(), false)
+			case errors.Is(err, register.ErrModelProviderInvalid):
+				writeModelProviderError(w, err)
+			default:
+				s.log.Warn("model provider check failed", "provider", provider.Name, "err", err)
+				writeErrorCode(w, errs.CodeModelProviderCheckFailed, err.Error(), false)
+			}
+			return
+		}
+		response.Check = &result
+		s.logAdminAction(r, "model_provider.check", "provider", provider.Name,
+			"model", result.Model, "latency_ms", result.LatencyMS, "ok", true)
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handlePublicListModelProviders(w http.ResponseWriter, r *http.Request) {

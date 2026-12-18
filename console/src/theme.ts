@@ -62,7 +62,7 @@ export type ModuleAccent = keyof typeof moduleAccents;
 
 const softShadow = "0 1px 2px rgba(29, 27, 23, 0.06)";
 const liftedShadow = "0 16px 40px rgba(29, 27, 23, 0.13), 0 2px 8px rgba(29, 27, 23, 0.05)";
-export const shadows = [
+const shadows = [
   "none",
   softShadow,
   softShadow,

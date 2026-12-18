@@ -6,7 +6,7 @@ Copyright 2026 The Levier Authors.
 from __future__ import annotations
 
 import unittest
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from unittest.mock import patch
 
 from levier_mcp_runtime.errors import McpRuntimeError

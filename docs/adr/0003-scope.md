@@ -7,7 +7,7 @@
 | 状态 | 提议（P0-04） |
 | 日期 | 2026-11-03 |
 | 决策者 | middleware 项目 |
-| 关联 | `docs/DESIGN.md`、`docs/adr/0001-workflow-engine.md`、`docs/adr/0002-harness.md`、`docs/adr/0004-mcp-ownership.md` |
+| 关联 | `docs/specs/DESIGN.md`、`docs/adr/0001-workflow-engine.md`、`docs/adr/0002-harness.md`、`docs/adr/0004-mcp-ownership.md` |
 
 ---
 
@@ -290,7 +290,7 @@ longterm run
   - 安全/正确性缺陷。
 - 范围变更必须更新：
   1. 本 ADR；
-  2. `docs/SINGLE_NODE.md`；
+  2. `docs/guides/SINGLE_NODE.md`；
   3. `DESIGN.md`（如涉及架构）；
   4. 验收脚本。
 - 未更新文档的实现变更不合并。

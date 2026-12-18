@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/fluffyTighnari/levier/internal/ops/mcpcheck"
+	"github.com/fluffyTighnari/levier/internal/ops/modelcheck"
 	"github.com/fluffyTighnari/levier/internal/ops/probe"
 	"github.com/fluffyTighnari/levier/internal/ops/selfdesc"
 	statuspkg "github.com/fluffyTighnari/levier/internal/ops/status"
@@ -144,6 +145,11 @@ type MCPChecker interface {
 	Check(ctx context.Context, name string) (mcpcheck.Result, error)
 }
 
+// ModelChecker performs a live connectivity probe against one model provider.
+type ModelChecker interface {
+	Check(ctx context.Context, name string) (modelcheck.Result, error)
+}
+
 // Config controls the minimal HTTP API.
 type Config struct {
 	BearerToken          string
@@ -173,6 +179,7 @@ type Config struct {
 	Audit                AuditStore
 	Probes               ProbeRunner
 	MCPCheck             MCPChecker
+	ModelCheck           ModelChecker
 	Runners              RunnerStore
 	RunnerToken          string
 	RuntimeToken         string
@@ -338,6 +345,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/runtimes/{name}/workspace", s.handleAdminRuntimeWorkspaceTree)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}/workspace/file", s.handleAdminRuntimeWorkspaceFileGet)
 	s.mux.HandleFunc("PUT /admin/runtimes/{name}/workspace/file", s.handleAdminRuntimeWorkspaceFilePut)
+	s.mux.HandleFunc("DELETE /admin/runtimes/{name}/workspace/file", s.handleAdminRuntimeWorkspaceFileDelete)
 	s.mux.HandleFunc("POST /admin/runtimes/{name}/revisions", s.handleAdminRuntimeRevisionCreate)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}/revisions", s.handleAdminRuntimeRevisionList)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}/revisions/{revision_id}/diff", s.handleAdminRuntimeRevisionDiff)
@@ -349,6 +357,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/runtimes", s.handleAdminRuntimeCreate)
 	s.mux.HandleFunc("POST /admin/runtimes/adopt", s.handleAdminRuntimeAdopt)
 	s.mux.HandleFunc("POST /admin/runtimes/import", s.handleAdminRuntimeImport)
+	s.mux.HandleFunc("POST /admin/runtimes/register", s.handleAdminRuntimeRegister)
 	s.mux.HandleFunc("GET /admin/runtimes/{name}", s.handleAdminRuntimeGet)
 	s.mux.HandleFunc("PATCH /admin/runtimes/{name}", s.handleAdminRuntimeUpdate)
 	s.mux.HandleFunc("DELETE /admin/runtimes/{name}", s.handleAdminRuntimeDelete)

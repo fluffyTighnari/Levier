@@ -3,7 +3,7 @@ import { Box, Card, CardContent, Skeleton, Stack, Typography } from "@mui/materi
 
 import { colors } from "../theme";
 
-export type KpiTone = "primary" | "success" | "error" | "warning" | "info" | "neutral" | "navy";
+type KpiTone = "primary" | "success" | "error" | "warning" | "info" | "neutral" | "navy";
 
 const TONE_COLORS: Record<KpiTone, { color: string; background: string }> = {
   primary: { color: colors.primary, background: colors.primarySoft },

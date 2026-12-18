@@ -12,7 +12,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,6 +37,7 @@ type ModelProviderInput struct {
 	BaseURL      string
 	DefaultModel string
 	Models       []string
+	Params       map[string]string
 	SecretRef    string
 	Enabled      bool
 	Default      bool
@@ -42,21 +45,23 @@ type ModelProviderInput struct {
 
 // ModelProvider is the admin-visible provider projection.
 type ModelProvider struct {
-	Name             string    `json:"name"`
-	Adapter          string    `json:"adapter"`
-	BaseURL          string    `json:"base_url"`
-	DefaultModel     string    `json:"default_model"`
-	Models           []string  `json:"models"`
-	SecretRef        string    `json:"secret_ref"`
-	SecretConfigured bool      `json:"secret_configured"`
-	Enabled          bool      `json:"enabled"`
-	Default          bool      `json:"default"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	Name             string            `json:"name"`
+	Adapter          string            `json:"adapter"`
+	BaseURL          string            `json:"base_url"`
+	DefaultModel     string            `json:"default_model"`
+	Models           []string          `json:"models"`
+	Params           map[string]string `json:"params,omitempty"`
+	SecretRef        string            `json:"secret_ref"`
+	SecretConfigured bool              `json:"secret_configured"`
+	Enabled          bool              `json:"enabled"`
+	Default          bool              `json:"default"`
+	CreatedAt        time.Time         `json:"created_at"`
+	UpdatedAt        time.Time         `json:"updated_at"`
 }
 
 // ModelProfile is the resolved profile handed to a runtime.
 type ModelProfile struct {
+	Name     string
 	Provider string
 	Adapter  string
 	Model    string
@@ -66,7 +71,7 @@ type ModelProfile struct {
 }
 
 const modelProviderColumns = `
-	provider_id, name, adapter, base_url, default_model, models_json,
+	provider_id, name, adapter, base_url, default_model, models_json, params_json,
 	secret_ref, enabled, is_default, created_at, updated_at`
 
 // UpsertModelProvider creates or updates one provider metadata record.
@@ -88,6 +93,14 @@ func (r *Registry) UpsertModelProvider(ctx context.Context, input ModelProviderI
 	modelsJSON, err := json.Marshal(models)
 	if err != nil {
 		return ModelProvider{}, fmt.Errorf("%w: encode models", ErrModelProviderInvalid)
+	}
+	params, err := normalizeModelProviderParams(input.Params)
+	if err != nil {
+		return ModelProvider{}, err
+	}
+	paramsJSON, err := json.Marshal(params)
+	if err != nil {
+		return ModelProvider{}, fmt.Errorf("%w: encode model params", ErrModelProviderInvalid)
 	}
 	secretRef := strings.TrimSpace(input.SecretRef)
 	if secretRef != "" && strings.ContainsAny(secretRef, " \t\r\n") {
@@ -114,21 +127,22 @@ func (r *Registry) UpsertModelProvider(ctx context.Context, input ModelProviderI
 	providerID := "mdl_" + id.New()
 	row := tx.QueryRow(ctx, `
 		INSERT INTO model_providers
-			(provider_id, name, adapter, base_url, default_model, models_json,
+			(provider_id, name, adapter, base_url, default_model, models_json, params_json,
 			 secret_ref, enabled, is_default, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())
 		ON CONFLICT (name) DO UPDATE SET
 			adapter = EXCLUDED.adapter,
 			base_url = EXCLUDED.base_url,
 			default_model = EXCLUDED.default_model,
 			models_json = EXCLUDED.models_json,
+			params_json = EXCLUDED.params_json,
 			secret_ref = EXCLUDED.secret_ref,
 			enabled = EXCLUDED.enabled,
 			is_default = EXCLUDED.is_default,
 			updated_at = now()
 		RETURNING `+modelProviderColumns,
 		providerID, name, adapter, strings.TrimSpace(input.BaseURL),
-		strings.TrimSpace(input.DefaultModel), string(modelsJSON),
+		strings.TrimSpace(input.DefaultModel), string(modelsJSON), string(paramsJSON),
 		secretRef, input.Enabled, input.Default,
 	)
 	provider, err := scanModelProvider(row)
@@ -302,13 +316,23 @@ func (r *Registry) profileFromProvider(ctx context.Context, provider ModelProvid
 	case "anthropic":
 		runtimeProvider = "anthropic"
 	}
+	mergedParams := make(map[string]string, len(provider.Params)+len(params))
+	for key, value := range provider.Params {
+		if strings.TrimSpace(value) != "" {
+			mergedParams[key] = value
+		}
+	}
+	for key, value := range params {
+		mergedParams[key] = value
+	}
 	return ModelProfile{
+		Name:     provider.Name,
 		Provider: runtimeProvider,
 		Adapter:  adapter,
 		Model:    model,
 		BaseURL:  provider.BaseURL,
 		APIKey:   apiKey,
-		Params:   params,
+		Params:   mergedParams,
 	}, nil
 }
 
@@ -316,6 +340,7 @@ func scanModelProvider(row pgx.Row) (ModelProvider, error) {
 	var provider ModelProvider
 	var providerID string
 	var modelsJSON string
+	var paramsJSON string
 	if err := row.Scan(
 		&providerID,
 		&provider.Name,
@@ -323,6 +348,7 @@ func scanModelProvider(row pgx.Row) (ModelProvider, error) {
 		&provider.BaseURL,
 		&provider.DefaultModel,
 		&modelsJSON,
+		&paramsJSON,
 		&provider.SecretRef,
 		&provider.Enabled,
 		&provider.Default,
@@ -336,7 +362,45 @@ func scanModelProvider(row pgx.Row) (ModelProvider, error) {
 	if err := json.Unmarshal([]byte(modelsJSON), &provider.Models); err != nil {
 		return ModelProvider{}, fmt.Errorf("register: parse model provider models: %w", err)
 	}
+	provider.Params = map[string]string{}
+	if strings.TrimSpace(paramsJSON) != "" {
+		if err := json.Unmarshal([]byte(paramsJSON), &provider.Params); err != nil {
+			return ModelProvider{}, fmt.Errorf("register: parse model provider params: %w", err)
+		}
+	}
 	return provider, nil
+}
+
+func normalizeModelProviderParams(input map[string]string) (map[string]string, error) {
+	result := make(map[string]string)
+	for key, value := range input {
+		name := strings.ToLower(strings.TrimSpace(key))
+		raw := strings.TrimSpace(value)
+		if raw == "" {
+			continue
+		}
+		switch name {
+		case "temperature":
+			parsed, err := strconv.ParseFloat(raw, 64)
+			if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 || parsed > 2 {
+				return nil, fmt.Errorf("%w: temperature must be a number between 0 and 2", ErrModelProviderInvalid)
+			}
+		case "top_p":
+			parsed, err := strconv.ParseFloat(raw, 64)
+			if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 || parsed > 1 {
+				return nil, fmt.Errorf("%w: top_p must be a number between 0 and 1", ErrModelProviderInvalid)
+			}
+		case "max_tokens":
+			parsed, err := strconv.Atoi(raw)
+			if err != nil || parsed <= 0 {
+				return nil, fmt.Errorf("%w: max_tokens must be a positive integer", ErrModelProviderInvalid)
+			}
+		default:
+			return nil, fmt.Errorf("%w: unsupported model parameter %q", ErrModelProviderInvalid, key)
+		}
+		result[name] = raw
+	}
+	return result, nil
 }
 
 func cleanModels(values []string) []string {

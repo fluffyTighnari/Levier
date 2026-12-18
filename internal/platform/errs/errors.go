@@ -87,6 +87,7 @@ const (
 	CodeBadMCPRef                    Code = "BAD_MCP_REF"
 	CodeBadModelProvider             Code = "BAD_MODEL_PROVIDER"
 	CodeModelProviderNotFound        Code = "MODEL_PROVIDER_NOT_FOUND"
+	CodeModelProviderCheckFailed     Code = "MODEL_PROVIDER_CHECK_FAILED"
 	CodeMCPNotFound                  Code = "MCP_NOT_FOUND"
 	CodeMCPInUse                     Code = "MCP_IN_USE"
 	CodeBadMessage                   Code = "BAD_MESSAGE"
@@ -124,12 +125,6 @@ func Wrap(code Code, message string, cause error) *Error {
 	return err
 }
 
-// WithRetryable overrides the retryability classification.
-func (e *Error) WithRetryable(retryable bool) *Error {
-	e.Retryable = retryable
-	return e
-}
-
 // Error implements error.
 func (e *Error) Error() string {
 	if e.Cause != nil {
@@ -141,15 +136,6 @@ func (e *Error) Error() string {
 // Unwrap returns the underlying cause.
 func (e *Error) Unwrap() error {
 	return e.Cause
-}
-
-// IsRetryable reports whether err is a middleware error marked retryable.
-func IsRetryable(err error) bool {
-	var target *Error
-	if errors.As(err, &target) {
-		return target.Retryable
-	}
-	return false
 }
 
 // CodeOf returns the middleware code, or empty for nil/unknown errors.
@@ -167,11 +153,6 @@ func HTTPStatus(code Code) int {
 		return meta.status
 	}
 	return 500
-}
-
-// HTTPStatusOf maps an error to an HTTP status.
-func HTTPStatusOf(err error) int {
-	return HTTPStatus(CodeOf(err))
 }
 
 type codeMeta struct {
@@ -249,6 +230,7 @@ var codeMetaByCode = map[Code]codeMeta{
 	CodeBadMCPRef:                    {retryable: false, status: 400},
 	CodeBadModelProvider:             {retryable: false, status: 400},
 	CodeModelProviderNotFound:        {retryable: false, status: 404},
+	CodeModelProviderCheckFailed:     {retryable: false, status: 502},
 	CodeMCPNotFound:                  {retryable: false, status: 404},
 	CodeMCPInUse:                     {retryable: false, status: 409},
 	CodeBadMessage:                   {retryable: false, status: 400},

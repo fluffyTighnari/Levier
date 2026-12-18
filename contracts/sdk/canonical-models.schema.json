@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://levier.dev/contracts/sdk/canonical-models.schema.json",
+  "title": "Levier SDK canonical L1 models",
+  "description": "Language-neutral data model shared by App SDK and Runtime SDK bindings. Wire-level argument/result JSON strings are converted once at the L0/L1 boundary.",
+  "type": "object",
+  "$defs": {
+    "Error": {
+      "type": "object",
+      "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": {"type": "string", "minLength": 1},
+        "message": {"type": "string"},
+        "retryable": {"type": "boolean"},
+        "details": {}
+      },
+      "additionalProperties": false
+    },
+    "ToolSpec": {
+      "type": "object",
+      "required": ["name", "input_schema"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "description": {"type": "string"},
+        "input_schema": {"type": "object", "description": "JSON Schema object; Python Runtime field name is input_schema_json (wire proto field input_schema_json)."},
+
+        "timeout_ms": {"type": "integer", "minimum": 0},
+        "scope": {"type": "string", "enum": ["local", "global", "runtime", "mcp"]},
+        "approval": {"type": "string", "enum": ["auto", "human"]}
+      },
+      "additionalProperties": false
+    },
+    "ToolCall": {
+      "type": "object",
+      "required": ["call_id", "name"],
+      "properties": {
+        "call_id": {"type": "string"},
+        "name": {"type": "string", "minLength": 1},
+        "arguments_json": {"type": "string"},
+        "invocation_id": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "ToolResult": {
+      "type": "object",
+      "required": ["ok"],
+      "properties": {
+        "ok": {"type": "boolean"},
+        "result_json": {"type": "string"},
+        "error_code": {"type": "string"},
+        "error_message": {"type": "string"},
+        "retryable": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "Message": {
+      "type": "object",
+      "required": ["role"],
+      "properties": {
+        "role": {"type": "string", "enum": ["system", "user", "assistant", "tool"]},
+        "content": {"type": "string"},
+        "name": {"type": "string"},
+        "tool_call_id": {"type": "string"},
+        "tool_calls": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/ToolCall"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "ModelProfile": {
+      "type": "object",
+      "required": ["provider", "model"],
+      "description": "Serializable/model-facing profile. Provider credentials (api_key) are a Secret handled by L0 transport and are intentionally not represented in this schema.",
+      "properties": {
+        "provider": {"type": "string"},
+        "model": {"type": "string"},
+        "base_url": {"type": "string"},
+        "params": {"type": "object", "additionalProperties": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "Timeouts": {
+      "type": "object",
+      "properties": {
+        "run_ms": {"type": "integer", "minimum": 0},
+        "tool_ms": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "Event": {
+      "type": "object",
+      "required": ["run_id", "attempt", "seq", "source", "event_type", "ts_ms"],
+      "properties": {
+        "run_id": {"type": "string"},
+        "attempt": {"type": "integer", "minimum": 0},
+        "seq": {"type": "integer", "minimum": 0},
+        "source": {"type": "string", "enum": ["daemon", "mw"]},
+        "event_type": {"type": "string"},
+        "name": {"type": "string"},
+        "schema_version": {"type": "string"},
+        "ephemeral": {"type": "boolean"},
+        "data": {},
+        "ts_ms": {"type": "integer"}
+      },
+      "additionalProperties": false
+    },
+    "SessionRef": {
+      "type": "object",
+      "required": ["session_id", "app_id", "status"],
+      "properties": {
+        "session_id": {"type": "string", "minLength": 1},
+        "app_id": {"type": "string"},
+        "tenant_id": {"type": "string"},
+        "status": {"type": "string"},
+        "current_run_id": {"type": "string"},
+        "daemon_id": {"type": "string"},
+        "created_at": {"type": "string"},
+        "updated_at": {"type": "string"},
+        "expires_at": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

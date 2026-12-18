@@ -28,6 +28,7 @@ from middleware.runtime.v1 import runtime_pb2
 from .channel.client import ChannelClient
 from .events import EventWriter
 from .ids import new_ulid
+from .session import SessionHandle
 from .subagents import (
     STATUS_CANCELLED,
     STATUS_COMPLETED,
@@ -40,6 +41,8 @@ from .types import (
     Message,
     ModelConfig,
     Timeouts,
+    ToolCall,
+    ToolCallError,
     ToolResult,
     ToolSpec,
 )
@@ -47,6 +50,92 @@ from .types import (
 
 class RuntimeUsageError(ValueError):
     """Raised when a runtime uses a context operation incorrectly."""
+
+    code = "RUNTIME_USAGE"
+    retryable = False
+
+    @property
+    def message(self) -> str:
+        return str(self)
+
+
+_UNSET = object()
+
+
+def _reject_json_constant(value: str) -> Any:
+    raise ValueError(f"non-finite JSON number {value!r} is not allowed")
+
+
+def _normalize_capabilities(value: Any) -> frozenset[str] | None:
+    """Normalize a capability declaration into enabled names."""
+    if value is None:
+        return None
+    labels = getattr(value, "as_labels", None)
+    if callable(labels):
+        value = labels()
+    if isinstance(value, Mapping):
+        names = [
+            str(name)
+            for name, enabled in value.items()
+            if enabled is True or str(enabled).strip().lower() == "true"
+        ]
+    else:
+        names = [str(name) for name in value]
+    enabled = {name.strip() for name in names if name.strip()}
+    if "waiting" in enabled:
+        enabled.add("checkpoint")
+    return frozenset(enabled)
+
+
+def _tool_calls_from_value(value: Any) -> tuple[ToolCall, ...]:
+    if not value:
+        return ()
+    result: list[ToolCall] = []
+    for item in value:
+        if isinstance(item, ToolCall):
+            result.append(item)
+            continue
+        if isinstance(item, Mapping):
+            arguments = item.get("arguments_json", item.get("arguments", ""))
+            result.append(
+                ToolCall(
+                    call_id=str(item.get("call_id") or item.get("callId") or ""),
+                    name=str(item.get("name") or ""),
+                    arguments_json=_arguments_json(arguments),
+                    invocation_id=str(
+                        item.get("invocation_id") or item.get("invocationId") or ""
+                    ),
+                )
+            )
+            continue
+        arguments = getattr(
+            item,
+            "arguments_json",
+            getattr(item, "arguments", ""),
+        )
+        result.append(
+            ToolCall(
+                call_id=str(getattr(item, "call_id", "") or ""),
+                name=str(getattr(item, "name", "") or ""),
+                arguments_json=_arguments_json(arguments),
+                invocation_id=str(getattr(item, "invocation_id", "") or ""),
+            )
+        )
+    return tuple(result)
+
+
+def _optional_text(value: Any, fallback: str) -> str:
+    if value is None:
+        return fallback
+    return str(value)
+
+
+def _arguments_json(value: Any) -> str:
+    if isinstance(value, Mapping):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    if value is None:
+        return ""
+    return str(value)
 
 
 # Must match protocol.MaxCheckpointBytes on the control plane and the database
@@ -89,6 +178,8 @@ class RunContext:
         lease_epoch: int,
         resume_value: Any = None,
         resume_value_set: bool = False,
+        session_store: Any | None = None,
+        capabilities: Any | None = None,
     ) -> None:
         self.runtime_name = runtime_name
         self.run_id = run_id
@@ -100,6 +191,21 @@ class RunContext:
         self.mcp_bindings = mcp_bindings
         self.timeouts = timeouts
         self.session_id = session_id
+        # When capabilities are supplied by the runtime entry point, L2
+        # operations are admitted against the same declaration that was
+        # advertised to the control plane. Direct/test construction leaves this
+        # unset so existing callers remain permissive.
+        self._capabilities = _normalize_capabilities(capabilities)
+        session_enabled = (
+            None
+            if self._capabilities is None
+            else "session" in self._capabilities
+        )
+        self.session = SessionHandle(
+            session_store,
+            session_id,
+            enabled=session_enabled,
+        )
         self.resume_from = resume_from
         self.resume_value = resume_value
         self.resume_value_set = resume_value_set
@@ -117,8 +223,15 @@ class RunContext:
         self._attempt = attempt
         self._lease_epoch = lease_epoch
         self._toolbox = None
+        self._tools_locked = False
         self._checkpoint_saved = False
         self._runtime_tools: dict[str, _RuntimeTool] = {}
+        # MCP tools opened by ctx.toolbox(): name -> (client, session_id).
+        # Routing them through call_tool keeps event emission in one place.
+        self._mcp_tools: dict[str, tuple[Any, str]] = {}
+        # Per-run dedupe so two layers can never emit the same tool event pair.
+        self._tool_event_begun: set[str] = set()
+        self._tool_event_ended: set[str] = set()
         # Subagents live only in this process and only for this run.
         self.subagents = SubagentRegistry()
         self.logger = logging.LoggerAdapter(
@@ -137,6 +250,99 @@ class RunContext:
         """Whether the control plane has requested cancellation."""
         return self.cancel_event.is_set()
 
+    def _require_capability(self, name: str, operation: str) -> None:
+        if self._capabilities is None:
+            return
+        enabled = set(self._capabilities)
+        if "waiting" in enabled:
+            enabled.add("checkpoint")
+        if name not in enabled:
+            raise RuntimeUsageError(
+                f"{operation} requires the {name!r} runtime capability; "
+                "declare it in Runtime.start(..., capabilities=...)"
+            )
+
+    def _tool_scope(self, name: str) -> str:
+        """Return the declared scope of a visible tool, or an empty string."""
+        if name in self._runtime_tools:
+            return "runtime"
+        if name in self._mcp_tools:
+            return "mcp"
+        for tool in self.tools:
+            if tool.name == name:
+                return str(tool.scope or "")
+        return ""
+
+    def _register_mcp_tool(self, name: str, client: Any, session_id: str) -> None:
+        """Record one MCP tool route opened by the toolbox."""
+        self._mcp_tools[name] = (client, session_id)
+
+    async def _emit_tool_begin(self, data: dict[str, Any]) -> None:
+        invocation_id = str(data.get("invocation_id") or "")
+        if invocation_id:
+            if invocation_id in self._tool_event_begun:
+                return
+            self._tool_event_begun.add(invocation_id)
+        await self._emit_safe("TOOL_CALL_BEGIN", data)
+
+    async def _emit_tool_end(self, data: dict[str, Any]) -> None:
+        invocation_id = str(data.get("invocation_id") or "")
+        if invocation_id:
+            if invocation_id in self._tool_event_ended:
+                return
+            self._tool_event_ended.add(invocation_id)
+        await self._emit_safe("TOOL_CALL_END", data)
+
+    async def _call_with_events(
+        self,
+        name: str,
+        arguments_json: str,
+        *,
+        invocation_id: str,
+        caller: Callable[[], Any],
+        emit_events: bool = True,
+        tool_scope: str = "",
+    ) -> ToolResult:
+        """Run one tool call and emit the single TOOL_CALL_BEGIN/END pair."""
+        if emit_events:
+            begin: dict[str, Any] = {
+                "invocation_id": invocation_id,
+                "tool_name": name,
+                "arguments_json": arguments_json,
+            }
+            if tool_scope:
+                begin["tool_scope"] = tool_scope
+            await self._emit_tool_begin(begin)
+        started = time.monotonic()
+        try:
+            result = await caller()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # transport failures become tool results
+            result = ToolResult(
+                ok=False,
+                error_code="TOOL_TRANSPORT_ERROR",
+                error_message=str(exc),
+                retryable=True,
+            )
+        if emit_events:
+            data: dict[str, Any] = {
+                "invocation_id": invocation_id,
+                "tool_name": name,
+                "ok": result.ok,
+                "duration_ms": int((time.monotonic() - started) * 1000),
+            }
+            if tool_scope:
+                data["tool_scope"] = tool_scope
+            if result.ok:
+                data["result_json"] = result.result_json
+            else:
+                data["error_code"] = result.error_code
+                data["error_message"] = result.error_message
+                data["retryable"] = result.retryable
+            await self._emit_tool_end(data)
+        return result
+
     async def reply(self, text: str, *, role: str = "assistant") -> None:
         """Emit one completed assistant message."""
         await self.emit(
@@ -147,6 +353,49 @@ class RunContext:
                 "content": text,
             },
         )
+
+    async def finish(
+        self,
+        text: str,
+        *,
+        role: str = "assistant",
+        events: "list[tuple[str, Mapping[str, Any]]] | tuple[tuple[str, Mapping[str, Any]], ...] | None" = None,
+    ) -> None:
+        """Emit one final reply followed by optional custom events.
+
+        This is a small convenience over :meth:`reply` and
+        :meth:`emit_custom`: it guarantees one ``MESSAGE_COMPLETED`` per call
+        and keeps the event order consistent without adding protocol fields::
+
+            await ctx.finish(
+                answer,
+                events=[("intent", {"intent_type": "chat", "ended": False})],
+            )
+        """
+        pending = list(events or ())
+        if pending:
+            self._require_capability("custom_events", "finish(events=...)")
+        validated: list[tuple[str, dict[str, Any]]] = []
+        for item in pending:
+            if not isinstance(item, (tuple, list)) or len(item) != 2:
+                raise RuntimeUsageError("finish events must be (name, payload) pairs")
+            name, data = item
+            event_name = str(name).strip()
+            if not event_name:
+                raise RuntimeUsageError("finish event name is required")
+            if not isinstance(data, Mapping):
+                raise RuntimeUsageError("finish event payload must be a mapping")
+            payload = dict(data)
+            try:
+                json.dumps(payload, ensure_ascii=False, allow_nan=False)
+            except (TypeError, ValueError) as exc:
+                raise RuntimeUsageError(
+                    f"finish event payload must be JSON-serializable: {exc}"
+                ) from exc
+            validated.append((event_name, payload))
+        await self.reply(text, role=role)
+        for name, data in validated:
+            await self.emit_custom(name, data)
 
     async def emit(
         self,
@@ -162,13 +411,44 @@ class RunContext:
         The SDK assigns sequence numbers and envelope scope. Custom events use
         ``emit_custom``; this method keeps the fixed-event path compatible.
         """
-        await self._events.emit(
-            event_type,
-            data,
-            ephemeral=ephemeral,
-            name=name,
-            schema_version=schema_version,
-        )
+        is_custom = event_type == "CUSTOM" or event_type == runtime_pb2.EventType.CUSTOM
+        if is_custom:
+            self._require_capability("custom_events", "emit(CUSTOM)")
+            normalized_name = str(name or "").strip()
+            if not normalized_name:
+                raise RuntimeUsageError("custom event name is required")
+            normalized_version = str(schema_version or "").strip()
+            if not normalized_version:
+                raise RuntimeUsageError("custom event schema_version is required")
+            name = normalized_name
+            schema_version = normalized_version
+        elif name or schema_version:
+            raise RuntimeUsageError(
+                "event name and schema_version are only valid for CUSTOM events"
+            )
+        if not isinstance(data, Mapping):
+            raise RuntimeUsageError("event data must be a mapping")
+        try:
+            json.dumps(
+                dict(data),
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise RuntimeUsageError(
+                f"event data must be JSON-serializable: {exc}"
+            ) from exc
+        try:
+            await self._events.emit(
+                event_type,
+                dict(data),
+                ephemeral=ephemeral,
+                name=name,
+                schema_version=schema_version,
+            )
+        except ValueError as exc:
+            raise RuntimeUsageError(str(exc)) from exc
 
     async def emit_custom(
         self,
@@ -179,6 +459,7 @@ class RunContext:
         ephemeral: bool = False,
     ) -> None:
         """Emit one runtime-defined event with name and schema version."""
+        self._require_capability("custom_events", "emit_custom")
         await self.emit(
             "CUSTOM",
             data,
@@ -202,10 +483,11 @@ class RunContext:
         model tool list as App, global, and MCP tools. ``ctx.call_tool`` routes
         these tools directly and never sends them through the App Gateway.
         """
-        if self._toolbox is not None:
+        if self._toolbox is not None or self._tools_locked:
             raise RuntimeUsageError(
-                "register runtime tools before opening ctx.toolbox()"
+                "register runtime tools before the first toolbox(), chat(), or invoke()"
             )
+        self._require_capability("runtime_tools", "register_tool")
         normalized_name = str(name or "").strip()
         if not normalized_name:
             raise RuntimeUsageError("runtime tool name is required")
@@ -273,6 +555,7 @@ class RunContext:
         ends. Runtime authors do not need to construct an MCP client.
         """
         if self._toolbox is None:
+            self._tools_locked = True
             from .toolbox import Toolbox
 
             self._toolbox = await Toolbox.open(self)
@@ -291,6 +574,7 @@ class RunContext:
         response has ``content`` and ``tool_calls``. Provider failures become an
         ERROR event and a failed Run automatically.
         """
+        self._tools_locked = True
         if self.model is None:
             raise RuntimeUsageError("this run has no model; configure a provider and make it the default")
         from .llm.base import Message as LLMMessage
@@ -305,18 +589,25 @@ class RunContext:
             elif isinstance(message, Mapping):
                 converted.append(
                     LLMMessage(
-                        role=str(message.get("role", "user")),
-                        content=str(message.get("content", "")),
-                        name=str(message.get("name", "")),
-                        tool_call_id=str(message.get("tool_call_id", "")),
+                        role=_optional_text(message.get("role"), "user"),
+                        content=_optional_text(message.get("content"), ""),
+                        name=_optional_text(message.get("name"), ""),
+                        tool_call_id=_optional_text(message.get("tool_call_id"), ""),
+                        tool_calls=_tool_calls_from_value(message.get("tool_calls")),
                     )
                 )
             else:
                 converted.append(
                     LLMMessage(
-                        role=str(getattr(message, "role", "user")),
-                        content=str(getattr(message, "content", "")),
-                        name=str(getattr(message, "name", "")),
+                        role=_optional_text(getattr(message, "role", None), "user"),
+                        content=_optional_text(getattr(message, "content", None), ""),
+                        name=_optional_text(getattr(message, "name", None), ""),
+                        tool_call_id=_optional_text(
+                            getattr(message, "tool_call_id", None), ""
+                        ),
+                        tool_calls=_tool_calls_from_value(
+                            getattr(message, "tool_calls", ())
+                        ),
                     )
                 )
 
@@ -339,6 +630,7 @@ class RunContext:
         toolbox: "Any" = None,
     ) -> ToolResult:
         """Parse one model tool call and route it by its source."""
+        self._tools_locked = True
         name, arguments, invocation_id = _tool_call(call)
         active = toolbox if toolbox is not None else await self.toolbox()
         return await active.call(
@@ -354,6 +646,7 @@ class RunContext:
         toolbox: "Any" = None,
     ) -> "list[ToolResult]":
         """Execute every tool call in one provider response."""
+        self._tools_locked = True
         calls = getattr(response, "tool_calls", response)
         active = toolbox if toolbox is not None else await self.toolbox()
         results: list[ToolResult] = []
@@ -372,20 +665,31 @@ class RunContext:
     ) -> ToolResult:
         """Call one tool through the unified runtime tool router.
 
-        Runtime-local tools execute in this process. App and global tools go
-        through the middleware tool bridge. By default the SDK emits
-        TOOL_CALL_BEGIN/END and owns tool-call observability. Runtimes that
-        already emit those events can pass ``emit_events=False`` to avoid
-        duplicates.
+        Runtime-local, MCP, App, and global tools all route through this method.
+        By default the router is the single emitter of
+        ``TOOL_CALL_BEGIN`` / ``TOOL_CALL_END`` for one invocation. Runtimes or
+        helpers that emit those events themselves (for example the ReAct core
+        event bridge) pass ``emit_events=False`` to avoid duplicates.
         """
         if not name:
             raise RuntimeUsageError("tool name is required")
+        if timeout_ms is not None:
+            if isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int):
+                raise RuntimeUsageError("timeout_ms must be an integer")
+            if timeout_ms < 0:
+                raise RuntimeUsageError("timeout_ms must not be negative")
         if isinstance(arguments, Mapping):
-            arguments_json = json.dumps(
-                arguments,
-                ensure_ascii=False,
-                separators=(",", ":"),
-            )
+            try:
+                arguments_json = json.dumps(
+                    arguments,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                )
+            except (TypeError, ValueError) as exc:
+                raise RuntimeUsageError(
+                    f"tool arguments are not valid JSON: {exc}"
+                ) from exc
         elif arguments is None:
             arguments_json = "{}"
         elif isinstance(arguments, str):
@@ -393,33 +697,32 @@ class RunContext:
         else:
             raise RuntimeUsageError("tool arguments must be a mapping or JSON string")
 
+        resolved_invocation_id = invocation_id or new_ulid()
         runtime_tool = self._runtime_tools.get(name)
         if runtime_tool is not None:
             return await self._call_runtime_tool(
                 runtime_tool,
                 arguments_json,
                 timeout_ms=timeout_ms,
-                invocation_id=invocation_id or new_ulid(),
+                invocation_id=resolved_invocation_id,
                 emit_events=emit_events,
             )
 
-        invocation_id = invocation_id or new_ulid()
-        if emit_events:
-            await self._emit_safe(
-                "TOOL_CALL_BEGIN",
-                {
-                    "invocation_id": invocation_id,
-                    "tool_name": name,
-                    "arguments_json": arguments_json,
-                },
+        if name in self._mcp_tools:
+            return await self._call_mcp_tool(
+                name,
+                arguments_json,
+                timeout_ms=timeout_ms,
+                invocation_id=resolved_invocation_id,
+                emit_events=emit_events,
             )
 
-        started = time.monotonic()
         timeout = timeout_ms or self.timeouts.tool_ms or 60_000
-        try:
+
+        async def call_bridge() -> ToolResult:
             response = await self._channel.request(
                 runtime_pb2.ToolCallRequest(
-                    invocation_id=invocation_id,
+                    invocation_id=resolved_invocation_id,
                     tool_name=name,
                     arguments_json=arguments_json,
                     timeout_ms=timeout,
@@ -430,30 +733,59 @@ class RunContext:
                 lease_epoch=self._lease_epoch,
                 timeout=max(timeout / 1000.0 + 1.0, 1.0),
             )
-            result = ToolResult.from_proto(response.tool_call_result)
-        except Exception as exc:
-            result = ToolResult(
-                ok=False,
-                error_code="TOOL_TRANSPORT_ERROR",
-                error_message=str(exc),
-                retryable=True,
-            )
+            return ToolResult.from_proto(response.tool_call_result)
 
-        if emit_events:
-            data: dict[str, Any] = {
-                "invocation_id": invocation_id,
-                "tool_name": name,
-                "ok": result.ok,
-                "duration_ms": int((time.monotonic() - started) * 1000),
-            }
-            if result.ok:
-                data["result_json"] = result.result_json
-            else:
-                data["error_code"] = result.error_code
-                data["error_message"] = result.error_message
-                data["retryable"] = result.retryable
-            await self._emit_safe("TOOL_CALL_END", data)
-        return result
+        return await self._call_with_events(
+            name,
+            arguments_json,
+            invocation_id=resolved_invocation_id,
+            caller=call_bridge,
+            emit_events=emit_events,
+        )
+
+    async def call_json(
+        self,
+        name: str,
+        arguments: Mapping[str, Any] | str | None = None,
+        *,
+        timeout_ms: int | None = None,
+        emit_events: bool = True,
+        invocation_id: str = "",
+        default: Any = _UNSET,
+    ) -> Any:
+        """Call a tool and parse its JSON result.
+
+        Equivalent to :meth:`call_tool` followed by ``result.json()``: a failed
+        call raises :class:`ToolCallError` unless ``default`` is provided, and a
+        malformed JSON result always raises ``ToolCallError``. The original
+        result is attached as ``error.result``.
+        """
+        result = await self.call_tool(
+            name,
+            arguments,
+            timeout_ms=timeout_ms,
+            emit_events=emit_events,
+            invocation_id=invocation_id,
+        )
+        if not result.ok:
+            if default is not _UNSET:
+                return default
+            raise ToolCallError.from_result(result, tool_name=name)
+        if not result.result_json.strip():
+            return None
+        try:
+            return json.loads(
+                result.result_json,
+                parse_constant=_reject_json_constant,
+            )
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ToolCallError(
+                tool_name=name,
+                error_code="BAD_TOOL_RESULT",
+                error_message=f"tool result is not valid JSON: {exc}",
+                retryable=False,
+                result=result,
+            ) from exc
 
     async def _call_runtime_tool(
         self,
@@ -464,72 +796,113 @@ class RunContext:
         invocation_id: str,
         emit_events: bool,
     ) -> ToolResult:
-        if emit_events:
-            await self._emit_safe(
-                "TOOL_CALL_BEGIN",
-                {
-                    "invocation_id": invocation_id,
-                    "tool_name": tool.name,
-                    "arguments_json": arguments_json,
-                    "tool_scope": "runtime",
-                },
-            )
-
-        started = time.monotonic()
         timeout = timeout_ms or tool.timeout_ms or self.timeouts.tool_ms or 60_000
-        try:
-            arguments = json.loads(arguments_json)
+
+        async def invoke_tool() -> ToolResult:
+            try:
+                arguments = json.loads(
+                    arguments_json,
+                    parse_constant=_reject_json_constant,
+                )
+            except (json.JSONDecodeError, ValueError) as exc:
+                return ToolResult(
+                    ok=False,
+                    error_code="BAD_TOOL_ARGUMENTS",
+                    error_message=f"runtime tool arguments are invalid JSON: {exc}",
+                )
             if not isinstance(arguments, Mapping):
-                raise ValueError("tool arguments must be a JSON object")
+                return ToolResult(
+                    ok=False,
+                    error_code="BAD_TOOL_ARGUMENTS",
+                    error_message="runtime tool arguments must be a JSON object",
+                )
+            try:
 
-            async def invoke() -> Any:
-                if inspect.iscoroutinefunction(tool.handler):
-                    return await tool.handler(arguments)
-                value = await asyncio.to_thread(tool.handler, arguments)
-                if inspect.isawaitable(value):
-                    return await value
-                return value
+                async def invoke() -> Any:
+                    if inspect.iscoroutinefunction(tool.handler):
+                        return await tool.handler(arguments)
+                    value = await asyncio.to_thread(tool.handler, arguments)
+                    if inspect.isawaitable(value):
+                        return await value
+                    return value
 
-            value = await asyncio.wait_for(invoke(), timeout=max(timeout, 1) / 1000.0)
-            result = _runtime_tool_result(value)
-        except asyncio.CancelledError:
-            raise
-        except asyncio.TimeoutError:
-            result = ToolResult(
-                ok=False,
-                error_code="TOOL_TIMEOUT",
-                error_message=f"runtime tool {tool.name!r} timed out",
-                retryable=True,
-            )
-        except json.JSONDecodeError as exc:
-            result = ToolResult(
-                ok=False,
-                error_code="BAD_TOOL_ARGUMENTS",
-                error_message=f"runtime tool arguments are invalid JSON: {exc}",
-            )
-        except Exception as exc:  # runtime-local failures stay local
-            result = ToolResult(
-                ok=False,
-                error_code="TOOL_EXEC_ERROR",
-                error_message=str(exc),
-            )
+                value = await asyncio.wait_for(invoke(), timeout=max(timeout, 1) / 1000.0)
+                return _runtime_tool_result(value)
+            except asyncio.CancelledError:
+                raise
+            except asyncio.TimeoutError:
+                return ToolResult(
+                    ok=False,
+                    error_code="TOOL_TIMEOUT",
+                    error_message=f"runtime tool {tool.name!r} timed out",
+                    retryable=True,
+                )
+            except Exception as exc:  # runtime-local failures stay local
+                return ToolResult(
+                    ok=False,
+                    error_code="TOOL_EXEC_ERROR",
+                    error_message=str(exc),
+                )
 
-        if emit_events:
-            data: dict[str, Any] = {
-                "invocation_id": invocation_id,
-                "tool_name": tool.name,
-                "ok": result.ok,
-                "duration_ms": int((time.monotonic() - started) * 1000),
-                "tool_scope": "runtime",
-            }
-            if result.ok:
-                data["result_json"] = result.result_json
-            else:
-                data["error_code"] = result.error_code
-                data["error_message"] = result.error_message
-                data["retryable"] = result.retryable
-            await self._emit_safe("TOOL_CALL_END", data)
-        return result
+        return await self._call_with_events(
+            tool.name,
+            arguments_json,
+            invocation_id=invocation_id,
+            caller=invoke_tool,
+            emit_events=emit_events,
+            tool_scope="runtime",
+        )
+
+    async def _call_mcp_tool(
+        self,
+        name: str,
+        arguments_json: str,
+        *,
+        timeout_ms: int | None,
+        invocation_id: str,
+        emit_events: bool,
+    ) -> ToolResult:
+        client, session_id = self._mcp_tools[name]
+        timeout = timeout_ms or self.timeouts.tool_ms or 60_000
+
+        async def invoke_tool() -> ToolResult:
+            from .mcp import McpRuntimeError
+
+            try:
+                return await asyncio.wait_for(
+                    client.call(session_id, name, arguments_json, timeout),
+                    timeout=max(timeout, 1) / 1000.0 + 1.0,
+                )
+            except asyncio.TimeoutError:
+                return ToolResult(
+                    ok=False,
+                    error_code="TOOL_TIMEOUT",
+                    error_message=f"MCP tool {name!r} timed out",
+                    retryable=True,
+                )
+            except McpRuntimeError as exc:
+                return ToolResult(
+                    ok=False,
+                    error_code=exc.code,
+                    error_message=str(exc),
+                    retryable=exc.retryable,
+                )
+            except Exception as exc:  # runtime boundary
+                return ToolResult(
+                    ok=False,
+                    error_code="MCP_RUNTIME_ERROR",
+                    error_message=str(exc),
+                    retryable=True,
+                )
+
+        return await self._call_with_events(
+            name,
+            arguments_json,
+            invocation_id=invocation_id,
+            caller=invoke_tool,
+            emit_events=emit_events,
+            tool_scope="mcp",
+        )
 
     async def error(
         self,
@@ -546,7 +919,7 @@ class RunContext:
             "retryable": retryable,
         }
         if data:
-            payload.update(data)
+            payload = {**data, **payload}
         await self.emit("ERROR", payload)
 
     async def _emit_safe(self, event_type: str, data: dict[str, Any]) -> None:
@@ -568,12 +941,19 @@ class RunContext:
         the run itself, which is enough to resume a retry of that run and
         disappears with it.
         """
+        self._require_capability("checkpoint", "checkpoint")
         if isinstance(state, Mapping):
-            data = json.dumps(
-                state,
-                ensure_ascii=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
+            try:
+                data = json.dumps(
+                    state,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
+            except (TypeError, ValueError) as exc:
+                raise RuntimeUsageError(
+                    f"checkpoint state is not valid JSON: {exc}"
+                ) from exc
         elif isinstance(state, (bytes, bytearray)):
             data = bytes(state)
         else:
@@ -606,15 +986,18 @@ class RunContext:
 
     async def wait(self, state: bytes | Mapping[str, Any]) -> str:
         """Persist a checkpoint and return the waiting status for ``run``."""
+        self._require_capability("waiting", "wait")
         await self.checkpoint(state)
         return "waiting"
 
     async def close_toolbox(self) -> None:
         """Close any MCP sessions opened by :meth:`toolbox`."""
         if self._toolbox is None:
+            self._mcp_tools.clear()
             return
         await self._toolbox.close()
         self._toolbox = None
+        self._mcp_tools.clear()
 
     @asynccontextmanager
     async def agent(self, name: str, *, agent_id: str | None = None) -> AsyncIterator["SubagentContext"]:
@@ -631,6 +1014,7 @@ class RunContext:
         their own, and a parent checkpoint has to capture whatever the parent
         wants back from them.
         """
+        self._require_capability("custom_events", "ctx.agent")
         info = self.subagents.start(name, agent_id=agent_id)
         await self.emit_custom(
             "AGENT_STARTED",
@@ -714,7 +1098,7 @@ class SubagentContext:
             "retryable": retryable,
         }
         if data:
-            payload.update(data)
+            payload = {**data, **payload}
         await self.emit("ERROR", payload)
 
     async def emit(
@@ -775,6 +1159,7 @@ def _runtime_tool_result(value: Any) -> ToolResult:
             value,
             ensure_ascii=False,
             separators=(",", ":"),
+            allow_nan=False,
         )
     except (TypeError, ValueError) as exc:
         return ToolResult(
@@ -843,7 +1228,12 @@ def _tool_call(call: Any) -> tuple[str, str, str]:
     if not name:
         raise RuntimeUsageError("tool call has no name")
     if isinstance(arguments, Mapping):
-        encoded = json.dumps(arguments, ensure_ascii=False, separators=(",", ":"))
+        encoded = json.dumps(
+            arguments,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
     elif arguments is None:
         encoded = "{}"
     else:

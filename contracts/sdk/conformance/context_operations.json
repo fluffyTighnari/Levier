@@ -1,0 +1,153 @@
+{
+  "version": "1",
+  "tier": "G1",
+  "description": "App context/run client vectors (run.submit is G0; context.* and pending_request are G1; runners skip operations they do not implement). http is a list of METHOD path-with-query relative to the server. request_body contains required subset of the JSON body. result names the expected return shape.",
+  "cases": [
+    {
+      "name": "list_sessions",
+      "operation": "context.list",
+      "input": {"limit": 10},
+      "response": {"sessions": [{"session_id": "session-1", "status": "active"}]},
+      "expect": {
+        "http": ["GET /api/v1/sessions?limit=10"],
+        "result": "sessions"
+      }
+    },
+    {
+      "name": "get_session",
+      "operation": "context.get",
+      "input": {"session_id": "session-1"},
+      "response": {"session_id": "session-1", "status": "active"},
+      "expect": {
+        "http": ["GET /api/v1/sessions/session-1"],
+        "result": "session"
+      }
+    },
+    {
+      "name": "session_events",
+      "operation": "context.events",
+      "input": {"session_id": "session-1", "after_attempt": 1, "after_seq": 2, "limit": 50},
+      "response": {"events": [{"event_type": "MESSAGE_COMPLETED", "data": {}}], "caught_up": true},
+      "expect": {
+        "http": ["GET /api/v1/sessions/session-1/events?after_attempt=1&after_seq=2&limit=50"],
+        "result": "events"
+      }
+    },
+    {
+      "name": "close_session",
+      "operation": "context.close",
+      "input": {"session_id": "session-1"},
+      "response": {"session_id": "session-1", "status": "expired"},
+      "expect": {
+        "http": ["POST /api/v1/sessions/session-1/close"],
+        "result": "session"
+      }
+    },
+    {
+      "name": "rotate_with_close",
+      "operation": "context.rotate",
+      "input": {"session_id": "session-1", "close": true},
+      "response": {"session_id": "session-1", "status": "expired"},
+      "expect": {
+        "http": ["POST /api/v1/sessions/session-1/close"],
+        "result": "fresh_session_id"
+      }
+    },
+    {
+      "name": "rotate_without_close",
+      "operation": "context.rotate",
+      "input": {"session_id": "session-1", "close": false},
+      "expect": {
+        "http": [],
+        "result": "fresh_session_id"
+      }
+    },
+    {
+      "name": "close_session_active_error",
+      "operation": "context.close",
+      "input": {"session_id": "session-1"},
+      "response": {
+        "error": {
+          "code": "SESSION_ACTIVE",
+          "message": "session has active runs",
+          "retryable": false
+        }
+      },
+      "status": 409,
+      "expect": {
+        "http": ["POST /api/v1/sessions/session-1/close"],
+        "error_code": "SESSION_ACTIVE",
+        "retryable": false
+      }
+    },
+    {
+      "name": "submit_structured_messages",
+      "operation": "run.submit",
+      "input": {
+        "messages": [{"role": "user", "content": "hi"}],
+        "runtime": "react1"
+      },
+      "response": {"run_id": "run-1", "status": "queued", "session_id": "session-1"},
+      "expect": {
+        "http": ["POST /api/v1/runs"],
+        "result": "run",
+        "request_body": {
+          "input": [{"role": "user", "content": "hi"}],
+          "runtime_name": "react1"
+        }
+      }
+    },
+    {
+      "name": "pending_request_question",
+      "operation": "pending_request",
+      "input": {
+        "run_id": "run-1",
+        "events": [
+          {
+            "event_type": "TOOL_CALL_BEGIN",
+            "data": {
+              "invocation_id": "inv-1",
+              "tool_name": "ask_human",
+              "arguments_json": "{\"question\":\"proceed?\"}"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "kind": "question",
+        "tool": "ask_human",
+        "question": "proceed?"
+      }
+    },
+    {
+      "name": "pending_request_permission",
+      "operation": "pending_request",
+      "input": {
+        "run_id": "run-1",
+        "events": [
+          {
+            "event_type": "TOOL_CALL_BEGIN",
+            "data": {
+              "invocation_id": "inv-2",
+              "tool_name": "danger",
+              "arguments_json": "{}"
+            }
+          },
+          {
+            "event_type": "TOOL_CALL_END",
+            "data": {
+              "invocation_id": "inv-2",
+              "tool_name": "danger",
+              "ok": false,
+              "error_code": "TOOL_APPROVAL_REQUIRED"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "kind": "permission",
+        "tool": "danger"
+      }
+    }
+  ]
+}

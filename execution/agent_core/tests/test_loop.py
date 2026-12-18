@@ -12,7 +12,6 @@ from levier_agent_core import (
     Message,
     ModelRef,
     ProviderFailure,
-    RunFinished,
     RunSpec,
     SuspendRun,
     ToolCall,

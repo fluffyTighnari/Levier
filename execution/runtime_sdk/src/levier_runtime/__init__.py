@@ -23,7 +23,8 @@ __version__ = "1.0.0"
 from .config import ConfigError, MiddlewareConfig, RuntimeConfig, load_runtime_config
 from .context import RunContext, RuntimeUsageError, SubagentContext
 from .driver import RuntimeCapabilities, RuntimeDriver
-from .runtime import Runtime, RunFunction
+from .runtime import Runtime, RuntimeStartupError, RunFunction
+from .session import SessionHandle, SessionStateError, SessionUnavailableError
 from .subagents import SubagentInfo, SubagentRegistry
 from .toolbox import Tool, Toolbox
 from .types import (
@@ -31,6 +32,8 @@ from .types import (
     Message,
     ModelConfig,
     Timeouts,
+    ToolCall,
+    ToolCallError,
     ToolResult,
     ToolSpec,
 )
@@ -51,12 +54,18 @@ __all__ = [
     "RuntimeCapabilities",
     "RuntimeConfig",
     "RuntimeDriver",
+    "RuntimeStartupError",
     "RuntimeUsageError",
+    "SessionHandle",
+    "SessionStateError",
+    "SessionUnavailableError",
     "SubagentContext",
     "SubagentInfo",
     "SubagentRegistry",
     "Timeouts",
     "Tool",
+    "ToolCall",
+    "ToolCallError",
     "ToolResult",
     "ToolSpec",
     "Toolbox",

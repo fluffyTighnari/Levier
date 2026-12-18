@@ -10,7 +10,7 @@ Copyright 2026 The Levier Authors.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Callable
+from typing import Any, Callable
 
 from levier_runtime import RunContext
 

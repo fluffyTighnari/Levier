@@ -10,6 +10,7 @@ import (
 )
 
 func TestProviderListAndUpsert(t *testing.T) {
+	var received map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/admin/model-providers":
@@ -20,6 +21,7 @@ func TestProviderListAndUpsert(t *testing.T) {
 					"base_url":          "https://api.deepseek.com",
 					"default_model":     "deepseek-flash",
 					"models":            []string{"deepseek-flash"},
+					"params":            map[string]string{"temperature": "0.2", "max_tokens": "4096"},
 					"secret_ref":        "deepseek_api_key",
 					"secret_configured": true,
 					"enabled":           true,
@@ -29,6 +31,7 @@ func TestProviderListAndUpsert(t *testing.T) {
 		case r.Method == http.MethodPost && r.URL.Path == "/admin/model-providers":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
+			received = body
 			body["secret_configured"] = true
 			_ = json.NewEncoder(w).Encode(body)
 		default:
@@ -59,6 +62,8 @@ func TestProviderListAndUpsert(t *testing.T) {
 		"--default-model", "deepseek-flash",
 		"--models", "deepseek-flash,deepseek-reasoner",
 		"--secret-ref", "deepseek_api_key",
+		"--temperature", "0.3",
+		"--max-tokens", "2048",
 		"--default",
 		"--json",
 	}, &stdout, &stderr); code != 0 {
@@ -66,6 +71,10 @@ func TestProviderListAndUpsert(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "deepseek") {
 		t.Fatalf("provider add output = %s", stdout.String())
+	}
+	params, ok := received["params"].(map[string]any)
+	if !ok || params["temperature"] != "0.3" || params["max_tokens"] != "2048" {
+		t.Fatalf("provider add params = %#v", received["params"])
 	}
 }
 

@@ -353,3 +353,45 @@ func TestSnapshotIsImmutableAndDiff(t *testing.T) {
 		t.Fatalf("RevisionTree(bad) error = %v", err)
 	}
 }
+
+func TestDeletePath(t *testing.T) {
+	manager := testManager(t)
+	for path, content := range map[string]string{
+		"app.py":          "print('app')\n",
+		"pkg/tool.py":     "print('tool')\n",
+		"pkg/sub/util.py": "print('util')\n",
+	} {
+		if _, err := manager.WriteFile("echo1", path, content, ""); err != nil {
+			t.Fatalf("WriteFile(%s) error = %v", path, err)
+		}
+	}
+
+	if err := manager.DeletePath("echo1", "app.py", false); err != nil {
+		t.Fatalf("DeletePath(app.py) error = %v", err)
+	}
+	if _, err := manager.ReadFile("echo1", "app.py"); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("deleted file read error = %v", err)
+	}
+	if err := manager.DeletePath("echo1", "pkg", false); !errors.Is(err, ErrIsDirectory) {
+		t.Fatalf("DeletePath(pkg, recursive=false) error = %v, want ErrIsDirectory", err)
+	}
+	if err := manager.DeletePath("echo1", "pkg", true); err != nil {
+		t.Fatalf("DeletePath(pkg, recursive=true) error = %v", err)
+	}
+	tree, err := manager.Tree("echo1")
+	if err != nil {
+		t.Fatalf("Tree() error = %v", err)
+	}
+	if len(tree.Files) != 0 {
+		t.Fatalf("tree after directory delete = %+v", tree.Files)
+	}
+	if _, err := manager.ReadFile("echo1", "pkg/tool.py"); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("deleted nested file read error = %v", err)
+	}
+	if err := manager.DeletePath("echo1", "missing.py", false); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("missing delete error = %v", err)
+	}
+	if err := manager.DeletePath("echo1", "../escape", true); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("unsafe delete error = %v", err)
+	}
+}

@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Awaitable, Callable, Sequence
 
 from .profile import default_runtime_config
-from .runtime import Runtime
+from .config import ConfigError
+from .runtime import Runtime, RuntimeStartupError
 
 ServeFunction = Callable[[Runtime, argparse.Namespace], Awaitable[None]]
 ExtraArguments = Callable[[argparse.ArgumentParser], None]
@@ -82,6 +83,9 @@ def run_cli(
         asyncio.run(serve(runtime, args))
     except KeyboardInterrupt:
         pass
+    except (ConfigError, RuntimeStartupError) as exc:
+        print(f"{prog} config error: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

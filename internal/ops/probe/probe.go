@@ -365,8 +365,9 @@ func (s *Service) Run(ctx context.Context, request Request) Response {
 					"0 live WebSocket connections; this App declares local tools",
 					"run `levier dev` in the App project, or start the App with `--with-app`")
 			default:
-				add("app.connected", true, SeverityInfo,
-					"0 live connections; no local tools are currently registered (tools are learned when the App connects)", "")
+				add("app.connected", false, SeverityWarning,
+					"0 live WebSocket connections; the App is offline (local tools are learned when it connects)",
+					"start the App with `levier dev` before running or testing a Pair")
 			}
 		}
 	}

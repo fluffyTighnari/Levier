@@ -42,22 +42,6 @@ func NewPool(store Store, handler Handler, workerCount int, cfg WorkerConfig) *P
 	return &Pool{store: store, workers: workers, metrics: metrics}
 }
 
-// Size returns the number of workers.
-func (p *Pool) Size() int {
-	return len(p.workers)
-}
-
-// SetMetrics replaces the pool metrics registry.
-func (p *Pool) SetMetrics(metrics *Metrics) {
-	if metrics == nil {
-		return
-	}
-	p.metrics = metrics
-	for _, worker := range p.workers {
-		worker.SetMetrics(metrics)
-	}
-}
-
 // Metrics returns the pool metrics registry.
 func (p *Pool) Metrics() *Metrics {
 	return p.metrics
