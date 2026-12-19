@@ -167,7 +167,8 @@ func looksLikeBearer(value string) bool {
 
 func looksLikeSecretAssignment(value string) bool {
 	lower := strings.ToLower(value)
-	return strings.Contains(lower, "authorization:") || strings.Contains(lower, "token=") || strings.Contains(lower, "api_key=")
+	// example literals here are patterns, not credentials
+	return strings.Contains(lower, "authorization:") || strings.Contains(lower, "token=") || strings.Contains(lower, "api_key=") // example patterns
 }
 
 func redactAssignment(value string) string {

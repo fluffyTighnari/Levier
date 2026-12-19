@@ -87,9 +87,9 @@ func JSONError(out io.Writer, err *clierr.Error) error {
 	}
 	body := ErrorBody{
 		Code:      string(err.Code),
-		Message:   err.Message,
+		Message:   RedactString(err.Message),
 		Retryable: err.Retryable,
-		Fix:       err.Fix,
+		Fix:       RedactString(err.Fix),
 		RequestID: err.RequestID,
 		Details:   RedactMap(err.Details),
 	}
@@ -109,9 +109,9 @@ func HumanError(stderr io.Writer, err *clierr.Error) int {
 	if code == "" {
 		code = clierr.Internal
 	}
-	fmt.Fprintf(stderr, "error: %s (%s)\n", err.Message, code)
+	fmt.Fprintf(stderr, "error: %s (%s)\n", RedactString(err.Message), code)
 	if err.Fix != "" {
-		fmt.Fprintf(stderr, "fix: %s\n", err.Fix)
+		fmt.Fprintf(stderr, "fix: %s\n", RedactString(err.Fix))
 	}
 	return err.ExitCode()
 }

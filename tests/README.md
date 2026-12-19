@@ -6,6 +6,7 @@
 
 ```text
 contract/   协议黄金测试
+functional/ 离线黑盒功能测试（CLI/兼容入口/Python CLI/wrapper/fake 控制面）
 e2e/        demo / retrofit / mcp / fault-matrix / i3-multireplica
 app/        App 接入自检
 checks/     依赖、结构、密钥、规模检查
@@ -14,6 +15,7 @@ checks/     依赖、结构、密钥、规模检查
 入口：
 
 ```sh
+make functional-test       # 离线功能测试；规范见 docs/specs/FUNCTIONAL_TEST_PARADIGM.md
 make contract-check
 make deps-check
 make structure-check

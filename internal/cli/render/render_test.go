@@ -44,7 +44,7 @@ func TestJSONErrorEnvelopeAndRedaction(t *testing.T) {
 		WithRequestID("req-7").
 		WithDetail("authorization", "Bearer super-secret").
 		WithDetail("token_source", "env").
-		WithDetail("database_url", "postgres://user:pass@db/levier")
+		WithDetail("database_url", "postgres://example-user:example-pass@db/levier")
 	var out bytes.Buffer
 	if err := JSONError(&out, err); err != nil {
 		t.Fatalf("JSONError: %v", err)

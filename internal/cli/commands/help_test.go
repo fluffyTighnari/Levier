@@ -160,7 +160,7 @@ func TestHelpDoesNotLeakProfileOrEnvValues(t *testing.T) {
 		"LEVIER_PYTHON":             "/env/python-sentinel",
 		"LEVIER_RUNTIME_CONFIG":     "/env/runtime-config-sentinel.yaml",
 		"LEVIER_SECRETS_FILE":       "/env/secrets-sentinel.json",
-		"LEVIER_DATABASE_URL":       "postgres://user:db-pass-sentinel@db/levier",
+		"LEVIER_DATABASE_URL":       "postgres://example-user:db-pass-sentinel@db/levier",
 		"LEVIER_MODEL_API_KEY":      "model-key-sentinel",
 		"LEVIER_API_KEY":            "api-key-sentinel",
 		"LEVIER_CONSOLE_TOKEN":      "console-token-sentinel",

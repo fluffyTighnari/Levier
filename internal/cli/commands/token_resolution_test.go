@@ -30,7 +30,7 @@ func TestResolveRuntimeTokenPrecedence(t *testing.T) {
 	t.Setenv("LEVIER_HOME", home)
 	if _, err := saveProfile(cliProfile{
 		Server:            "http://127.0.0.1:3520",
-		RuntimeToken:      "profile-runtime-token",
+		RuntimeToken:      "example-profile-runtime-token",
 		MiddlewareAddress: "127.0.0.1:3522",
 	}); err != nil {
 		t.Fatal(err)
@@ -46,11 +46,11 @@ func TestResolveRuntimeTokenPrecedence(t *testing.T) {
 	}
 
 	// Profile token bound to matching gRPC endpoint.
-	if got, err := resolveRuntimeToken("", "", "", false, "127.0.0.1:3522"); err != nil || got != "profile-runtime-token" {
+	if got, err := resolveRuntimeToken("", "", "", false, "127.0.0.1:3522"); err != nil || got != "example-profile-runtime-token" {
 		t.Fatalf("profile token = %q, %v", got, err)
 	}
 	// Loopback aliases with the same port are equivalent.
-	if got, err := resolveRuntimeToken("", "", "", false, "localhost:3522"); err != nil || got != "profile-runtime-token" {
+	if got, err := resolveRuntimeToken("", "", "", false, "localhost:3522"); err != nil || got != "example-profile-runtime-token" {
 		t.Fatalf("profile token loopback = %q, %v", got, err)
 	}
 	// Different gRPC endpoint must not receive profile token -> missing credential exit 3.

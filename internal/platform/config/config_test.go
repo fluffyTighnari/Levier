@@ -46,7 +46,7 @@ func TestLoadResolvesRelativeSecretFilesFromConfigDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(configDir, "admin.token"), []byte("admin-file-token\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(configDir, "database.url"), []byte("postgres://u:p@localhost:5432/db?sslmode=disable\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(configDir, "database.url"), []byte("postgres://example-user:example-pass@localhost:5432/db?sslmode=disable\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	configPath := filepath.Join(configDir, "levier.yaml")
@@ -80,7 +80,7 @@ database:
 	if cfg.HTTP.AdminToken != "admin-file-token" {
 		t.Fatalf("admin token = %q", cfg.HTTP.AdminToken)
 	}
-	if cfg.Database.URL != "postgres://u:p@localhost:5432/db?sslmode=disable" {
+	if cfg.Database.URL != "postgres://example-user:example-pass@localhost:5432/db?sslmode=disable" {
 		t.Fatalf("database url = %q", cfg.Database.URL)
 	}
 }
@@ -103,7 +103,7 @@ func TestLoadExpandsTildeForEnvFilesAndConfigPath(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "env-admin.token"), []byte("env-admin-token\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	content := "config_version: 1\nenvironment: development\nhttp:\n  addr: \":18080\"\ndatabase:\n  url: \"postgres://u:p@localhost:5432/db?sslmode=disable\"\n"
+	content := "config_version: 1\nenvironment: development\nhttp:\n  addr: \":18080\"\ndatabase:\n  url: \"postgres://example-user:example-pass@localhost:5432/db?sslmode=disable\"\n"
 	configDir := t.TempDir()
 	configPath := filepath.Join(configDir, "levier.yaml")
 	if err := os.WriteFile(configPath, []byte(content), 0o600); err != nil {

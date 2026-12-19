@@ -33,7 +33,7 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 CONSOLE_DIST := internal/console/dist
 CONSOLE_TAGS := $(if $(wildcard $(CONSOLE_DIST)/index.html),consoleembed,)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test assistant-sdk-reference assistant-sdk-reference-check image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security cli-check
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test assistant-sdk-reference assistant-sdk-reference-check image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security cli-check functional-test
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -87,6 +87,9 @@ cli-check:
 	PYTHONPATH="execution/runtime_sdk/src$(PYTHONPATH_SEP)execution/langgraph_runtime/src" $(PYTHON) -m unittest execution.langgraph_runtime.tests.test_cli -v
 	PYTHONPATH="execution/mcp_runtime/src" $(MCP_PYTHON) -m unittest execution.mcp_runtime.tests.test_cli -v
 	PYTHONPATH="sdk/python/src" $(PYTHON) -m unittest sdk.python.tests.test_app sdk.python.tests.test_credentials -v
+
+functional-test:
+	LEVIER_BIN="$(if $(filter command line,$(origin LEVIER_BIN)),$(LEVIER_BIN),)" $(CLI_PYTHON) -m tests.functional.run -v
 
 console-dev:
 	cd console && $(NPM) run dev

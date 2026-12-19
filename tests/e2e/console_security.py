@@ -201,7 +201,7 @@ def main() -> int:
 
     status, _, body = request(
         ADMIN, "/admin/apps",
-        headers={"Authorization": "Bearer security-check-legacy-token"},
+        headers={"Authorization": "Bearer example-legacy-token"},
     )
     check("admin API rejects legacy bearer", status == 401, f"status {status}: {body[:160]!r}",
           "keep allow_legacy_bearer=false")

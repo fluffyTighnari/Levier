@@ -54,6 +54,7 @@ vendor/
 # Internal planning and development notes.
 # Published documentation lives in site/docs/.
 /docs/logs/plans/*_PLAN.md
+!/docs/logs/plans/FUNCTIONAL_TEST_BUILD_PLAN.md
 /docs/logs/plans/ADAPTER_ROADMAP.md
 /docs/logs/plans/CLI_ACTIONS.md
 /docs/logs/plans/DX.md

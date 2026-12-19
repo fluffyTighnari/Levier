@@ -7,9 +7,13 @@
 当前 job：
 
 ```text
-go      make lint / test / build
-proto   make proto-lint / proto-check
-python  runtime / contract 测试
+go            make lint / deps-check / test / build / functional-test
+console       npm ci / generate:api / typecheck / test / build
+go-postgres   go test ./... with LEVIER_TEST_POSTGRES=1
+i3-multireplica  multireplica E2E
+proto         make proto-lint / proto-check
+python        runtime / contract / Python CLI / make cli-check / make functional-test
+cli-wrappers  Windows/macOS wrapper 契约与 test_processes/test_entrypoints 功能测试
 ```
 
 不负责：本地开发脚本、部署、运行时配置。

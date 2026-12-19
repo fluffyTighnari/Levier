@@ -61,7 +61,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 }
 
 func runRunOnce(args []string, stdout, stderr io.Writer) int {
-	flagArgs, prompt := splitRunArgs(args)
+	flagArgs, promptParts := splitRunArgTokens(args)
+	prompt := strings.TrimSpace(strings.Join(promptParts, " "))
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	credentialsPath := flags.String("credentials", defaultCredentialsValue(), "credentials file")
@@ -93,6 +94,9 @@ func runRunOnce(args []string, stdout, stderr io.Writer) int {
 	}
 	if leftovers := strings.TrimSpace(strings.Join(flags.Args(), " ")); leftovers != "" {
 		prompt = strings.TrimSpace(prompt + " " + leftovers)
+	}
+	if len(promptParts) > 64 {
+		return failUsage(*asJSON, stdout, stderr, "run", fmt.Sprintf("too many prompt arguments: %d (max 64)", len(promptParts)), "")
 	}
 	watchSet, noWatchSet := false, false
 	flags.Visit(func(item *flag.Flag) {
@@ -851,7 +855,12 @@ func runRunResume(args []string, stdout, stderr io.Writer) int {
 // splitRunArgs allows the prompt to appear before or between flags, which is
 // how people naturally type `levier run "hello" --runtime echo1`.
 func splitRunArgs(args []string) ([]string, string) {
-	flagArgs, promptParts := splitArgs(args, map[string]bool{
+	flagArgs, promptParts := splitRunArgTokens(args)
+	return flagArgs, strings.TrimSpace(strings.Join(promptParts, " "))
+}
+
+func splitRunArgTokens(args []string) ([]string, []string) {
+	return splitArgs(args, map[string]bool{
 		"credentials": true, "server": true, "runtime": true,
 		"provider": true, "model": true, "max-steps": true,
 		"run-ms": true, "tool-ms": true, "interval": true,
@@ -859,7 +868,6 @@ func splitRunArgs(args []string) ([]string, string) {
 		"python": true, "session": true, "prompt": true,
 		"idempotency-key": true, "request-id": true,
 	})
-	return flagArgs, strings.TrimSpace(strings.Join(promptParts, " "))
 }
 
 func isTerminalStatus(status string) bool {
