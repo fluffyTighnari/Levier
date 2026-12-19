@@ -1,8 +1,9 @@
 """Canonical Levier profile / project / credential resolution rules.
 
 This module is the single Python reference implementation; identical copies are
-vendored into ``levier_app/_profile_resolution.py`` and
-``levier_runtime/_profile_resolution.py`` (checked by tests/contract). Other
+vendored into ``levier_app/_profile_resolution.py``,
+``levier_runtime/_profile_resolution.py`` and
+``levier_mcp_runtime/_profile_resolution.py`` (checked by tests/contract). Other
 language SDKs implement the rules documented in ``contracts/sdk/profile.md``.
 
 Only the standard library is used.
@@ -52,6 +53,8 @@ def profile_path(environ: Mapping[str, str] | None = None) -> Path:
 
 def parse_flat_profile(text: str) -> dict[str, str]:
     """Parse the small flat YAML profile without adding a PyYAML dependency."""
+    if text.startswith("\ufeff"):
+        text = text[1:]
     values: dict[str, str] = {}
     for raw in text.splitlines():
         line = raw.strip()
@@ -62,16 +65,27 @@ def parse_flat_profile(text: str) -> dict[str, str]:
         value = value.strip()
         if not key:
             continue
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-            value = value[1:-1]
+        if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+            try:
+                decoded = json.loads(value)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(decoded, str):
+                continue
+            value = decoded
+        elif len(value) >= 2 and value[0] == "'" and value[-1] == "'":
+            value = value[1:-1].replace("''", "'")
+        elif value[:1] in {'"', "'"}:
+            # Unclosed quote: ignore malformed line.
+            continue
         values[key] = value
     return values
 
 
 def profile_values(environ: Mapping[str, str] | None = None) -> dict[str, str]:
     try:
-        return parse_flat_profile(profile_path(environ).read_text(encoding="utf-8"))
-    except OSError:
+        return parse_flat_profile(profile_path(environ).read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError):
         return {}
 
 
@@ -88,6 +102,7 @@ def project_values(start_dir: str | Path | None = None) -> dict[str, Any]:
 def resolve_app_credentials_path(
     app_name: str = "app",
     *,
+    override: str | None = None,
     environ: Mapping[str, str] | None = None,
     project: Mapping[str, Any] | None = None,
     profile: Mapping[str, str] | None = None,
@@ -95,6 +110,9 @@ def resolve_app_credentials_path(
     env = _env(environ)
     project_values_map = project_values() if project is None else project
     profile_map = profile_values(env) if profile is None else profile
+    value = override or ""
+    if value:
+        return Path(value).expanduser()
     value = env.get("LEVIER_APP_CREDENTIALS") or env.get("LEVIER_CREDENTIALS")
     if value:
         return Path(value).expanduser()
@@ -184,7 +202,51 @@ def default_runtime_name(
     environ: Mapping[str, str] | None = None,
     profile: Mapping[str, str] | None = None,
 ) -> str:
-    return _profile_string("runtime_name", environ=environ, profile=profile)
+    profile_map = profile_values(environ) if profile is None else profile
+    value = str(profile_map.get("runtime_name", "")).strip()
+    if value:
+        return value
+    return str(profile_map.get("runtime", "")).strip()
+
+
+def resolve_runtime_name(
+    override: str = "",
+    *,
+    environ: Mapping[str, str] | None = None,
+    project: Mapping[str, Any] | None = None,
+    profile: Mapping[str, str] | None = None,
+) -> str:
+    env = _env(environ)
+    project_map = project_values() if project is None else project
+    profile_map = profile_values(env) if profile is None else profile
+    value = (override or "").strip() or env.get("LEVIER_RUNTIME_NAME", "").strip()
+    if not value:
+        configured = project_map.get("runtime", "")
+        value = configured.strip() if isinstance(configured, str) else ""
+    if not value:
+        value = str(profile_map.get("runtime_name", "")).strip()
+    if not value:
+        value = str(profile_map.get("runtime", "")).strip()
+    return value
+
+
+def resolve_app_name(
+    override: str = "",
+    *,
+    environ: Mapping[str, str] | None = None,
+    project: Mapping[str, Any] | None = None,
+    profile: Mapping[str, str] | None = None,
+) -> str:
+    env = _env(environ)
+    project_map = project_values() if project is None else project
+    profile_map = profile_values(env) if profile is None else profile
+    value = (override or "").strip() or env.get("LEVIER_APP_NAME", "").strip()
+    if not value:
+        configured = project_map.get("app_name", "")
+        value = configured.strip() if isinstance(configured, str) else ""
+    if not value:
+        value = str(profile_map.get("app_name", "")).strip()
+    return value
 
 
 def default_runtime_token(
@@ -200,15 +262,84 @@ def default_middleware_address(
     environ: Mapping[str, str] | None = None,
     profile: Mapping[str, str] | None = None,
 ) -> str:
-    profile_map = profile_values(environ) if profile is None else profile
-    value = profile_map.get("middleware_address", "")
+    """Resolve the gRPC middleware address fallback (profile.md §7).
+
+    Precedence: LEVIER_MIDDLEWARE_ADDRESS > profile middleware_address >
+    host:3522 derived from profile server > 127.0.0.1:3522. An explicit YAML
+    ``middleware.address`` is handled by the runtime config loader before this
+    fallback is applied.
+    """
+    env = _env(environ)
+    value = env.get("LEVIER_MIDDLEWARE_ADDRESS", "").strip()
     if value:
         return value
-    server = profile_map.get("server", "")
+    profile_map = profile_values(env) if profile is None else profile
+    value = str(profile_map.get("middleware_address", "")).strip()
+    if value:
+        return value
+    server = str(profile_map.get("server", "")).strip()
+    if server:
+        parsed = urlparse(server if "://" in server else f"http://{server}")
+        host = parsed.hostname or ""
+        if host:
+            return f"[{host}]:3522" if ":" in host else f"{host}:3522"
+    return "127.0.0.1:3522"
+
+
+def _grpc_endpoint(value: str) -> tuple[str, str] | None:
+    raw = value.strip()
+    if not raw:
+        return None
+    try:
+        parsed = urlparse(raw if "://" in raw else "//" + raw)
+        host = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return None
+    if not host or port is None:
+        return None
+    normalized = host.lower()
+    if normalized in {"127.0.0.1", "localhost", "::1"}:
+        normalized = "loopback"
+    return normalized, str(port)
+
+
+def profile_runtime_binding(profile: Mapping[str, str]) -> str:
+    """Return the gRPC endpoint bound to a profile runtime_token."""
+    middleware = str(profile.get("middleware_address", "")).strip()
+    if middleware:
+        return middleware
+    server = str(profile.get("server", "")).strip()
     if not server:
         return ""
     parsed = urlparse(server if "://" in server else f"http://{server}")
     host = parsed.hostname or ""
     if not host:
         return ""
-    return f"{host}:3522"
+    return f"[{host}]:3522" if ":" in host else f"{host}:3522"
+
+
+def bound_runtime_token(
+    address: str,
+    *,
+    environ: Mapping[str, str] | None = None,
+    profile: Mapping[str, str] | None = None,
+) -> str:
+    """Return profile runtime_token only when target matches its binding.
+
+    A profile token must never be sent to an explicitly changed target
+    (profile.md §2.1 and CLI-RES-028). Loopback aliases with the same port are
+    equivalent.
+    """
+    profile_map = profile_values(environ) if profile is None else profile
+    token = str(profile_map.get("runtime_token", "")).strip()
+    if not token:
+        return ""
+    target_endpoint = _grpc_endpoint(address)
+    if target_endpoint is None:
+        return ""
+    binding = profile_runtime_binding(profile_map)
+    bound_endpoint = _grpc_endpoint(binding)
+    if bound_endpoint is None or target_endpoint != bound_endpoint:
+        return ""
+    return token

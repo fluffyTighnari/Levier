@@ -33,8 +33,7 @@ STUB_PID=$!
 trap 'kill "$STUB_PID" 2>/dev/null || true' EXIT INT TERM
 sleep 1
 
-"$GO" build -o bin/migrate ./cmd/migrate
-"$ROOT/bin/migrate" -config "$CONFIG"
+"$GO" run ./cmd/levier admin migrate up -config "$CONFIG"
 
 psql "$DB_URL" -v ON_ERROR_STOP=1 <<SQL
 UPDATE model_providers SET is_default = FALSE, updated_at = now();

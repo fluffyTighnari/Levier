@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://levier.dev/contracts/cli/schemas/waiting.schema.json",
+  "title": "Levier CLI --json waiting object",
+  "type": "object",
+  "required": ["ok", "status", "run_id"],
+  "properties": {
+    "ok": {"const": true},
+    "status": {"const": "waiting"},
+    "run_id": {"type": "string"},
+    "pending": {"type": ["object", "null"]},
+    "message": {"type": "string"}
+  },
+  "additionalProperties": false
+}

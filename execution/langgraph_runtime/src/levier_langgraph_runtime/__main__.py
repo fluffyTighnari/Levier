@@ -19,26 +19,45 @@ Copyright 2026 The Levier Authors.
 
 from __future__ import annotations
 
-import argparse
 import importlib
-import sys
+from pathlib import Path
 from typing import Any
 
-from levier_runtime import Runtime, RuntimeCapabilities, RunContext
+from levier_runtime import (
+    ConfigError,
+    RunContext,
+    Runtime,
+    RuntimeCapabilities,
+    __version__ as RUNTIME_VERSION,
+)
+from levier_runtime.cli import run_cli
 
 from .driver import run_graph
 
-def load_factory(spec: str) -> Any:
+_SOURCE_CONFIG = Path(__file__).resolve().parents[2] / "langgraph.example.yaml"
+_DEFAULT_CONFIG = (
+    _SOURCE_CONFIG
+    if _SOURCE_CONFIG.is_file()
+    else Path(__file__).with_name("langgraph.example.yaml")
+)
+
+
+def load_factory(spec: str, *, label: str = "runtime.graph") -> Any:
     """Resolve ``module:attribute`` into a callable."""
     module_name, _, attribute = (spec or "").partition(":")
     if not module_name or not attribute:
-        raise ValueError(
-            f"runtime.graph must look like 'module:factory', got {spec!r}"
+        raise ConfigError(
+            f"{label} must look like 'module:factory', got {spec!r}"
         )
-    module = importlib.import_module(module_name)
+    try:
+        module = importlib.import_module(module_name)
+    except Exception as exc:  # noqa: BLE001 - config errors are reported cleanly
+        raise ConfigError(
+            f"{label} module {module_name!r} could not be imported: {exc}"
+        ) from exc
     factory = getattr(module, attribute, None)
     if factory is None or not callable(factory):
-        raise ValueError(f"{spec!r} does not name a callable")
+        raise ConfigError(f"{label} {spec!r} does not name a callable")
     return factory
 
 
@@ -48,18 +67,64 @@ def read_runtime_specs(config: Any) -> dict[str, str]:
 
     if config is None:
         return {"graph": "", "final": ""}
-    with open(config, encoding="utf-8") as handle:
-        data = yaml.safe_load(handle) or {}
+    path = Path(config).expanduser()
+    try:
+        with path.open(encoding="utf-8") as handle:
+            data = yaml.safe_load(handle) or {}
+    except OSError as exc:
+        raise ConfigError(f"read runtime config {path}: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"parse runtime config {path}: {exc}") from exc
     runtime = data.get("runtime") or {}
     return {
-        "graph": str(runtime.get("graph") or ""),
-        "final": str(runtime.get("final") or ""),
+        "graph": str(runtime.get("graph") or "").strip(),
+        "final": str(runtime.get("final") or "").strip(),
     }
 
 
-def serve(factory: Any, config: Any, final_builder: Any = None) -> int:
-    """Start one daemon whose runs are answered by `factory`."""
-    runtime = Runtime.from_config(config)
+def _validate_config(_runtime: Runtime, args: Any) -> None:
+    specs = read_runtime_specs(getattr(args, "config", "") or None)
+    graph = specs["graph"]
+    if not graph:
+        raise ConfigError("runtime.graph is required, e.g. 'my_graph:build'")
+    module_name, _, attribute = graph.partition(":")
+    if not module_name or not attribute:
+        raise ConfigError(
+            f"runtime.graph must look like 'module:factory', got {graph!r}"
+        )
+    final_spec = specs["final"]
+    if final_spec:
+        final_module, _, final_attribute = final_spec.partition(":")
+        if not final_module or not final_attribute:
+            raise ConfigError(
+                f"runtime.final must look like 'module:factory', got {final_spec!r}"
+            )
+    load_factory(graph, label="runtime.graph")
+    if final_spec:
+        load_factory(final_spec, label="runtime.final")
+
+
+def _print_config_extra(_runtime: Runtime, args: Any) -> list[str]:
+    try:
+        specs = read_runtime_specs(getattr(args, "config", "") or None)
+    except ConfigError:
+        return []
+    lines = []
+    if specs["graph"]:
+        lines.append(f"graph: {specs['graph']}")
+    if specs["final"]:
+        lines.append(f"final: {specs['final']}")
+    return lines
+
+
+async def _serve(runtime: Runtime, args: Any) -> None:
+    specs = read_runtime_specs(getattr(args, "config", "") or None)
+    if not specs["graph"]:
+        raise ConfigError("runtime.graph is required, e.g. 'my_graph:build'")
+    final_builder = (
+        load_factory(specs["final"], label="runtime.final") if specs["final"] else None
+    )
+    factory = load_factory(specs["graph"], label="runtime.graph")
     store = runtime.session_store()
     # Derived, not declared: a graph run through run_graph always checkpoints,
     # always pauses on interrupt and always emits node events; it keeps a
@@ -78,7 +143,7 @@ def serve(factory: Any, config: Any, final_builder: Any = None) -> int:
         graph = factory(ctx, saver)
         return await run_graph(ctx, graph, store=store, final_builder=final_builder)
 
-    return runtime.run(
+    await runtime.serve(
         run,
         capabilities=capabilities,
         has_session_store=store is not None,
@@ -86,22 +151,16 @@ def serve(factory: Any, config: Any, final_builder: Any = None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    # Graph code and tool results are usually UTF-8; Windows consoles are not.
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(encoding="utf-8")
-        except (AttributeError, ValueError):
-            pass
-
-    parser = argparse.ArgumentParser(prog="levier_langgraph_runtime")
-    parser.add_argument("--config", default="", help="runtime YAML including runtime.graph")
-    args = parser.parse_args(argv)
-
-    specs = read_runtime_specs(args.config or None)
-    if not specs["graph"]:
-        parser.error("runtime.graph is required, e.g. 'my_graph:build'")
-    final_builder = load_factory(specs["final"]) if specs["final"] else None
-    return serve(load_factory(specs["graph"]), args.config or None, final_builder)
+    return run_cli(
+        prog="levier_langgraph_runtime",
+        version=RUNTIME_VERSION,
+        default_config=_DEFAULT_CONFIG,
+        config_env=("LEVIER_RUNTIME_CONFIG",),
+        serve=_serve,
+        validate=_validate_config,
+        print_config_extra=_print_config_extra,
+        argv=argv,
+    )
 
 
 if __name__ == "__main__":

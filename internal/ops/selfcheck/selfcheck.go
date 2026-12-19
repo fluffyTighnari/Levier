@@ -157,7 +157,7 @@ func withDefaults(opts Options) Options {
 		opts.DaemonToken = os.Getenv("LEVIER_DAEMON_TOKEN")
 	}
 	if opts.MCPSocket == "" {
-		opts.MCPSocket = os.Getenv("LEVIER_MCP_SOCKET")
+		opts.MCPSocket = os.Getenv("LEVIER_MCP_RUNTIME_SOCKET")
 	}
 	if opts.RuntimeName == "" {
 		opts.RuntimeName = "echo1"
@@ -416,7 +416,17 @@ func (r *runner) checkDeepMCP() Hop {
 	if r.opts.MCPSocket == "" {
 		return Hop{Status: StatusSkip, Message: "no --mcp-socket", DurationMS: time.Since(started).Milliseconds()}
 	}
-	conn, err := net.DialTimeout("unix", r.opts.MCPSocket, r.opts.Timeout)
+	network, address := "unix", r.opts.MCPSocket
+	if strings.HasPrefix(address, "tcp://") {
+		network = "tcp"
+		address = strings.TrimPrefix(address, "tcp://")
+	} else if strings.HasPrefix(address, "unix://") {
+		address = strings.TrimPrefix(address, "unix://")
+	}
+	if strings.TrimSpace(address) == "" {
+		return Hop{Status: StatusFail, Message: "empty MCP endpoint", Fix: "check --mcp-socket", DurationMS: time.Since(started).Milliseconds()}
+	}
+	conn, err := net.DialTimeout(network, address, r.opts.Timeout)
 	if err != nil {
 		return Hop{Status: StatusFail, Message: err.Error(), Fix: "check --mcp-socket", DurationMS: time.Since(started).Milliseconds()}
 	}

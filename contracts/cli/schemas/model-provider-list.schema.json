@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://levier.dev/contracts/cli/schemas/model-provider-list.schema.json",
+  "title": "Levier CLI <model-provider-list> success (Phase 2 placeholder)",
+  "x-levier-status": "placeholder-until-command-migration",
+  "type": "object",
+  "required": [
+    "ok"
+  ],
+  "properties": {
+    "ok": {
+      "const": true
+    }
+  },
+  "additionalProperties": true
+}

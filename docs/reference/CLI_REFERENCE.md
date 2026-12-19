@@ -1,5 +1,9 @@
 # Levier CLI reference
 
+> **非规范性派生参考 / 迁移前临时快照**：唯一规范正文为 [`docs/specs/CLI_PARADIGM.md`](../specs/CLI_PARADIGM.md)，
+> 命令/参数枚举与 schema 为 `contracts/cli/commands.yaml`。本文与规范冲突时以规范为准；
+> 迁移完成前本文命令/参数/退出码章节仅为临时说明，禁止用作验收依据；迁移后由注册表生成/校验，不得手写第二套语义。
+
 This page describes the supported operational surface. The main onboarding
 walkthrough lives in the repository [`README.md`](../README.md).
 
@@ -31,15 +35,22 @@ levier doctor
 levier serve
 levier app init|show|check|list|rotate-key   # internal/automation
 levier mcp list|add|remove
-levier run submit|watch|show|cancel
+levier run submit|watch|show|cancel|resume
+levier runner approve|revoke
+levier runner service install|uninstall|status
 levier runtime list
 levier stack up|down|ps|logs
 ```
 
-`levier setup` writes a user-level profile (locators only, never an App key or
-admin token). Client commands read it before falling back to built-in defaults.
-The profile is stored at `%APPDATA%\levier\config.yaml` on Windows and
-`~/.config/levier/config.yaml` on Linux/macOS; `LEVIER_HOME` overrides it.
+`levier setup` writes a user-level profile (locators and only the local/explicit
+token fields allowed by `docs/specs/CLI_PARADIGM.md` §CLI-SEC-005; never an App
+key or provider key). Client commands read it before falling back to built-in
+defaults. The profile format/fields and shared resolution precedence are defined
+solely by `contracts/sdk/profile.md`. The profile path follows `contracts/sdk/profile.md`:
+`LEVIER_HOME` overrides it; Windows uses `%APPDATA%\levier\config.yaml` (or
+`~/.config/levier/config.yaml` when APPDATA is empty); macOS uses
+`~/Library/Application Support/levier/config.yaml`; Linux/Unix uses
+`$XDG_CONFIG_HOME/levier/config.yaml` or `~/.config/levier/config.yaml`.
 
 Admin/operator commands are grouped under `levier admin`:
 
@@ -50,7 +61,7 @@ levier admin maintenance status|prune
 levier admin config check|print
 levier admin daemon check
 levier admin describe
-levier admin selfcheck [--deep]
+levier admin selfcheck [--config PATH] [--server URL] [--grpc ADDR] [--admin-token TOKEN] [--admin-token-file PATH] [--credentials PATH] [--daemon-id ID] [--daemon-token TOKEN] [--daemon-token-file PATH] [--mcp-socket PATH] [--runtime NAME] [--timeout DUR] [--deep] [--json]
 ```
 
 Old top-level aliases remain for deployment compatibility, but new scripts
@@ -72,17 +83,17 @@ levier runtime start           # serves the runtime with profile defaults
 ```
 
 `levier init` writes the App identity to the default 0600 credentials location
-and records `server`, `runtime`, `app_name`, and MCP refs in the user profile.
-It also writes an `APP_GUIDE.md` quick guide in the current project directory
+and records `server`, `runtime_name`, `app_name`, and MCP refs in the user
+profile. It also writes an `APP_GUIDE.md` quick guide in the current project directory
 without overwriting an existing guide or the project `README.md`. The paths
 and tokens are not part of the onboarding surface. After `levier up` on the
 local stack, the Admin token is stored in the 0600 user profile, so this
 command does not need `--admin-token`.
 
 If `--runtime` is omitted and no project/profile runtime is configured, the
-control plane resolves the App's default Runtime binding. Set the binding from
-the console's Apps page, or pass `--runtime`. A Run without either is rejected
-with a message that names both options.
+runtime name resolves to empty and the control plane resolves the App's default
+Runtime binding. Set the binding from the console's Apps page, or pass `--runtime`.
+A Run without either is rejected with a message that names both options.
 
 `levier model connect` infers the provider name and adapter from the URL,
 generates the secret reference, stores the key through the Admin API, and makes
@@ -105,10 +116,11 @@ file, gRPC and MCP addresses), and opens the console when stdout is a terminal
 
 ```sh
 levier up [--file PATH] [--server URL] [--profile CSV] [--build|--no-build]
-          [--env-file PATH] [--all|--demo] [--wait=false] [--dry-run]
+          [--env-file PATH] [--all|--demo] [--dry-run]
           [--mode containers|host] [--runner-config PATH] [--no-open]
-          [--allow-weak-secrets] [--timeout DUR]
-levier down [--file PATH] [--env-file PATH] [--volumes] [--dry-run]
+          [--allow-weak-secrets] [--token TOKEN] [--token-file PATH]
+          [--timeout DUR]
+levier down [--file PATH] [--env-file PATH] [--volumes] [--yes] [--dry-run]
 levier logs [--file PATH] [--env-file PATH] [--tail N] [--follow|-f] [--dry-run] [service...]
 levier ps [--file PATH] [--env-file PATH] [--dry-run]
 ```
@@ -138,8 +150,10 @@ LEVIER_ADMIN_TOKEN=... levier console \
   --upstream http://127.0.0.1:3520
 ```
 
-- `--admin-token-file PATH` is preferred over `--admin-token`; otherwise
-  `LEVIER_ADMIN_TOKEN`, `LEVIER_HTTP_ADMIN_TOKEN`, or the user profile is used.
+- `--admin-token-file PATH` and `--admin-token` are mutually exclusive; otherwise
+  `LEVIER_ADMIN_TOKEN`, `LEVIER_HTTP_ADMIN_TOKEN`, `LEVIER_HTTP_ADMIN_TOKEN_FILE`,
+  or the user profile (bound to the same target) is used. See `CLI_PARADIGM.md`
+  `CLI-RES-020..022`.
 - `--console-token` / `--console-token-file` sets `X-Console-Token` for actor
   trust on future write endpoints.
 - `--allow-origin http://localhost:5173` is required for the Vite dev server.
@@ -248,10 +262,12 @@ levier runner --config runner.yaml \
 --timeout DURATION  Per-request timeout
 ```
 
-`levier init` and `levier model connect` resolve the admin token from
-`--admin-token`, `LEVIER_ADMIN_TOKEN`, the 0600 profile (if saved), or the
-development default when the profile server is loopback. An App API key is used
-to submit and inspect that App's Runs.
+`levier` resolves the admin token from the explicit `--admin-token` /
+`--admin-token-file`, `LEVIER_ADMIN_TOKEN`, `LEVIER_HTTP_ADMIN_TOKEN`,
+`LEVIER_HTTP_ADMIN_TOKEN_FILE`, the 0600 profile (only when the target matches
+the profile server/middleware binding), or the control-plane config when loaded;
+there is no implicit development-default token. An App API key is used to submit
+and inspect that App's Runs.
 
 ## Setup
 
@@ -262,10 +278,11 @@ levier setup --credentials ~/.config/levier/my-app.json
 levier setup --stack-file /path/to/docker-compose.yml
 ```
 
-The profile contains server, default credentials, runtime, runtime config, MCP
-socket, and Compose paths. It does not contain the App API key. Admin and
-runtime tokens are written only when explicitly passed to `--admin-token` /
-`--runtime-token`; omit them to keep using environment variables.
+The profile contains server, default credentials, runtime name (`runtime_name`),
+runtime config, MCP socket, and Compose paths. It does not contain the App API
+key. `admin_token`/`runtime_token` are saved only per `CLI_PARADIGM.md`
+`CLI-SEC-005` (`levier up` from local `.env` on loopback or explicit
+`--admin-token`/`--runtime-token`); automatic flows never synthesize tokens.
 
 ## App（内部/自动化）
 
@@ -315,10 +332,11 @@ levier model remove --name deepseek --yes
 
 Optional response strategy flags are `--temperature` (0–2), `--top-p` (0–1),
 and `--max-tokens` (positive integer). Omit them to use the defaults
-(`temperature=0.2`, `max_tokens=4096`). `levier provider check --name <name>`
-and `levier model check --name <name>` perform a live minimal completion and
-print the probed model, latency, and reply. The CLI request timeout defaults to
-35 seconds so slow providers have room to answer the probe.
+(`temperature=0.2`, `max_tokens=4096`). `levier model check --name <name>` performs
+a live minimal completion and prints the probed model, latency, and reply. The CLI
+request timeout defaults to 35 seconds so slow providers have room to answer the
+probe. The historical top-level model-provider command is not supported; use
+`levier model` instead.
 
 Supported adapters:
 
@@ -340,7 +358,7 @@ levier mcp add \
   --allowed-tools echo_token
 
 levier mcp list
-levier mcp remove --name e2e-echo --yes [--force]
+levier mcp remove --name e2e-echo --yes [--force] [--server URL] [--admin-token TOKEN] [--timeout DUR] [--json]
 ```
 
 `config-file` contains the MCP server command/args/env or URL/headers. Secret
@@ -369,7 +387,7 @@ If `--provider` is omitted, the control plane uses the default provider. If
 ## Runtime
 
 ```sh
-levier runtime list [--json]
+levier runtime list [--server URL] [--admin-token TOKEN] [--timeout DUR] [--json]
 ```
 
 This shows connected runtime names, instances, health, capacity, and heartbeat.
@@ -416,19 +434,24 @@ LEVIER_COMPOSE_FILE           alternate compose file override for stack commands
 LEVIER_ENV_FILE               environment file for levier up/down/logs/ps
 LEVIER_CONSOLE_URL            console readiness/browser URL for levier up
 LEVIER_RUNNER_CONFIG          default host runner YAML
-LEVIER_MCP_SOCKET             MCP Runtime socket
+LEVIER_MCP_RUNTIME_SOCKET     shared MCP runtime endpoint for CLI/profile (Unix path or tcp://host:port)
+LEVIER_MCP_SOCKET             MCP Runtime server socket override
 ```
 
 Secret values must be 0600 files or environment variables. They are never
-printed by `status`, `doctor`, provider commands, or Runtime `--print-config`.
+printed by `status`, `doctor`, `model` commands, or Runtime `--print-config`.
 
 ## Exit codes
 
+Normative table: `docs/specs/CLI_PARADIGM.md` §9.2 (`CLI-EXIT-001..010`).
+
 ```text
-0  success
-1  operation failed
-2  invalid command or arguments
-3  authentication / authorization failure
-4  retryable/upstream failure
-5  refused or timed out
+0  success (including --dry-run plan / default maintenance prune plan / graceful service shutdown)
+1  operation failed or check failed
+2  invalid command / arguments / configuration
+3  authentication / authorization / missing credentials
+4  network / upstream retryable failure (incl. per-request timeout)
+5  refused / state conflict / confirmation required / operation-level timeout
+6  child/external process failed
+8  run waiting for external input (waiting JSON object)
 ```

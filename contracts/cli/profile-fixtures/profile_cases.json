@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "profile_parse": [
+    {
+      "name": "canonical_runtime_name_and_quotes",
+      "text": "runtime_name: \"echo1\"\nserver: \"http://127.0.0.1:3520\"\nnote: 'it''s ok'\n",
+      "expected": {
+        "runtime_name": "echo1",
+        "server": "http://127.0.0.1:3520",
+        "note": "it's ok"
+      }
+    },
+    {
+      "name": "legacy_runtime_and_crlf_bom",
+      "text": "\ufeffruntime: legacy-runtime\r\nserver: ''\r\n",
+      "expected": {
+        "runtime_name": "legacy-runtime",
+        "server": ""
+      }
+    },
+    {
+      "name": "runtime_name_wins_over_legacy_and_malformed_line_ignored",
+      "text": "runtime: legacy\nruntime_name: canonical\nbad: \"unterminated\n# comment\nno_colon_line\n",
+      "expected": {"runtime_name": "canonical"}
+    },
+    {
+      "name": "json_escapes_decode_like_json",
+      "text": "server: \"http:\\/\\/x:3520\"\nnote: \"\\u4f60\\u597d\"\n",
+      "expected": {"server": "http://x:3520", "note": "你好"}
+    },
+    {
+      "name": "invalid_json_escape_line_ignored",
+      "text": "server: \"\\x41\"\nruntime_name: ok\n",
+      "expected": {"runtime_name": "ok"},
+      "absent": ["server"]
+    },
+    {
+      "name": "whitespace_runtime_name_falls_back_to_legacy",
+      "text": "runtime_name: \"   \"\nruntime: legacy\n",
+      "expected": {"runtime_name": "legacy"}
+    },
+    {
+      "name": "duplicate_key_last_wins_and_unknown_ignored",
+      "text": "server: http://a:3520\nserver: http://b:3520\nunknown_key: ignored\n",
+      "expected": {"server": "http://b:3520"}
+    }
+  ],
+  "name_resolution": [
+    {
+      "name": "runtime_flag_wins",
+      "kind": "runtime",
+      "override": "flag",
+      "environ": {"LEVIER_RUNTIME_NAME": "env"},
+      "project": {"runtime": "project"},
+      "profile": {"runtime_name": "profile"},
+      "expected": "flag"
+    },
+    {
+      "name": "runtime_env_then_project_then_profile",
+      "kind": "runtime",
+      "override": "",
+      "environ": {"LEVIER_RUNTIME_NAME": "env"},
+      "project": {"runtime": "project"},
+      "profile": {"runtime_name": "profile"},
+      "expected": "env"
+    },
+    {
+      "name": "runtime_profile_legacy_fallback",
+      "kind": "runtime",
+      "override": "",
+      "environ": {},
+      "project": {},
+      "profile": {"runtime": "legacy"},
+      "expected": "legacy"
+    },
+    {
+      "name": "app_env_project_profile",
+      "kind": "app",
+      "override": "",
+      "environ": {"LEVIER_APP_NAME": "env-app"},
+      "project": {"app_name": "project-app"},
+      "profile": {"app_name": "profile-app"},
+      "expected": "env-app"
+    }
+  ],
+  "server_resolution": [
+    {
+      "name": "flag_server_wins",
+      "override": "http://flag.test:3520/",
+      "environ": {"LEVIER_SERVER": "http://env.test:3520"},
+      "project": {"server": "http://project.test:3520"},
+      "profile": {"server": "http://profile.test:3520"},
+      "credentials_server": "http://creds.test:3520",
+      "expected": "http://flag.test:3520"
+    },
+    {
+      "name": "app_url_then_project_then_profile_then_credentials",
+      "override": "",
+      "environ": {"LEVIER_APP_URL": "http://app-url.test:3520/"},
+      "project": {"server": "http://project.test:3520"},
+      "profile": {"server": "http://profile.test:3520"},
+      "credentials_server": "http://creds.test:3520",
+      "expected": "http://app-url.test:3520"
+    }
+  ],
+  "credentials_resolution": [
+    {
+      "name": "override_wins",
+      "override": "/override/creds.json",
+      "environ": {"LEVIER_APP_CREDENTIALS": "/env/app.json", "LEVIER_CREDENTIALS": "/env/creds.json"},
+      "project": {"credentials": "/project/creds.json"},
+      "profile": {"credentials": "/profile/creds.json"},
+      "expected": "/override/creds.json"
+    },
+    {
+      "name": "app_credentials_env_wins",
+      "override": "",
+      "environ": {"LEVIER_APP_CREDENTIALS": "/env/app.json", "LEVIER_CREDENTIALS": "/env/creds.json"},
+      "project": {"credentials": "/project/creds.json"},
+      "profile": {"credentials": "/profile/creds.json"},
+      "expected": "/env/app.json"
+    },
+    {
+      "name": "credentials_env_then_project",
+      "override": "",
+      "environ": {"LEVIER_APP_CREDENTIALS": "", "LEVIER_CREDENTIALS": "/env/creds.json"},
+      "project": {"credentials": "/project/creds.json"},
+      "profile": {"credentials": "/profile/creds.json"},
+      "expected": "/env/creds.json"
+    },
+    {
+      "name": "project_credentials_env_cleared",
+      "override": "",
+      "environ": {"LEVIER_APP_CREDENTIALS": "", "LEVIER_CREDENTIALS": ""},
+      "project": {"credentials": "/project/creds.json"},
+      "profile": {"credentials": "/profile/creds.json"},
+      "expected": "/project/creds.json"
+    },
+    {
+      "name": "fallback_to_profile_dir_app_json",
+      "override": "",
+      "environ": {},
+      "project": {},
+      "profile": {},
+      "home": "/fixture-home",
+      "expected": "$LEVIER_HOME/app.json"
+    }
+  ]
+}

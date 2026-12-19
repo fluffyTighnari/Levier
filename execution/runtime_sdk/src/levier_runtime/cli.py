@@ -18,12 +18,13 @@ from pathlib import Path
 from typing import Awaitable, Callable, Sequence
 
 from .profile import default_runtime_config
-from .config import ConfigError
+from .config import ConfigError, MissingCredentialError
 from .runtime import Runtime, RuntimeStartupError
 
 ServeFunction = Callable[[Runtime, argparse.Namespace], Awaitable[None]]
 ExtraArguments = Callable[[argparse.ArgumentParser], None]
 PrintConfigExtra = Callable[[Runtime, argparse.Namespace], Sequence[str]]
+ConfigValidator = Callable[[Runtime, argparse.Namespace], None]
 
 
 def run_cli(
@@ -35,9 +36,15 @@ def run_cli(
     config_env: Sequence[str] = (),
     add_arguments: ExtraArguments | None = None,
     print_config_extra: PrintConfigExtra | None = None,
+    validate: ConfigValidator | None = None,
     argv: Sequence[str] | None = None,
 ) -> int:
     """Parse common runtime flags and serve until shutdown."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     parser = argparse.ArgumentParser(prog=prog)
     default = (
         _first_env(config_env)
@@ -66,12 +73,24 @@ def run_cli(
         os.environ["LEVIER_RUNTIME_LOG_LEVEL"] = args.log_level
     try:
         runtime = Runtime.from_config(args.config)
-    except Exception as exc:  # configuration must produce a clean CLI error
+    except ConfigError as exc:
         print(f"{prog} config error: {exc}", file=sys.stderr)
+        return _config_exit_code(exc)
+    except (OSError, ValueError) as exc:  # configuration must produce a clean CLI error
+        print(f"{prog} config error: {exc}", file=sys.stderr)
+        return _config_exit_code(exc)
+    except Exception as exc:  # noqa: BLE001 - unexpected failures map to exit 1
+        print(f"{prog} runtime error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 
     level = getattr(logging, runtime.config.log_level.upper(), logging.INFO)
     logging.basicConfig(level=level)
+    if validate is not None:
+        try:
+            validate(runtime, args)
+        except (ConfigError, RuntimeStartupError, ValueError) as exc:
+            print(f"{prog} config error: {exc}", file=sys.stderr)
+            return _config_exit_code(exc)
     if args.check:
         print(f"runtime {runtime.config.runtime_name} / {runtime.config.instance_id}")
         return 0
@@ -85,8 +104,24 @@ def run_cli(
         pass
     except (ConfigError, RuntimeStartupError) as exc:
         print(f"{prog} config error: {exc}", file=sys.stderr)
+        return _config_exit_code(exc)
+    except (ConnectionError, TimeoutError, OSError) as exc:
+        print(f"{prog} upstream error: {exc}", file=sys.stderr)
+        return 4
+    except Exception as exc:  # noqa: BLE001 - unexpected failures map to exit 1
+        print(f"{prog} runtime error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def _config_exit_code(exc: BaseException) -> int:
+    """Map configuration errors to the shared CLI exit-code table."""
+    if isinstance(exc, MissingCredentialError):
+        return 3
+    message = str(exc).lower()
+    if "runtime token" in message and ("required" in message or "missing" in message):
+        return 3
+    return 2
 
 
 def _print_config(

@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -288,6 +289,7 @@ func LoadConfig(path string) (Config, error) {
 	}
 	cfg.Server = strings.TrimRight(cfg.Server, "/")
 	if strings.TrimSpace(cfg.Token) == "" && strings.TrimSpace(cfg.TokenFile) != "" {
+		cfg.TokenFile = expandUserPath(cfg.TokenFile)
 		if !filepath.IsAbs(cfg.TokenFile) {
 			cfg.TokenFile = filepath.Join(baseDir, cfg.TokenFile)
 		}
@@ -395,10 +397,36 @@ func normalizeRoots(roots []string, baseDir string) []string {
 	return result
 }
 
+func expandUserPath(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "~" {
+		if home, err := os.UserHomeDir(); err == nil {
+			return home
+		}
+		return trimmed
+	}
+	if strings.HasPrefix(trimmed, "~/") || strings.HasPrefix(trimmed, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, trimmed[2:])
+		}
+	}
+	return trimmed
+}
+
 // ResolveToken loads token_file when no inline token is set.
 func (c *Config) ResolveToken() error {
 	if strings.TrimSpace(c.Token) != "" || strings.TrimSpace(c.TokenFile) == "" {
 		return nil
+	}
+	info, err := os.Stat(c.TokenFile)
+	if err != nil {
+		return fmt.Errorf("read runner token file: %w", err)
+	}
+	if info.IsDir() {
+		return fmt.Errorf("runner token file is a directory: %s", c.TokenFile)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("runner token file permissions are %04o; want 0600: %s", info.Mode().Perm(), c.TokenFile)
 	}
 	data, err := os.ReadFile(c.TokenFile)
 	if err != nil {

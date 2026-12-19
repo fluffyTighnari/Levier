@@ -1,0 +1,508 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://levier.dev/contracts/cli/commands.schema.json",
+  "title": "Levier CLI command registry",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "commands",
+    "entrypoints"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "commands": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/command"
+      }
+    },
+    "entrypoints": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entrypoint"
+      }
+    }
+  },
+  "$defs": {
+    "entrypoint": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind",
+        "target",
+        "legacy_mapping",
+        "deprecated",
+        "clause_ids",
+        "verification_gates"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "compat_binary",
+            "source_wrapper",
+            "python_cli",
+            "app_cli"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "legacy_mapping": {
+          "type": "object"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "remove_in": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "clause_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^CLI-[A-Z]+-[0-9]{3}$"
+          }
+        },
+        "verification_gates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^CLI-GATE-[0-9]{3}$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "flag": {
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "description",
+        "repeatable",
+        "required",
+        "secret"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^--[a-z0-9][a-z0-9-]*$"
+        },
+        "short": {
+          "type": "string",
+          "pattern": "^-[a-zA-Z]$"
+        },
+        "type": {
+          "enum": [
+            "bool",
+            "string",
+            "int",
+            "duration",
+            "enum",
+            "url",
+            "path"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repeatable": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "static_default": {
+          "type": [
+            "string",
+            "boolean",
+            "integer",
+            "null"
+          ]
+        },
+        "enum_values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mutually_exclusive_with": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeout_scope": {
+          "enum": [
+            "request",
+            "hop",
+            "readiness",
+            "overall"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "positional": {
+      "type": "object",
+      "required": [
+        "name",
+        "min",
+        "max",
+        "variadic"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "variadic": {
+          "type": "boolean"
+        },
+        "join": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "destructive_clause": {
+      "type": "object",
+      "required": [
+        "all"
+      ],
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "flag",
+              "equals"
+            ],
+            "properties": {
+              "flag": {
+                "type": "string",
+                "pattern": "^--[a-z0-9][a-z0-9-]*$"
+              },
+              "equals": {
+                "type": [
+                  "boolean",
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "command": {
+      "type": "object",
+      "required": [
+        "path",
+        "parent",
+        "role",
+        "category",
+        "summary",
+        "long_running",
+        "flags",
+        "positionals",
+        "supports_json",
+        "supports_dry_run",
+        "supports_yes",
+        "destructive",
+        "destructive_when",
+        "json_schemas",
+        "streams",
+        "deprecated",
+        "replaced_by",
+        "remove_in",
+        "clause_ids",
+        "verification_gates"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "group",
+            "leaf",
+            "dual",
+            "alias",
+            "compatibility"
+          ]
+        },
+        "category": {
+          "enum": [
+            "golden",
+            "advanced",
+            "admin",
+            "compatibility"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "long_running": {
+          "type": "boolean"
+        },
+        "handler": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "legacy_mapping": {
+          "type": "object"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/flag"
+          }
+        },
+        "positionals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/positional"
+          }
+        },
+        "supports_json": {
+          "type": "boolean"
+        },
+        "supports_dry_run": {
+          "type": "boolean"
+        },
+        "supports_yes": {
+          "type": "boolean"
+        },
+        "destructive": {
+          "enum": [
+            "never",
+            "always",
+            "conditional"
+          ]
+        },
+        "destructive_when": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/destructive_clause"
+          }
+        },
+        "json_schemas": {
+          "type": "object",
+          "required": [
+            "success",
+            "waiting",
+            "error"
+          ],
+          "properties": {
+            "success": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "waiting": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "streams": {
+          "type": "object",
+          "properties": {
+            "stdout": {
+              "type": "string"
+            },
+            "stderr": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "stdout",
+            "stderr"
+          ],
+          "additionalProperties": false
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "replaced_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remove_in": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "clause_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^CLI-[A-Z]+-[0-9]{3}$"
+          }
+        },
+        "verification_gates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^CLI-GATE-[0-9]{3}$"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "leaf",
+                  "dual"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "handler"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "alias"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target"
+            ],
+            "not": {
+              "required": [
+                "handler"
+              ]
+            },
+            "properties": {
+              "flags": {
+                "maxItems": 0
+              },
+              "positionals": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "compatibility"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "legacy_mapping"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "target"
+                ]
+              },
+              {
+                "required": [
+                  "handler"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "destructive": {
+                "const": "conditional"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "destructive_when": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

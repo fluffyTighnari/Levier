@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -318,17 +319,48 @@ func Default() Config {
 	}
 }
 
+// ValidationError marks configuration that was read and parsed successfully
+// but failed semantic or production validation.
+type ValidationError struct {
+	Err error
+}
+
+func (e *ValidationError) Error() string {
+	if e == nil || e.Err == nil {
+		return ""
+	}
+	return e.Err.Error()
+}
+
+func (e *ValidationError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
 // Load reads, parses, applies env overrides, and validates a YAML file.
+// Relative secret/token file paths declared in the YAML are resolved against
+// the configuration file directory (CLI-RES-004 / CLI-RUN-008).
 func Load(path string) (Config, error) {
+	path = expandUserPath(path)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
-	return Parse(data)
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("resolve config path %q: %w", path, err)
+	}
+	return parseWithBase(data, filepath.Dir(absolute))
 }
 
 // Parse parses YAML, applies LEVIER_* env overrides, and validates.
 func Parse(data []byte) (Config, error) {
+	return parseWithBase(data, "")
+}
+
+func parseWithBase(data []byte, baseDir string) (Config, error) {
 	cfg := Default()
 
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
@@ -336,22 +368,71 @@ func Parse(data []byte) (Config, error) {
 	if err := decoder.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
+	if baseDir != "" {
+		resolveDeclaredSecretPaths(&cfg, baseDir)
+	}
 
 	if err := ApplyEnv(&cfg, os.LookupEnv); err != nil {
 		return Config{}, err
 	}
+	expandConfigFilePaths(&cfg)
 	if err := resolveSecretFiles(&cfg, os.LookupEnv); err != nil {
 		return Config{}, err
 	}
 	if err := cfg.Validate(); err != nil {
-		return Config{}, err
+		return Config{}, &ValidationError{Err: err}
 	}
 	if strings.EqualFold(cfg.Environment, "production") {
 		if err := cfg.ValidateProduction(); err != nil {
-			return Config{}, err
+			return Config{}, &ValidationError{Err: err}
 		}
 	}
 	return cfg, nil
+}
+
+func expandUserPath(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "~" {
+		if home, err := os.UserHomeDir(); err == nil {
+			return home
+		}
+		return trimmed
+	}
+	if strings.HasPrefix(trimmed, "~/") || strings.HasPrefix(trimmed, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, trimmed[2:])
+		}
+	}
+	return trimmed
+}
+
+func expandConfigFilePaths(cfg *Config) {
+	expand := func(value *string) {
+		*value = expandUserPath(*value)
+	}
+	expand(&cfg.HTTP.AdminTokenFile)
+	expand(&cfg.HTTP.BearerTokenFile)
+	expand(&cfg.Runner.TokenFile)
+	expand(&cfg.GRPC.InternalTokenFile)
+	expand(&cfg.GRPC.DaemonTokensFile)
+	expand(&cfg.Database.URLFile)
+}
+
+func resolveDeclaredSecretPaths(cfg *Config, baseDir string) {
+	resolve := func(value *string) {
+		trimmed := expandUserPath(*value)
+		if trimmed == "" || filepath.IsAbs(trimmed) {
+			*value = trimmed
+			return
+		}
+		*value = filepath.Join(baseDir, trimmed)
+	}
+	resolve(&cfg.HTTP.AdminTokenFile)
+	resolve(&cfg.HTTP.BearerTokenFile)
+	resolve(&cfg.Runner.TokenFile)
+	resolve(&cfg.GRPC.InternalTokenFile)
+	resolve(&cfg.GRPC.DaemonTokensFile)
+	resolve(&cfg.Database.URLFile)
 }
 
 // ApplyEnv applies the supported LEVIER_* environment overrides.

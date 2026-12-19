@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://levier.dev/contracts/cli/schemas/version.schema.json",
+  "title": "Levier CLI version --json success",
+  "type": "object",
+  "required": ["ok", "version", "commit", "built", "go", "platform", "spec_version", "command_schema_version"],
+  "properties": {
+    "ok": {"const": true},
+    "version": {"type": "string"},
+    "commit": {"type": "string"},
+    "built": {"type": "string"},
+    "go": {"type": "string"},
+    "platform": {"type": "string"},
+    "spec_version": {"type": "string"},
+    "command_schema_version": {"type": "integer"}
+  },
+  "additionalProperties": true
+}

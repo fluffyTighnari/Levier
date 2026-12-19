@@ -40,12 +40,35 @@ def default_mcp_socket(environ: Mapping[str, str] | None = None) -> str:
 
 def default_runtime_name(environ: Mapping[str, str] | None = None) -> str:
     """Return the process name used when no runtime YAML is supplied."""
-    return _profile.default_runtime_name(environ=environ)
+    return _profile.resolve_runtime_name(environ=environ)
+
+
+def resolve_runtime_name(
+    override: str = "",
+    *,
+    environ: Mapping[str, str] | None = None,
+    project: Mapping[str, object] | None = None,
+) -> str:
+    """Resolve runtime name: override > env > project > profile (new then legacy)."""
+    return _profile.resolve_runtime_name(
+        override,
+        environ=environ,
+        project=project,
+    )
 
 
 def default_runtime_token(environ: Mapping[str, str] | None = None) -> str:
     """Return the local runtime credential, if one is in the user profile."""
     return _profile.default_runtime_token(environ=environ)
+
+
+def bound_runtime_token(
+    address: str,
+    environ: Mapping[str, str] | None = None,
+    profile: Mapping[str, str] | None = None,
+) -> str:
+    """Return profile runtime_token only if address matches its profile binding."""
+    return _profile.bound_runtime_token(address, environ=environ, profile=profile)
 
 
 def default_middleware_address(environ: Mapping[str, str] | None = None) -> str:

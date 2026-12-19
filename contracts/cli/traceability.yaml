@@ -1,0 +1,569 @@
+schema_version: 1
+reserved_ids:
+- CLI-RES-007
+- CLI-RES-008
+- CLI-RES-009
+- CLI-RES-016
+- CLI-RES-017
+- CLI-RES-018
+- CLI-RES-019
+clauses:
+  CLI-SCOPE-001:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-006
+  CLI-SCOPE-002:
+    gates:
+    - CLI-GATE-001
+  CLI-SCOPE-003:
+    gates:
+    - CLI-GATE-006
+  CLI-SCOPE-004:
+    gates:
+    - CLI-GATE-001
+  CLI-SCOPE-005:
+    gates:
+    - CLI-GATE-005
+  CLI-GOV-001:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-008
+  CLI-GOV-002:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-004
+  CLI-GOV-003:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-008
+  CLI-GOV-004:
+    gates:
+    - CLI-GATE-008
+  CLI-GOV-005:
+    gates:
+    - CLI-GATE-008
+  CLI-GOV-006:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-008
+  CLI-GOV-007:
+    gates:
+    - CLI-GATE-001
+  CLI-GOV-008:
+    gates:
+    - CLI-GATE-008
+  CLI-LAY-001:
+    gates:
+    - CLI-GATE-007
+  CLI-LAY-002:
+    gates:
+    - CLI-GATE-007
+  CLI-LAY-003:
+    gates:
+    - CLI-GATE-006
+    - CLI-GATE-007
+  CLI-LAY-004:
+    gates:
+    - CLI-GATE-007
+  CLI-LAY-005:
+    gates:
+    - CLI-GATE-007
+  CLI-LAY-006:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-007
+  CLI-LAY-007:
+    gates:
+    - CLI-GATE-007
+  CLI-LAY-008:
+    gates:
+    - CLI-GATE-006
+  CLI-CMD-001:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-CMD-002:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-006
+  CLI-CMD-003:
+    gates:
+    - CLI-GATE-003
+  CLI-CMD-004:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-CMD-005:
+    gates:
+    - CLI-GATE-003
+  CLI-CMD-006:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-CMD-007:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-CMD-008:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-CMD-009:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-008
+  CLI-CMD-010:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-CMD-011:
+    gates:
+    - CLI-GATE-003
+  CLI-CMD-012:
+    gates:
+    - CLI-GATE-003
+  CLI-CMD-013:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-CMD-014:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-CMD-015:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-CMD-016:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-006
+  CLI-CMD-017:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-001:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-002:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-003:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-004:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-005:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-ARG-006:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-007:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-003
+  CLI-ARG-008:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-009:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-010:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-011:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-003
+  CLI-ARG-012:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-ARG-013:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-ARG-014:
+    gates:
+    - CLI-GATE-003
+  CLI-ARG-015:
+    gates:
+    - CLI-GATE-003
+  CLI-RES-001:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-002:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-RES-003:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-004:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-005:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-006:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-010:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-011:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-012:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-013:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-014:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-004
+  CLI-RES-015:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-020:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-RES-021:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-RES-022:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-RES-023:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-RES-024:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-RES-025:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-006
+  CLI-RES-026:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-004
+  CLI-RES-027:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-RES-028:
+    gates:
+    - CLI-GATE-004
+  CLI-RES-029:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-SEC-001:
+    gates:
+    - CLI-GATE-002
+  CLI-SEC-002:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-SEC-003:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-SEC-004:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-SEC-005:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-SEC-006:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-SEC-007:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-SEC-008:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-SEC-009:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-005
+  CLI-SEC-010:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-006
+  CLI-RUN-001:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-007
+  CLI-RUN-002:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-RUN-003:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-RUN-004:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-RUN-005:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-RUN-006:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-RUN-007:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-RUN-008:
+    gates:
+    - CLI-GATE-005
+  CLI-RUN-009:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-RUN-010:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-RUN-011:
+    gates:
+    - CLI-GATE-005
+  CLI-RUN-012:
+    gates:
+    - CLI-GATE-005
+  CLI-RUN-013:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-RUN-014:
+    gates:
+    - CLI-GATE-005
+  CLI-RUN-015:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-007
+  CLI-OUT-001:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-005
+  CLI-OUT-002:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-005
+  CLI-OUT-003:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-OUT-004:
+    gates:
+    - CLI-GATE-005
+  CLI-OUT-005:
+    gates:
+    - CLI-GATE-005
+  CLI-OUT-006:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-008
+  CLI-OUT-007:
+    gates:
+    - CLI-GATE-002
+    - CLI-GATE-005
+  CLI-OUT-008:
+    gates:
+    - CLI-GATE-005
+  CLI-OUT-009:
+    gates:
+    - CLI-GATE-005
+  CLI-OUT-010:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-006
+  CLI-EXIT-001:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-002:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-003:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-004:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-005:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-006:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-EXIT-007:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-008:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-009:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-010:
+    gates:
+    - CLI-GATE-005
+  CLI-EXIT-011:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-EXIT-012:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-EXIT-013:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-EXIT-014:
+    gates:
+    - CLI-GATE-005
+    - CLI-GATE-006
+  CLI-WRAP-001:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-002:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-003:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-004:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-005:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-006:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-007:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-008:
+    gates:
+    - CLI-GATE-004
+    - CLI-GATE-006
+  CLI-WRAP-009:
+    gates:
+    - CLI-GATE-006
+  CLI-WRAP-010:
+    gates:
+    - CLI-GATE-006
+  CLI-COMP-001:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-005
+  CLI-COMP-002:
+    gates:
+    - CLI-GATE-008
+  CLI-COMP-003:
+    gates:
+    - CLI-GATE-008
+  CLI-COMP-004:
+    gates:
+    - CLI-GATE-008
+  CLI-COMP-005:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-003
+  CLI-COMP-006:
+    gates:
+    - CLI-GATE-003
+    - CLI-GATE-007
+  CLI-COMP-007:
+    gates:
+    - CLI-GATE-001
+  CLI-COMP-008:
+    gates:
+    - CLI-GATE-008
+  CLI-COMP-009:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-008
+  CLI-COMP-010:
+    gates:
+    - CLI-GATE-008
+  CLI-COMP-011:
+    gates:
+    - CLI-GATE-008
+  CLI-GATE-001:
+    gates:
+    - CLI-GATE-001
+  CLI-GATE-002:
+    gates:
+    - CLI-GATE-002
+  CLI-GATE-003:
+    gates:
+    - CLI-GATE-003
+  CLI-GATE-004:
+    gates:
+    - CLI-GATE-004
+  CLI-GATE-005:
+    gates:
+    - CLI-GATE-005
+  CLI-GATE-006:
+    gates:
+    - CLI-GATE-006
+  CLI-GATE-007:
+    gates:
+    - CLI-GATE-007
+  CLI-GATE-008:
+    gates:
+    - CLI-GATE-008
+  CLI-GATE-009:
+    gates:
+    - CLI-GATE-009
+  CLI-GATE-010:
+    gates:
+    - CLI-GATE-010
+  CLI-GATE-011:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-008
+  CLI-GATE-012:
+    gates:
+    - CLI-GATE-001
+    - CLI-GATE-002
+    - CLI-GATE-003
+    - CLI-GATE-004
+    - CLI-GATE-005
+    - CLI-GATE-006
+    - CLI-GATE-007
+    - CLI-GATE-008
+    - CLI-GATE-009
+    - CLI-GATE-010
+    - CLI-GATE-011
+    - CLI-GATE-012

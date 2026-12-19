@@ -67,7 +67,7 @@ They are still available, but they do not appear in the main help or the golden 
 Legacy entry points are kept:
 
 ```text
-levier provider ...      # consolidated into model
+levier model ...         # consolidated into model
 levier app ...           # internal/automation
 levier run submit ...    # low-level scripting
 levier stack ...         # Compose wrapper

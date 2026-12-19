@@ -28,6 +28,7 @@ docs/
 | 文档 | 内容 |
 |---|---|
 | [`specs/SDK_PARADIGM.md`](specs/SDK_PARADIGM.md) | **SDK 规范 Baseline v1.0（规范正文）**：语言绑定的包布局、L0–L4 分层、G0–G2、模型/错误契约、App/Runtime 规范、上下文/检查点、能力准入、profile 解析、一致性门禁 |
+| [`specs/CLI_PARADIGM.md`](specs/CLI_PARADIGM.md) | **CLI 控制面规范 Baseline v1.0（规范正文）**：命令表面/归属、L0–L4 共享内核、profile/token 解析与秘密边界、调用语法、输出/错误/退出码、确认/dry-run、包装器与 Python CLI 契约、验收门禁 |
 | [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md) | 当前架构：进程、控制面包、执行侧、依赖方向、Run 生命周期、工具路径 |
 | [`specs/DESIGN.md`](specs/DESIGN.md) | 核心设计：领域模型、状态机、调度/租约、多副本角色、会话/检查点、模型/沙箱/Runner 边界 |
 | [`specs/SCOPE.md`](specs/SCOPE.md) | 产品范围、责任矩阵与非目标 |
@@ -60,10 +61,12 @@ docs/
 
 ---
 
-## 3. 参考清单（`reference/`）
+## 3. 参考清单（`reference/`，非规范性派生参考）
 
-- [`reference/CLI_REFERENCE.md`](reference/CLI_REFERENCE.md)：当前 CLI 命令、参数、环境变量、JSON 输出与退出码。
-- [`reference/OPERATIONS_SURFACE.md`](reference/OPERATIONS_SURFACE.md)：CLI、SDK、HTTP/WS、环境变量操作面逐项清单。
+- [`reference/CLI_REFERENCE.md`](reference/CLI_REFERENCE.md)：CLI 使用参考；**非规范性派生文档**，命令/参数/退出码以 [`specs/CLI_PARADIGM.md`](specs/CLI_PARADIGM.md) 与 `contracts/cli/commands.yaml` 为准。
+- [`reference/OPERATIONS_SURFACE.md`](reference/OPERATIONS_SURFACE.md)：操作面历史/派生清单；CLI 段以 `CLI_PARADIGM.md` 为准，SDK/HTTP/WS/gRPC 段以各自规范为准，冲突不再以本文定义。
+- `contracts/sdk/profile.md`：共享 profile/凭据解析唯一契约（CLI、SDK、Runtime 共同遵守）；`CONFIG.md §5` 与 `SDK_PARADIGM.md §10` 只引用不复制。
+- `contracts/cli/`（规划/迁移资产目录）：`commands.yaml`、`commands.schema.json`、`traceability.yaml`、`profile-fixtures/`、`schemas/`、`architecture-exceptions.yaml`；落地后作为 CLI 机器可读枚举与门禁输入。
 
 ## 4. 开发与维护（`development/`）
 
@@ -88,6 +91,8 @@ logs/notes/       零散笔记（configue.txt）
 ```
 
 - [`logs/audits/SDK_CONVERGENCE_AUDIT.md`](logs/audits/SDK_CONVERGENCE_AUDIT.md)：SDK 收敛前审查与改造记录（历史，非规范）。
+- [`logs/audits/CLI_CONVERGENCE_AUDIT.md`](logs/audits/CLI_CONVERGENCE_AUDIT.md)：CLI 控制面现状审查与子 agent 审查记录（非规范）。
+- [`logs/plans/CLI_CONVERGENCE.md`](logs/plans/CLI_CONVERGENCE.md)：CLI 收敛迁移阶段、兼容矩阵、门禁实现与 DoD（非规范）。
 - [`logs/plans/INDUSTRIAL_ROADMAP.md`](logs/plans/INDUSTRIAL_ROADMAP.md)：工业化阶段路线（历史计划）。
 - [`logs/plans/NAMING.md`](logs/plans/NAMING.md)、[`logs/plans/MIGRATION-1D.md`](logs/plans/MIGRATION-1D.md)：命名与有状态迁移记录。
 - [`logs/fixes/SANDBOX_FIXES.md`](logs/fixes/SANDBOX_FIXES.md) 与 [`logs/fixes/loop/`](logs/fixes/loop/)：Sandbox 修复过程。
@@ -108,8 +113,9 @@ SDK 作者/多语言   → specs/SDK_PARADIGM.md + contracts/sdk/README.md
 App 接入协议      → specs/APP_ADAPTER_CONTRACT.md + guides/APP_ONBOARDING.md
 Runtime/Daemon    → specs/DAEMON_CONTRACT.md + guides/RUNTIME_ONBOARDING.md
 产品/架构         → specs/SCOPE.md + specs/ARCHITECTURE.md + specs/DESIGN.md
-配置/凭据         → specs/CONFIG.md + specs/SDK_PARADIGM.md §10
-CLI 使用          → reference/CLI_REFERENCE.md
+配置/凭据         → specs/CONFIG.md + contracts/sdk/profile.md + specs/SDK_PARADIGM.md §10
+CLI 规范/实现      → specs/CLI_PARADIGM.md + contracts/cli/（迁移后）+ cmd/levier
+CLI 使用参考       → reference/CLI_REFERENCE.md（派生，以 CLI_PARADIGM.md 为准）
 发布/贡献         → development/RELEASE.md + development/CODE_STYLE.md
 查历史            → logs/（非规范）
 ```

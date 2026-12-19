@@ -706,9 +706,10 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
 ## 10. Profile / 凭据 / 配置解析基线
 
 `contracts/sdk/profile.md` 是本节的规范性细则；Python 参考实现为
-`contracts/sdk/profile_resolution.py`，两份 vendored 副本
+`contracts/sdk/profile_resolution.py`，三份 vendored 副本
 （`sdk/python/src/levier_app/_profile_resolution.py`、
-`execution/runtime_sdk/src/levier_runtime/_profile_resolution.py`）必须与 canonical 逐字节一致
+`execution/runtime_sdk/src/levier_runtime/_profile_resolution.py`、
+`execution/mcp_runtime/src/levier_mcp_runtime/_profile_resolution.py`）必须与 canonical 逐字节一致
 （`scripts/sync_sdk_profile.py --check` 与契约测试强制）。其他语言必须实现同一规则：
 
 ### 10.1 Profile 路径与扁平解析
@@ -718,12 +719,16 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
   不读 XDG）；macOS 用 `~/Library/Application Support/levier/config.yaml`（不读 XDG）；
   其他平台 `XDG_CONFIG_HOME/levier/config.yaml` 否则 `~/.config/levier/config.yaml`。
 - 扁平 YAML 解析：逐行 strip；忽略空行/`#`/无 `:` 行；第一个 `:` 分割 key/value 并 strip；
-  两端同为单/双引号去一层；后出现覆盖同名 key；文件缺失/不可读返回空映射。
+  双引号按 JSON 字符串解码转义、单引号去一层并还原 `''`、非法引号行忽略；容忍 UTF-8 BOM/CRLF；
+  后出现覆盖同名 key；文件缺失/不可读/非 UTF-8 返回空映射。
+- 规范字段与写入格式、`runtime_name`（旧 `runtime` 只读兼容）规则以 `contracts/sdk/profile.md §2`
+  为准；本节不另行定义第二套格式。
 
 ### 10.2 App 凭据/server/MCP 优先级
 
-- 凭据路径：`LEVIER_APP_CREDENTIALS` → `LEVIER_CREDENTIALS` → 项目 `.levier.json.credentials`
-  → profile `credentials` → profile 目录 `<app_name>.json`（默认 app.json）；支持 `~`。
+- 凭据路径：显式 override（CLI `--credentials`/SDK 显式参数）→ `LEVIER_APP_CREDENTIALS` → `LEVIER_CREDENTIALS`
+  → 项目 `.levier.json.credentials` → profile `credentials` → profile 目录 `<app_name>.json`（默认 app.json）；
+  支持 `~`。
 - server：显式 override → `LEVIER_SERVER` → `LEVIER_APP_URL` → `LEVIER_URL` → 项目
   `.levier.json.server` → profile `server` → 凭据 `server` → `http://127.0.0.1:3520`；末尾去掉 `/`。
 - MCP refs：`LEVIER_APP_MCP_REFS` → 项目 `.levier.json.mcp_refs` → profile `mcp_refs`；
@@ -736,8 +741,12 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
   profile（`levier up`/`setup` 写入）推导本地默认：`middleware.address` 取
   `LEVIER_MIDDLEWARE_ADDRESS`/profile `middleware_address` 或 profile `server` 主机
   `host:3522`/`127.0.0.1:3522`；token 取 `LEVIER_RUNTIME_TOKEN`/profile `runtime_token`（仅
-  本地默认允许开发凭据 `change-me`）；runtime.name 取 `LEVIER_RUNTIME_NAME`/profile
-  `runtime_name`/`local`；instance_id 取 `LEVIER_RUNTIME_INSTANCE_ID` 或 `<name>-<host>-<pid>`。
+  本地默认允许开发凭据 `change-me`；这是 SDK Runtime 本地缺省配置的显式例外，CLI 控制面
+  与管理 token 不合成弱默认值）；runtime.name 取 `LEVIER_RUNTIME_NAME` → 项目
+  `.levier.json.runtime` → profile `runtime_name`（旧 profile `runtime` 只读兼容）→ `local`；
+  app 名称取显式 override → `LEVIER_APP_NAME` → 项目 `.levier.json.app_name` → profile
+  `app_name`（CLI 回退规则见 `CLI_PARADIGM.md`）；instance_id 取 `LEVIER_RUNTIME_INSTANCE_ID`
+  或 `<name>-<host>-<pid>`。
 - MCP socket：`LEVIER_MCP_RUNTIME_SOCKET` → profile `mcp_socket`。
 - 所有配置非法（缺 token、非法 store/path、非法 type/sandbox 区段、未知能力声明、
   `LEVIER_RUNTIME_CAPABILITIES` 设置等）必须抛 `ConfigError`（`code=CONFIG_ERROR`），不得静默降级。
@@ -778,7 +787,7 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
 |---|---|
 | 规范正文（本文件） | `docs/specs/SDK_PARADIGM.md` |
 | L1 模型/能力/操作 | `contracts/sdk/canonical-models.schema.json`、`capabilities.json`、`operations.json` |
-| profile 基线 | `contracts/sdk/profile.md`、`contracts/sdk/profile_resolution.py` + 两份 vendored 副本 |
+| profile 基线 | `contracts/sdk/profile.md`、`contracts/sdk/profile_resolution.py` + 三份 vendored 副本 |
 | 一致性 fixture | `contracts/sdk/conformance/{messages,capabilities,context_operations}.json`、`conformance/README.md` |
 | 协议源 | `proto/middleware/runtime/v1/runtime.proto`、`contracts/app-ws.schema.json`、`docs/api/openapi.yaml` |
 | 参考实现 | `sdk/python/src/levier_app/`、`sdk/levier/src/levier/`、`execution/runtime_sdk/src/levier_runtime/`（含 `testing.py`） |

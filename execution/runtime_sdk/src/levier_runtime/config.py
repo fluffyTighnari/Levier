@@ -26,6 +26,12 @@ class ConfigError(ValueError):
         return str(self)
 
 
+class MissingCredentialError(ConfigError):
+    """Raised when no required runtime credential is configured."""
+
+    code = "CREDENTIALS_ERROR"
+
+
 @dataclass(frozen=True)
 class MiddlewareConfig:
     """Levier RuntimeChannel connection settings."""
@@ -96,7 +102,11 @@ def load_runtime_config(
     use_profile_defaults = True
     config_dir: Path | None = None
     if configured and str(configured) != ".":
-        config_path = Path(configured)
+        config_path = (
+            configured.expanduser()
+            if isinstance(configured, Path)
+            else Path(str(configured)).expanduser()
+        )
         config_dir = config_path.resolve().parent
         label = str(config_path)
         try:
@@ -116,9 +126,22 @@ def load_runtime_config(
 
     _apply_env(data, env)
     if use_profile_defaults:
-        _apply_profile_defaults(data, env)
+        try:
+            _apply_profile_defaults(data, env)
+        except ConfigError:
+            raise
+        except ValueError as exc:
+            raise ConfigError(f"validate config defaults: {exc}") from exc
     try:
-        config = _parse_config(data, env, allow_local_defaults=use_profile_defaults)
+        config = _parse_config(
+            data,
+            env,
+            allow_local_defaults=use_profile_defaults,
+            base_dir=config_dir,
+            auth_token_file_from_env=bool(str(env.get("LEVIER_RUNTIME_TOKEN_FILE") or "").strip()),
+        )
+    except MissingCredentialError as exc:
+        raise MissingCredentialError(f"validate config {label}: {exc}") from exc
     except ConfigError as exc:
         raise ConfigError(f"validate config {label}: {exc}") from exc
     # A relative file-session path in runtime.yaml is relative to that file, not
@@ -140,9 +163,9 @@ def load_runtime_config(
 
 def _apply_profile_defaults(data: dict[str, Any], env: Mapping[str, str]) -> None:
     from .profile import (
+        bound_runtime_token,
         default_middleware_address,
         default_runtime_name,
-        default_runtime_token,
     )
 
     middleware = data.get("middleware")
@@ -153,7 +176,11 @@ def _apply_profile_defaults(data: dict[str, Any], env: Mapping[str, str]) -> Non
         address = default_middleware_address(environ=env) or "127.0.0.1:3522"
         middleware["address"] = address
     if not middleware.get("auth_token") and not middleware.get("auth_token_file"):
-        token = env.get("LEVIER_RUNTIME_TOKEN") or default_runtime_token(environ=env)
+        token = str(env.get("LEVIER_RUNTIME_TOKEN") or "").strip()
+        if not token:
+            # A profile runtime_token is bound to the profile gRPC target and
+            # must not be sent to a target the caller explicitly changed.
+            token = bound_runtime_token(str(middleware.get("address") or ""), environ=env)
         if token:
             middleware["auth_token"] = token
 
@@ -182,6 +209,8 @@ def _parse_config(
     env: Mapping[str, str],
     *,
     allow_local_defaults: bool = False,
+    base_dir: Path | None = None,
+    auth_token_file_from_env: bool = False,
 ) -> RuntimeConfig:
     _reject_unknown(data, {"middleware", "runtime", "logging"}, "top-level")
     middleware_data = _section(data, "middleware", required=True)
@@ -196,13 +225,18 @@ def _parse_config(
         raise ConfigError("middleware.address is required")
     auth_token = _string(middleware_data, "middleware.auth_token", "")
     auth_token_file = _string(middleware_data, "middleware.auth_token_file", "")
+    if auth_token_file:
+        token_path = Path(auth_token_file).expanduser()
+        if not token_path.is_absolute() and base_dir is not None and not auth_token_file_from_env:
+            token_path = base_dir / token_path
+        auth_token_file = str(token_path)
     if not auth_token and auth_token_file:
         auth_token = _read_secret_file(auth_token_file)
     if not auth_token and allow_local_defaults and _is_local_address(address):
         # The local Compose stack ships with this development credential.
         auth_token = env.get("LEVIER_RUNTIME_TOKEN") or "change-me"
     if not auth_token:
-        raise ConfigError(
+        raise MissingCredentialError(
             "middleware.auth_token or middleware.auth_token_file is required "
             "(or run `levier up`, which records the local runtime credential)"
         )
@@ -425,7 +459,7 @@ def _is_local_address(address: str) -> bool:
 
 def _read_secret_file(path: str) -> str:
     try:
-        return Path(path).read_text(encoding="utf-8").strip()
+        return Path(path).expanduser().read_text(encoding="utf-8").strip()
     except OSError as exc:
         raise ConfigError(f"read secret file {path}: {exc}") from exc
 

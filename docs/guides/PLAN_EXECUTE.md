@@ -20,23 +20,19 @@ repository `README.md`.
 Keep the provider key out of App and Runtime code:
 
 ```sh
-export LEVIER_ADMIN_TOKEN=admin-change-me
-export LEVIER_SECRET_DEEPSEEK_API_KEY=sk-...
-
-levier provider add \
+levier model connect \
   --name deepseek \
-  --adapter openai_compatible \
-  --base-url https://api.deepseek.com \
-  --default-model deepseek-flash \
+  --url https://api.deepseek.com \
+  --key sk-... \
+  --model deepseek-flash \
   --models deepseek-flash,deepseek-reasoner \
-  --secret-ref deepseek_api_key \
   --default
 ```
 
 Check it:
 
 ```sh
-levier provider check --name deepseek
+levier model check --name deepseek
 ```
 
 ## 3. Create the App

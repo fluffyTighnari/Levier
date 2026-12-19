@@ -1,49 +1,42 @@
-// Levier — daemon protocol conformance check.
+// Command mw-daemon-check is a thin compatibility wrapper around
+// `levier admin daemon check`.
 //
-// Connects as a RuntimeChannel daemon, accepts one TaskAssign, emits events,
-// then verifies cancel handling against a real Levier instance.
-//
-// Usage:
-//
-//	go run ./cmd/mw-daemon-check
-//	go run ./cmd/mw-daemon-check --grpc 127.0.0.1:3522 --http http://127.0.0.1:3520
+// Levier — cmd/mw-daemon-check
+// Copyright 2026 The Levier Authors.
 package main
 
 import (
-	"encoding/json"
-	"flag"
-	"fmt"
 	"os"
-	"time"
+	"strings"
 
-	"github.com/fluffyTighnari/levier/internal/runtime/daemoncheck"
+	"github.com/fluffyTighnari/levier/internal/cli/legacy"
 )
 
 func main() {
-	cfg := daemoncheck.Config{}
-	jsonOut := false
-	flag.StringVar(&cfg.GRPCAddr, "grpc", "127.0.0.1:3522", "Levier gRPC address")
-	flag.StringVar(&cfg.HTTPURL, "http", "http://127.0.0.1:3520", "Levier HTTP address")
-	flag.StringVar(&cfg.DaemonID, "daemon-id", "daemon-local-1", "pre-provisioned daemon id")
-	flag.StringVar(&cfg.Token, "token", "change-me", "daemon auth token")
-	flag.StringVar(&cfg.AdminToken, "admin-token", "admin-change-me", "admin token for app bootstrap")
-	flag.StringVar(&cfg.RuntimeName, "runtime", "echo1", "runtime name to advertise")
-	flag.DurationVar(&cfg.Timeout, "timeout", 30*time.Second, "per-step timeout")
-	flag.BoolVar(&jsonOut, "json", false, "print JSON result")
-	flag.Parse()
+	os.Exit(run(os.Args[1:]))
+}
 
-	checks, err := daemoncheck.Run(cfg)
-	result := map[string]any{"ok": err == nil, "checks": checks}
-	if err != nil {
-		result["error"] = err.Error()
+func translateArgs(args []string) []string {
+	mapped := []string{"admin", "daemon", "check"}
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		switch {
+		case arg == "--http":
+			if index+1 < len(args) {
+				index++
+				mapped = append(mapped, "--server", args[index])
+			} else {
+				mapped = append(mapped, "--server")
+			}
+		case strings.HasPrefix(arg, "--http="):
+			mapped = append(mapped, "--server="+strings.TrimPrefix(arg, "--http="))
+		default:
+			mapped = append(mapped, arg)
+		}
 	}
-	if jsonOut {
-		_ = json.NewEncoder(os.Stdout).Encode(result)
-	} else {
-		encoded, _ := json.MarshalIndent(result, "", "  ")
-		fmt.Println(string(encoded))
-	}
-	if err != nil {
-		os.Exit(1)
-	}
+	return mapped
+}
+
+func run(args []string) int {
+	return legacy.Forward(translateArgs(args))
 }

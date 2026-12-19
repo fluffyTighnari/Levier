@@ -6,6 +6,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +25,109 @@ log:
   level: "debug"
   format: "text"
 `
+
+func TestLoadResolvesRelativeSecretFilesFromConfigDirectory(t *testing.T) {
+	for _, entry := range os.Environ() {
+		name, value, found := strings.Cut(entry, "=")
+		if !found || (!strings.HasPrefix(name, "LEVIER_") && !strings.HasPrefix(name, "MIDDLEWARE_")) {
+			continue
+		}
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+		restoreName, restoreValue := name, value
+		t.Cleanup(func() { _ = os.Setenv(restoreName, restoreValue) })
+	}
+	dir := t.TempDir()
+	configDir := filepath.Join(dir, "cfg")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "admin.token"), []byte("admin-file-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "database.url"), []byte("postgres://u:p@localhost:5432/db?sslmode=disable\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(configDir, "levier.yaml")
+	content := `
+config_version: 1
+environment: development
+http:
+  admin_token_file: "admin.token"
+database:
+  url_file: "database.url"
+`
+	if err := os.WriteFile(configPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other")
+	if err := os.MkdirAll(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	previous, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(other); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(previous) }()
+	cfg, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.HTTP.AdminToken != "admin-file-token" {
+		t.Fatalf("admin token = %q", cfg.HTTP.AdminToken)
+	}
+	if cfg.Database.URL != "postgres://u:p@localhost:5432/db?sslmode=disable" {
+		t.Fatalf("database url = %q", cfg.Database.URL)
+	}
+}
+
+func TestLoadExpandsTildeForEnvFilesAndConfigPath(t *testing.T) {
+	for _, entry := range os.Environ() {
+		name, value, found := strings.Cut(entry, "=")
+		if !found || (!strings.HasPrefix(name, "LEVIER_") && !strings.HasPrefix(name, "MIDDLEWARE_")) {
+			continue
+		}
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+		restoreName, restoreValue := name, value
+		t.Cleanup(func() { _ = os.Setenv(restoreName, restoreValue) })
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := os.WriteFile(filepath.Join(home, "env-admin.token"), []byte("env-admin-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	content := "config_version: 1\nenvironment: development\nhttp:\n  addr: \":18080\"\ndatabase:\n  url: \"postgres://u:p@localhost:5432/db?sslmode=disable\"\n"
+	configDir := t.TempDir()
+	configPath := filepath.Join(configDir, "levier.yaml")
+	if err := os.WriteFile(configPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "levier-home.yaml"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LEVIER_HTTP_ADMIN_TOKEN_FILE", "~/env-admin.token")
+	cfg, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Load env tilde: %v", err)
+	}
+	if cfg.HTTP.AdminToken != "env-admin-token" {
+		t.Fatalf("admin token = %q", cfg.HTTP.AdminToken)
+	}
+	homeCfg, err := Load("~/levier-home.yaml")
+	if err != nil {
+		t.Fatalf("Load config tilde: %v", err)
+	}
+	if homeCfg.HTTP.AdminToken != "env-admin-token" {
+		t.Fatalf("home config admin token = %q", homeCfg.HTTP.AdminToken)
+	}
+}
 
 func TestParseDefaultsAndOverrides(t *testing.T) {
 	cfg, err := Parse([]byte(validYAML))

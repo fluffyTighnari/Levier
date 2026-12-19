@@ -192,6 +192,17 @@ class AppToolTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("levier-app", output.getvalue())
 
+    def test_app_cli_missing_credentials_exits_3(self) -> None:
+        from contextlib import redirect_stderr
+
+        error = StringIO()
+        with redirect_stderr(error):
+            code = LevierApp.run_cli(
+                argv=["--credentials", "/nonexistent/levier-credentials.json"]
+            )
+        self.assertEqual(code, 3)
+        self.assertIn("credentials error", error.getvalue())
+
     def test_app_exposes_run_operations(self) -> None:
         transport = FakeTransport(
             response({"providers": [{"name": "deepseek"}]}),
@@ -582,6 +593,27 @@ class AppToolTest(unittest.TestCase):
             item for item in ws.sent if item.get("type") == "local_tool_result"
         ]
         self.assertEqual(len(results), 1)
+
+    def test_run_maps_startup_errors_to_cli_exit_codes(self) -> None:
+        from levier_app import AppInactiveError, HTTPError, TransportError
+
+        cases = [
+            (HTTPError(401, "UNAUTHORIZED", "bad token"), 3),
+            (HTTPError(403, "FORBIDDEN", "forbidden"), 3),
+            (HTTPError(404, "NOT_FOUND", "missing"), 2),
+            (HTTPError(409, "CONFLICT", "conflict"), 5),
+            (HTTPError(502, "UPSTREAM", "bad gateway"), 4),
+            (HTTPError(200, "BAD_RESPONSE", "invalid JSON"), 4),
+            (HTTPError(500, "HTTP_ERROR", "upstream"), 4),
+            (AppInactiveError("inactive"), 5),
+            (TransportError("connection refused"), 4),
+        ]
+        for error, expected in cases:
+            with self.subTest(error=error):
+                app = self.app()
+                with patch.object(app, "_connect", side_effect=error):
+                    code = app.run(handle_signals=False)
+                self.assertEqual(code, expected)
 
     def test_error_hierarchy_has_canonical_fields(self) -> None:
         from levier_app import (

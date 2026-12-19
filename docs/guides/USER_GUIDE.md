@@ -794,7 +794,7 @@ levier selfcheck --deep
 levier app ...            显式凭据路径、轮换、底层诊断
 levier stack ...          已由 up/down/logs/ps 覆盖
 levier run submit ...     已由 run "prompt" 覆盖
-levier provider ...       已合并到 levier model
+levier model ...          模型 provider 的唯一管理入口（旧命令已移除）
 levier serve              运维直接启动控制面
 levier admin ...          运维入口
 ```

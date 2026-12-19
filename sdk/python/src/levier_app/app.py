@@ -618,12 +618,14 @@ class LevierApp:
         calls = 0
         last_activity = time.monotonic()
         backoff = reconnect_initial
+        connected_once = False
         try:
             while not self._stop_requested:
                 if ws is None:
                     try:
                         ws = self._connect()
                         self._active_ws = ws
+                        connected_once = True
                         last_activity = time.monotonic()
                         backoff = reconnect_initial
                         if self._stop_requested:
@@ -632,18 +634,16 @@ class LevierApp:
                             self._active_ws = None
                             return 0
                     except HTTPError as exc:
-                        if exc.status in (400, 401, 403, 404, 409):
-                            self.logger.error("app setup rejected: %s", exc)
-                            return 1
-                        self.logger.warning("connect failed: %s", exc)
-                        if self._sleep_backoff(backoff):
-                            return 0
-                        backoff = min(backoff * 2, reconnect_max)
-                        continue
+                        code = _http_error_exit_code(exc)
+                        self.logger.error("app setup rejected (%d): %s", code, exc)
+                        return code
                     except AppInactiveError as exc:
                         self.logger.error("app is not active: %s", exc)
-                        return 1
+                        return 5
                     except (TransportError, ProtocolError, OSError) as exc:
+                        if not connected_once:
+                            self.logger.error("initial connection failed: %s", exc)
+                            return 4
                         self.logger.warning("connect failed: %s", exc)
                         if self._sleep_backoff(backoff):
                             return 0
@@ -1243,3 +1243,32 @@ def _parse_mcp_refs(value: Sequence[str] | None) -> list[str] | None:
         if name and name not in result:
             result.append(name)
     return result or None
+
+
+def _http_error_exit_code(exc: HTTPError) -> int:
+    """Map HTTP failures to the shared CLI exit-code table (CLI-EXIT-002/003)."""
+    status = int(getattr(exc, "status", 0) or 0)
+    if status in (401, 403):
+        return 3
+    if status in (400, 404, 422):
+        return 2
+    if status in (409, 412):
+        return 5
+    if status == 429 or 500 <= status < 600:
+        return 4
+    code = str(getattr(exc, "code", "") or "").upper()
+    if code in {"BAD_RESPONSE", "HTTP_ERROR"}:
+        return 4
+    if code in {"AUTH_REQUIRED", "CREDENTIALS_ERROR", "UNAUTHORIZED", "FORBIDDEN"}:
+        return 3
+    if code in {"INVALID_ARGUMENT", "CONFIG_ERROR", "NOT_FOUND"}:
+        return 2
+    if code in {"CONFIRMATION_REQUIRED", "CONFLICT", "PRECONDITION_FAILED", "CANCELLED", "OPERATION_TIMEOUT"}:
+        return 5
+    if code in {"NETWORK_ERROR", "UPSTREAM_ERROR", "RATE_LIMITED", "REQUEST_TIMEOUT", "RESPONSE_TOO_LARGE"}:
+        return 4
+    if code in {"CHECK_FAILED", "CONFIG_VALIDATION_FAILED", "EXECUTION_FAILED", "INTERNAL"}:
+        return 1
+    if status < 400:
+        return 4
+    return 4 if 400 <= status < 500 else 1

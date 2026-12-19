@@ -57,7 +57,7 @@ class CredentialsTest(unittest.TestCase):
                 f"credentials: {home / 'credentials' / 'demo.json'}\n",
                 encoding="utf-8",
             )
-            with mock.patch.dict(os.environ, {"LEVIER_HOME": directory}):
+            with mock.patch.dict(os.environ, {"LEVIER_HOME": directory}, clear=True):
                 self.assertEqual(
                     default_credentials_path("demo"),
                     home / "credentials" / "demo.json",
@@ -73,6 +73,11 @@ class CredentialsTest(unittest.TestCase):
                     "http://levier.internal:3520",
                 )
 
+    def test_stat_permission_error_is_credentials_error(self) -> None:
+        with mock.patch.object(Path, "stat", side_effect=PermissionError("denied")):
+            with self.assertRaises(CredentialsError):
+                load_credentials("/protected/credentials.json")
+
     @unittest.skipIf(os.name == "nt", "POSIX mode bits are not enforced on Windows")
     def test_rejects_loose_permissions(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -82,6 +87,25 @@ class CredentialsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             os.chmod(path, 0o644)
+            with self.assertRaises(CredentialsError):
+                load_credentials(path)
+
+    def test_rejects_invalid_utf8_and_boolean_credential_version(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "app.json"
+            path.write_bytes(b"\xff\xfe\x00")
+            if os.name != "nt":
+                os.chmod(path, 0o600)
+            with self.assertRaises(CredentialsError) as raised:
+                load_credentials(path)
+            self.assertIn("read credentials", str(raised.exception))
+
+            path.write_text(
+                '{"app_id":"a","app_name":"n","api_key":"mw_x","credential_version":true}',
+                encoding="utf-8",
+            )
+            if os.name != "nt":
+                os.chmod(path, 0o600)
             with self.assertRaises(CredentialsError):
                 load_credentials(path)
 

@@ -65,7 +65,7 @@ def run_app(
     except CredentialsError as exc:
         print(f"credentials error: {exc}", file=sys.stderr)
         print("connect this project with: levier init", file=sys.stderr)
-        return 2
+        return 3
     if register is not None:
         register(app)
     return app.run(

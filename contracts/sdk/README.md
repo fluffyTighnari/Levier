@@ -16,7 +16,7 @@
 | `canonical-models.schema.json` | L1 规范模型（Error / ToolSpec / ToolCall / ToolResult / Message / ModelProfile / Timeouts / Event / SessionRef）的 JSON Schema |
 | `capabilities.json` | 能力词表：协议特性、执行能力、部署属性、Run 要求，以及依赖与约束 |
 | `operations.json` | 统一操作词表：规范操作名、侧别、等级（G0/G1/G2） |
-| `profile.md` + `profile_resolution.py` | 共享 profile / 项目配置 / 凭据解析规范与参考实现（Python 两份副本由同步脚本与契约测试锁定） |
+| `profile.md` + `profile_resolution.py` | 共享 profile / 项目配置 / 凭据解析规范与参考实现（Python 三份副本由同步脚本与契约测试锁定） |
 | `conformance/` | 语言无关一致性 fixture（消息规范化、能力准入、上下文/客户端操作） |
 
 ## 规则

@@ -102,6 +102,8 @@ def load_credentials(path: str | Path | None = None) -> Credentials:
         info = target.stat()
     except FileNotFoundError as exc:
         raise CredentialsError(f"credentials file not found: {target}") from exc
+    except OSError as exc:
+        raise CredentialsError(f"cannot access credentials file {target}: {exc.strerror or exc}") from exc
     if info.st_mode and stat.S_ISDIR(info.st_mode):
         raise CredentialsError(f"credentials path is a directory: {target}")
     if os.name != "nt" and stat.S_IMODE(info.st_mode) & 0o077:
@@ -109,7 +111,7 @@ def load_credentials(path: str | Path | None = None) -> Credentials:
 
     try:
         payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise CredentialsError(f"read credentials: {exc}") from exc
     if not isinstance(payload, dict):
         raise CredentialsError("credentials file must contain a JSON object")
@@ -129,7 +131,7 @@ def load_credentials(path: str | Path | None = None) -> Credentials:
         raise CredentialsError("credentials require api_key")
     if not all(isinstance(value, str) for value in (server, created_at, updated_at)):
         raise CredentialsError("credentials metadata must be strings")
-    if not isinstance(version, int) or version != DEFAULT_CREDENTIAL_VERSION:
+    if isinstance(version, bool) or not isinstance(version, int) or version != DEFAULT_CREDENTIAL_VERSION:
         raise CredentialsError(f"unsupported credential_version {version!r}")
     return Credentials(
         app_id=app_id,

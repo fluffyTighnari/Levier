@@ -4,8 +4,10 @@
 package selfcheck
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -89,6 +91,28 @@ type fakeDaemonSource struct{ connected int }
 
 func (f fakeDaemonSource) List() []connection.DaemonInfo {
 	return []connection.DaemonInfo{{Healthy: true, MaxConcurrentRuns: 1}}
+}
+
+func TestDeepMCPDialSupportsTCPEndpoint(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		reader := bufio.NewReader(conn)
+		_, _ = reader.ReadString('\n')
+		_, _ = conn.Write([]byte(`{"result":{"status":"ok"}}` + "\n"))
+	}()
+	r := &runner{opts: Options{MCPSocket: "tcp://" + listener.Addr().String(), Timeout: 2 * time.Second}}
+	if hop := r.checkDeepMCP(); hop.Status != StatusOK {
+		t.Fatalf("tcp mcp hop = %+v", hop)
+	}
 }
 
 func TestRunReportContainsOrderedHops(t *testing.T) {

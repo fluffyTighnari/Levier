@@ -19,7 +19,11 @@ jobs:
         with:
           go-version: "1.26.x"
           cache: true
-      - run: make lint   # fmt + vet + secrets + structure
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip pyyaml jsonschema
+      - run: make lint   # fmt + vet + secrets + structure + CLI static gates
       - run: make deps-check
       - run: make test
       - run: make build
@@ -113,6 +117,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -141,3 +149,21 @@ jobs:
       - run: PYTHONPATH=sdk/levier/src:sdk/python/src python -m unittest discover -s sdk/python/tests -v
       - run: PYTHONPATH=sdk/levier/src:sdk/python/src python -m unittest discover -s sdk/levier/tests -v
       - run: PYTHONPATH=sdk/levier/src:sdk/python/src python -m unittest discover -s examples/counter_agent/tests -v
+      - run: make cli-check
+
+  cli-wrappers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest tests.contract.cli.test_wrappers -v

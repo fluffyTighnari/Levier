@@ -102,15 +102,14 @@ class ContractGoldenTest(unittest.TestCase):
 
     def test_sdk_profile_resolution_is_synced_and_shared(self) -> None:
         root = Path(__file__).resolve().parents[2]
-        canonical = (root / "contracts" / "sdk" / "profile_resolution.py").read_text(
-            encoding="utf-8"
-        )
+        canonical = (root / "contracts" / "sdk" / "profile_resolution.py").read_bytes()
         for relative in (
             "sdk/python/src/levier_app/_profile_resolution.py",
             "execution/runtime_sdk/src/levier_runtime/_profile_resolution.py",
+            "execution/mcp_runtime/src/levier_mcp_runtime/_profile_resolution.py",
         ):
             self.assertEqual(
-                (root / relative).read_text(encoding="utf-8"),
+                (root / relative).read_bytes(),
                 canonical,
                 f"{relative} is out of sync with contracts/sdk/profile_resolution.py",
             )
@@ -171,6 +170,97 @@ class ContractGoldenTest(unittest.TestCase):
                     default_middleware_address(),
                     "profile-host:3522",
                 )
+
+    def test_sdk_profile_format_and_name_resolution(self) -> None:
+        from levier_app import _profile_resolution as app_profile
+        from levier_runtime import _profile_resolution as runtime_profile
+
+        parsed = runtime_profile.parse_flat_profile(
+            "\ufeffserver: \"http://x:3520\"\r\n"
+            "note: 'it''s ok'\r\n"
+            "empty: \"\"\r\n"
+            "bad: \"unterminated\r\n"
+            "runtime: legacy\r\n"
+        )
+        self.assertEqual(parsed["server"], "http://x:3520")
+        self.assertEqual(parsed["note"], "it's ok")
+        self.assertEqual(parsed["empty"], "")
+        self.assertNotIn("bad", parsed)
+        self.assertEqual(parsed["runtime"], "legacy")
+
+        self.assertEqual(
+            runtime_profile.resolve_runtime_name(
+                "flag",
+                environ={"LEVIER_RUNTIME_NAME": "env"},
+                project={"runtime": "proj"},
+                profile={"runtime_name": "prof"},
+            ),
+            "flag",
+        )
+        self.assertEqual(
+            runtime_profile.resolve_runtime_name(
+                "",
+                environ={"LEVIER_RUNTIME_NAME": "env"},
+                project={"runtime": "proj"},
+                profile={"runtime_name": "prof"},
+            ),
+            "env",
+        )
+        self.assertEqual(
+            runtime_profile.resolve_runtime_name(
+                "",
+                environ={},
+                project={"runtime": "proj"},
+                profile={"runtime_name": "prof"},
+            ),
+            "proj",
+        )
+        self.assertEqual(
+            runtime_profile.resolve_runtime_name(
+                "",
+                environ={},
+                project={},
+                profile={"runtime_name": "prof", "runtime": "legacy"},
+            ),
+            "prof",
+        )
+        self.assertEqual(
+            runtime_profile.resolve_runtime_name(
+                "",
+                environ={},
+                project={},
+                profile={"runtime": "legacy"},
+            ),
+            "legacy",
+        )
+        self.assertEqual(
+            app_profile.resolve_app_credentials_path(
+                "demo",
+                override="/override/creds.json",
+                environ={"LEVIER_CREDENTIALS": "/env/creds.json"},
+                project={"credentials": "/project/creds.json"},
+                profile={"credentials": "/profile/creds.json"},
+            ),
+            Path("/override/creds.json"),
+        )
+        self.assertEqual(
+            app_profile.resolve_app_name(
+                "",
+                environ={"LEVIER_APP_NAME": "env-app"},
+                project={"app_name": "project-app"},
+                profile={"app_name": "profile-app"},
+            ),
+            "env-app",
+        )
+        self.assertEqual(
+            app_profile.resolve_app_name(
+                "",
+                environ={},
+                project={"app_name": "project-app"},
+                profile={"app_name": "profile-app"},
+            ),
+            "project-app",
+        )
 
     def test_sdk_conformance_messages(self) -> None:
         from levier_app.http import _normalize_run_input

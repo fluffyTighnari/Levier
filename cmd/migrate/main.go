@@ -1,46 +1,31 @@
-// Command migrate applies the embedded PostgreSQL migrations.
+// Command migrate is a thin compatibility wrapper around `levier admin migrate up`.
 //
 // Levier — cmd/migrate
 // Copyright 2026 The Levier Authors.
 package main
 
 import (
-	"context"
-	"flag"
-	"log/slog"
 	"os"
 
-	"github.com/fluffyTighnari/levier/internal/platform/config"
-	"github.com/fluffyTighnari/levier/internal/platform/db"
+	"github.com/fluffyTighnari/levier/internal/cli/legacy"
 )
 
 func main() {
-	configPath := flag.String("config", "levier.example.yaml", "path to YAML configuration")
-	flag.Parse()
+	os.Exit(run(os.Args[1:]))
+}
 
-	cfg, err := config.Load(*configPath)
-	if err != nil {
-		slog.Error("load config failed", "config", *configPath, "err", err)
-		os.Exit(1)
+func translateArgs(args []string) []string {
+	mapped := []string{"admin", "migrate", "up"}
+	for _, arg := range args {
+		if arg == "-config" {
+			mapped = append(mapped, "--config")
+			continue
+		}
+		mapped = append(mapped, arg)
 	}
+	return mapped
+}
 
-	ctx := context.Background()
-	pool, err := db.Open(ctx, db.Config{
-		URL:            cfg.Database.URL,
-		MaxConns:       cfg.Database.MaxConns,
-		MinConns:       cfg.Database.MinConns,
-		ConnectTimeout: cfg.Database.ConnectTimeout.Std(),
-		HealthTimeout:  cfg.Database.HealthTimeout.Std(),
-	})
-	if err != nil {
-		slog.Error("connect database failed", "err", err)
-		os.Exit(1)
-	}
-	defer pool.Close()
-
-	if err := db.Migrate(ctx, pool); err != nil {
-		slog.Error("migrate database failed", "err", err)
-		os.Exit(1)
-	}
-	slog.Info("database migrations applied")
+func run(args []string) int {
+	return legacy.Forward(translateArgs(args))
 }

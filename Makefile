@@ -33,7 +33,7 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 CONSOLE_DIST := internal/console/dist
 CONSOLE_TAGS := $(if $(wildcard $(CONSOLE_DIST)/index.html),consoleembed,)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test assistant-sdk-reference assistant-sdk-reference-check image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test assistant-sdk-reference assistant-sdk-reference-check image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security cli-check
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -71,6 +71,23 @@ console-security:
 	LEVIER_ADMIN_TOKEN="$${LEVIER_ADMIN_TOKEN:-$$(sed -n 's/^LEVIER_ADMIN_TOKEN=//p' .env 2>/dev/null | tail -n1)}" \
 	$(PYTHON) tests/e2e/console_security.py
 
+# Offline CLI baseline gate (CLI-GATE-001/004/008/011 skeleton).
+# Prefer a Python interpreter that can import the gate's offline dependencies
+# (PyYAML + jsonschema); fall back to PYTHON for a clear import error otherwise.
+PYTHON_WITH_CLI_DEPS := $(shell sh -c 'for candidate in "$(PYTHON)" python python3; do "$$candidate" -c "import yaml, jsonschema" >/dev/null 2>&1 && { printf "%s\n" "$$candidate"; exit 0; }; done')
+CLI_PYTHON := $(if $(strip $(PYTHON_WITH_CLI_DEPS)),$(PYTHON_WITH_CLI_DEPS),$(PYTHON))
+cli-check:
+	$(CLI_PYTHON) scripts/gen_cli_registry.py --check
+	$(CLI_PYTHON) scripts/cli_check.py
+	$(CLI_PYTHON) scripts/sync_sdk_profile.py --check
+	$(CLI_PYTHON) -m unittest tests.contract.cli.test_cli_baseline tests.contract.cli.test_wrappers -v
+	$(GO) test ./internal/cli/... ./cmd/... ./internal/platform/config ./internal/runner
+	$(GO) vet ./internal/cli/... ./cmd/...
+	PYTHONPATH="execution/runtime_sdk/src" $(PYTHON) -m unittest execution.runtime_sdk.tests.test_cli execution.runtime_sdk.tests.test_config execution.runtime_sdk.tests.test_profile -v
+	PYTHONPATH="execution/runtime_sdk/src$(PYTHONPATH_SEP)execution/langgraph_runtime/src" $(PYTHON) -m unittest execution.langgraph_runtime.tests.test_cli -v
+	PYTHONPATH="execution/mcp_runtime/src" $(MCP_PYTHON) -m unittest execution.mcp_runtime.tests.test_cli -v
+	PYTHONPATH="sdk/python/src" $(PYTHON) -m unittest sdk.python.tests.test_app sdk.python.tests.test_credentials -v
+
 console-dev:
 	cd console && $(NPM) run dev
 
@@ -99,7 +116,12 @@ test:
 test-postgres:
 	LEVIER_TEST_POSTGRES=1 $(GO) test ./...
 
-lint: fmt-check vet secrets-check structure-check scripts-check assistant-sdk-reference-check
+lint: fmt-check vet secrets-check structure-check scripts-check assistant-sdk-reference-check cli-lint
+
+cli-lint:
+	$(CLI_PYTHON) scripts/gen_cli_registry.py --check
+	$(CLI_PYTHON) scripts/cli_check.py
+	$(CLI_PYTHON) scripts/sync_sdk_profile.py --check
 
 fmt-check:
 	@files="$$(gofmt -l $(GO_FILES))"; \
@@ -117,7 +139,7 @@ run:
 	$(GO) run ./cmd/levier serve
 
 migrate:
-	$(GO) run ./cmd/migrate -config levier.example.yaml
+	$(GO) run ./cmd/levier admin migrate up -config levier.example.yaml
 
 clean:
 	rm -rf $(BIN_DIR)

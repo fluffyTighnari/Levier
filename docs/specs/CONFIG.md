@@ -183,9 +183,9 @@ profile 路径/优先级详见 `contracts/sdk/profile.md` 与 SDK 规范 §10。
 
 路径：`LEVIER_HOME/config.yaml` → 平台默认位置（Windows `%APPDATA%/levier/config.yaml`；
 macOS `~/Library/Application Support/levier/config.yaml`；其他 `$XDG_CONFIG_HOME/levier/config.yaml`
-或 `~/.config/levier/config.yaml`）。扁平 YAML 键（见 Go `cmd/levier/profile.go`）可包含：
-`server`、`admin_token`、`credentials`、`app_name`、`mcp_refs`、`runtime`、`runtime_token`、
-`middleware_address`、`runtime_config`、`mcp_socket`、`control_config`、`stack_file`。
+或 `~/.config/levier/config.yaml`）。共享 profile 的字段/格式/解析与优先级唯一细则见
+`contracts/sdk/profile.md`（含 canonical `runtime_name` 与旧 `runtime` 读取兼容）；
+`docs/specs/CLI_PARADIGM.md §7` 只补充 CLI 专用 token 解析与秘密边界，不复制本契约。
 `levier setup`/`levier up` 维护该 profile；SDK 只读不写（除授权保存凭据工具）。
 
 ### 5.2 项目 `.levier.json`
@@ -210,8 +210,8 @@ macOS `~/Library/Application Support/levier/config.yaml`；其他 `$XDG_CONFIG_H
 ```
 
 - 权限在 POSIX 必须为 0600（校验 group/world 位）；key 只在创建/轮换时返回一次，DB 存 hash。
-- 选择优先级：`LEVIER_APP_CREDENTIALS` > `LEVIER_CREDENTIALS` > 项目 `.levier.json.credentials` >
-  profile `credentials` > profile 目录 `<app_name>.json`。
+- 选择优先级：显式 `--credentials`/SDK 显式 override > `LEVIER_APP_CREDENTIALS` > `LEVIER_CREDENTIALS` > 项目
+  `.levier.json.credentials` > profile `credentials` > profile 目录 `<app_name>.json`。
 - server 优先级：显式 override > `LEVIER_SERVER` > `LEVIER_APP_URL` > `LEVIER_URL` > 项目
   `.levier.json.server` > profile `server` > 凭据 `server` > `http://127.0.0.1:3520`（去尾 `/`）。
 - MCP refs：`LEVIER_APP_MCP_REFS` > 项目 `mcp_refs` > profile `mcp_refs`（逗号分割）。

@@ -8,7 +8,7 @@
 
 ```text
 cmd/ + internal/      Go 控制面、CLI、Console 代理、Runner
-contracts/            App HTTP/WS 契约、SDK 语言无关基准（contracts/sdk/）
+contracts/            App HTTP/WS 契约、SDK 语言无关基准（contracts/sdk/）、CLI 命令注册表与基准（contracts/cli/）
 proto/ + gen/         RuntimeChannel gRPC 契约与生成物
 sdk/                  Python App SDK 包（sdk/python、sdk/levier）
 execution/            执行侧：runtime_sdk、agent_core、react_runtime、echo_runtime、
@@ -25,7 +25,9 @@ docs/                 文档（见 README.md 目录说明）
 
 | 目录 | 是什么 | 入口 | 测试 |
 |---|---|---|---|
-| `cmd/levier` | CLI 与进程入口（serve/console/runner/up/run/...） | `bin/levier` | `go test ./cmd/...` |
+| `cmd/levier` | CLI 与进程入口（serve/console/runner/up/run/...）；迁移后为薄入口，业务/内核进入 `internal/cli/` | `internal/cli.Run` | `go test ./cmd/...`、`make cli-check` |
+| `contracts/sdk` | 共享 profile/凭据/解析/一致性契约（`profile.md`、`profile_resolution.py`） | `contracts/sdk/README.md` | `tests/contract` |
+| `contracts/cli` | CLI 命令注册表、schema、traceability、profile fixtures、架构例外（迁移首批资产） | `contracts/cli/commands.yaml`、`commands.schema.json` | `tests/contract/cli`、`make cli-check` |
 | `internal/` | 控制面实现 | 由 `cmd/levier` 装配 | `go test ./...` |
 | `contracts/` | App HTTP/WS 契约 + SDK 基准 | `contracts/sdk/README.md`、`contracts/app-ws.schema.json`、`docs/api/openapi.yaml` | `tests/contract/test_contract.py` |
 | `public/` | 对外 schema/示例 | `public/app-adapter/v1/`、`public/service-*/v1/` | 结构检查 |
@@ -64,7 +66,9 @@ docs/                 文档（见 README.md 目录说明）
 | Sandbox/常驻容器 Runtime | `internal/runtime/sandbox/`、`internal/contract/roles/`、`levier.example.yaml` |
 | MCP 连接/会话 | `execution/mcp_runtime/` + `docs/specs/MCP.md` |
 | Agent Core 契约/循环 | `execution/agent_core/` + `docs/specs/AGENT_CORE_CONTRACT.md` |
-| CLI 使用/参数 | `cmd/levier/` + `docs/reference/CLI_REFERENCE.md` |
+| CLI 规范/命令表面/解析/输出/退出码/包装器 | `docs/specs/CLI_PARADIGM.md` + `contracts/cli/`；共享 profile 解析以 `contracts/sdk/profile.md` 为准 |
+| CLI 使用参考（派生） | `docs/reference/CLI_REFERENCE.md`（不作为规范来源） |
+| CLI 实现 | 迁移后 `internal/cli/`（共享内核）+ `cmd/levier`（薄入口）；迁移前见 `cmd/levier/` |
 | 运维/发布/安装 | `docs/guides/LIFECYCLE.md`、`docs/guides/RUNTIME_OPS.md`、`docs/development/RELEASE.md`、`docs/guides/INSTALL.md` |
 | 历史/计划/修复记录 | `docs/logs/`（非规范） |
 
@@ -96,6 +100,12 @@ execution/runtime_sdk → 核心不依赖 L3 helper（llm/react/tools/mcp）
 过程/计划/修复 → docs/logs/（不得放入 specs/）
 架构决策       → docs/adr/（新增 ADR，不覆盖历史）
 http 契约       → docs/api/openapi.yaml（路径保持稳定，被 console 与 Go 测试引用）
+CLI 规范/实现   → 先改 docs/specs/CLI_PARADIGM.md 与 contracts/cli/ schema，再改实现/派生文档/测试；
+                  任何命令/flag/输出/退出码/确认/包装变更不得只改代码或 reference 文档
 ```
 
 依赖与结构自动检查见 `tests/checks/` 与 Makefile。
+
+CLI 规范/审计/计划：[`docs/specs/CLI_PARADIGM.md`](specs/CLI_PARADIGM.md)、
+[`docs/logs/audits/CLI_CONVERGENCE_AUDIT.md`](logs/audits/CLI_CONVERGENCE_AUDIT.md)、
+[`docs/logs/plans/CLI_CONVERGENCE.md`](logs/plans/CLI_CONVERGENCE.md)。

@@ -84,7 +84,7 @@ class CLITest(unittest.TestCase):
         error = StringIO()
         with redirect_stderr(error):
             code = main(["--config", "/nonexistent/config.yaml", "--check"])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("levier-react-runtime config error", error.getvalue())
 
 

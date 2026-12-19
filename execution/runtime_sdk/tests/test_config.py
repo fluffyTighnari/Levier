@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from levier_runtime.config import ConfigError, load_runtime_config
 
@@ -25,6 +27,11 @@ logging:
 
 
 class ConfigTest(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = mock.patch.dict(os.environ, {}, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def write(self, content: str) -> Path:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -171,6 +178,51 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.runtime_name, "demo")
         self.assertEqual(config.instance_id, "runtime-demo")
         self.assertEqual(config.max_concurrent_runs, 2)
+
+    def test_relative_auth_token_file_resolves_from_config_dir(self) -> None:
+        import os
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        config_dir = Path(directory.name) / "cfg"
+        config_dir.mkdir()
+        (config_dir / "runtime.token").write_text("file-token\n", encoding="utf-8")
+        config_path = config_dir / "runtime.yaml"
+        config_path.write_text(
+            'middleware:\n  address: "127.0.0.1:3522"\n  auth_token_file: "runtime.token"\n'
+            'runtime:\n  name: "demo"\n  instance_id: "demo-1"\n',
+            encoding="utf-8",
+        )
+        other = Path(directory.name) / "other"
+        other.mkdir()
+        previous = os.getcwd()
+        os.chdir(other)
+        try:
+            config = load_runtime_config(config_path)
+        finally:
+            os.chdir(previous)
+        self.assertEqual(config.middleware.auth_token, "file-token")
+        self.assertEqual(
+            Path(config.middleware.auth_token_file),
+            (config_dir / "runtime.token").resolve(),
+        )
+
+    def test_tilde_config_path_expands(self) -> None:
+        import os
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            config_dir = home / "cfg"
+            config_dir.mkdir()
+            (config_dir / "runtime.yaml").write_text(VALID, encoding="utf-8")
+            with mock.patch.dict(
+                os.environ,
+                {"HOME": directory, "USERPROFILE": directory},
+                clear=True,
+            ):
+                config = load_runtime_config("~/cfg/runtime.yaml")
+            self.assertEqual(config.runtime_name, "echo1")
 
     def test_requires_instance_id(self) -> None:
         content = VALID.replace('  instance_id: "echo-local-1"\n', "")

@@ -1,105 +1,217 @@
-# Levier - thin Windows source-checkout wrapper around the Levier CLI.
+# Levier — thin Windows source-checkout wrapper around the Levier CLI.
 #
-# All stack behavior lives in `levier up/down/...`. This script only locates
-# (or builds) the local CLI and forwards the legacy start-script flags.
+# Only locates/builds bin\levier.exe, translates legacy start-script arguments
+# (docs/specs/CLI_PARADIGM.md §10 CLI-WRAP-004), and forwards stdio/exit code.
+# All defaults, validation, confirmation and business behavior live in CLI.
 # Copyright 2026 The Levier Authors.
-
-param(
-    [Parameter(Position = 0)]
-    [ValidateSet("up", "down", "status", "ps", "logs", "reset", "help")]
-    [string]$Command = "up",
-
-    [switch]$DryRun,
-    [switch]$NoOpen,
-    [switch]$Build,
-    [switch]$NoBuild,
-
-    [ValidateSet("containers", "host")]
-    [string]$Mode = "containers",
-
-    [string]$RunnerConfig = "runner.yaml",
-    [switch]$Demo,
-    [switch]$All,
-
-    [Alias("Profile")]
-    [string]$ComposeProfile = "",
-
-    [string]$EnvFile = "",
-    [int]$Timeout = 180,
-    [switch]$AllowWeakSecrets,
-    [switch]$Volumes,
-    [switch]$Yes,
-    [switch]$Follow,
-
-    [Alias("h")]
-    [switch]$Help,
-
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$Remaining
-)
-
 $ErrorActionPreference = "Stop"
-$script:VerboseOutput = $PSBoundParameters.ContainsKey("Verbose")
+
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
-Set-Location -LiteralPath $Root
 
-$ComposeFile = if ($env:LEVIER_COMPOSE_FILE) { $env:LEVIER_COMPOSE_FILE } else { "docker-compose.yml" }
-if (-not $PSBoundParameters.ContainsKey("EnvFile") -or -not $EnvFile) {
-    $EnvFile = if ($env:LEVIER_ENV_FILE) { $env:LEVIER_ENV_FILE } else { ".env" }
-}
-if (-not $PSBoundParameters.ContainsKey("RunnerConfig")) {
-    $RunnerConfig = if ($env:LEVIER_RUNNER_CONFIG) { $env:LEVIER_RUNNER_CONFIG } else { "runner.yaml" }
-}
-$script:LevierBin = $null
-
-function Write-Info([string]$Message) {
-    Write-Host $Message
-}
-
-function Fail([string]$Message) {
-    Write-Host "Error: $Message" -ForegroundColor Red
-    exit 1
-}
-
-function Show-Help {
-    $text = @"
-Levier start (source checkout wrapper)
+function Show-Usage {
+    @"
+Levier start (thin source-checkout wrapper)
 
 Usage:
   .\start.ps1 [up|down|status|ps|logs|reset] [options]
 
 Commands:
-  up                  Start the stack (default); runs levier up
-  down                Stop compose services and the host runner
-  status              Show control-plane status; runs levier status
-  ps                  Show compose service status; runs levier ps
-  logs [service...]   Show recent logs; -Follow to stream
-  reset               Stop and remove database/volume state (requires -Yes)
-  help                Show this help
+  up          Start the stack (default); forwards to levier up
+  down        Stop the stack; forwards to levier down
+  status      Show control-plane status; forwards to levier status
+  ps          Show compose service status; forwards to levier ps
+  logs [svc]  Show logs; forwards to levier logs
+  reset       Remove volumes; forwards to levier down --volumes (confirmation handled by levier)
+  help        Show this help
 
-Options:
-  -DryRun             Print planned actions without changing state
-  -NoOpen             Do not open the console in a browser
-  -Build              Force image rebuild
-  -NoBuild            Never build images
-  -Mode MODE          containers (default) or host
-  -RunnerConfig PATH  Host runner YAML (default: runner.yaml)
-  -Demo               Initialize counter-agent credentials and start the agent
-  -All                Also initialize and start the example App
-  -ComposeProfile P   Compose profile; repeat or comma-separate
-  -EnvFile PATH       Environment file (default: .env)
-  -Timeout SECONDS    Readiness timeout (default: 180)
-  -AllowWeakSecrets   Allow development placeholder tokens
-  -Volumes            With down/reset, remove named volumes
-  -Yes                Confirm destructive actions
-  -Follow             Follow logs
-  -Verbose            Print the delegated levier command
-  -Help               Show this help
+Options (only translated; no wrapper defaults):
+  -DryRun, -NoOpen, -Build, -NoBuild, -Mode M, -RunnerConfig P,
+  -Demo, -All, -Profile P, -EnvFile P, -Timeout D (up only),
+  -AllowWeakSecrets, -Volumes (down/reset), -Yes (down/reset), -Follow (logs),
+  -Verbose, -File P
+  Both -Flag and --flag forms are accepted; value options also accept --flag=value.
 
-All options are forwarded to levier; see `levier help`, `levier up --help`,
-and `levier down --help`.
+See `levier help` and `levier up --help` for CLI options.
 "@
-    Write-Host $text
+}
+
+function Fail-Usage([string]$Message) {
+    [Console]::Error.WriteLine("start: $Message")
+    [Console]::Error.WriteLine("")
+    [Console]::Error.WriteLine((Show-Usage))
+    exit 2
+}
+
+$Command = ""
+$DryRun = $false; $NoOpen = $false; $Build = $false; $NoBuild = $false
+$Demo = $false; $All = $false; $AllowWeak = $false
+$Volumes = $false; $Yes = $false; $Follow = $false; $Verbose = $false
+$Mode = ""; $RunnerConfig = ""; $ProfileNames = @(); $EnvFile = ""; $Timeout = ""
+$File = ""
+$LogServices = @()
+
+$script:index = 0
+$script:cliArgs = @($args)
+
+function Next-Value([string]$FlagName, $InlineValue, [bool]$HasInline) {
+    if ($HasInline) {
+        $value = [string]$InlineValue
+    } else {
+        if ($script:index + 1 -ge $script:cliArgs.Count) { Fail-Usage "$FlagName requires a value" }
+        $script:index++
+        $value = [string]$script:cliArgs[$script:index]
+    }
+    if ([string]::IsNullOrEmpty($value)) { Fail-Usage "$FlagName requires a non-empty value" }
+    return $value
+}
+
+function Switch-Value([string]$Raw, $InlineValue, [bool]$HasInline) {
+    if (-not $HasInline) { return $true }
+    switch (([string]$InlineValue).ToLowerInvariant()) {
+        "true" { return $true }
+        "false" { return $false }
+        default { Fail-Usage "invalid boolean value for ${Raw}: $InlineValue (use true or false)" }
+    }
+}
+
+while ($script:index -lt $script:cliArgs.Count) {
+    $raw = [string]$script:cliArgs[$script:index]
+    $inline = $null
+    $hasInline = $false
+    if ($raw -match '^(?:--?)([A-Za-z][A-Za-z0-9-]*)[:=](.*)$') {
+        $name = $Matches[1].ToLowerInvariant()
+        $inline = $Matches[2]
+        $hasInline = $true
+    } elseif ($raw -match '^(?:--?)([A-Za-z][A-Za-z0-9-]*)$') {
+        $name = $Matches[1].ToLowerInvariant()
+    } else {
+        $name = ""
+    }
+
+    if ($raw -eq "--") {
+        $script:index++
+        while ($script:index -lt $script:cliArgs.Count) {
+            $item = [string]$script:cliArgs[$script:index]
+            if ($Command -eq "logs") { $LogServices += $item } else { Fail-Usage "unexpected argument after --: $item" }
+            $script:index++
+        }
+        continue
+    } elseif ($name -in @("h", "help")) {
+        if ($hasInline) { Fail-Usage "unknown option: $raw" }
+        $Command = "help"
+    }
+    elseif ($name -in @("dryrun", "dry-run")) { $DryRun = Switch-Value $raw $inline $hasInline }
+    elseif ($name -in @("noopen", "no-open")) { $NoOpen = Switch-Value $raw $inline $hasInline }
+    elseif ($name -eq "build") { $Build = Switch-Value $raw $inline $hasInline }
+    elseif ($name -in @("nobuild", "no-build")) { $NoBuild = Switch-Value $raw $inline $hasInline }
+    elseif ($name -eq "demo") { $Demo = Switch-Value $raw $inline $hasInline }
+    elseif ($name -eq "all") { $All = Switch-Value $raw $inline $hasInline }
+    elseif ($name -in @("allowweaksecrets", "allow-weak-secrets")) { $AllowWeak = Switch-Value $raw $inline $hasInline }
+    elseif ($name -eq "volumes") { $Volumes = Switch-Value $raw $inline $hasInline }
+    elseif ($name -in @("yes", "y")) { $Yes = Switch-Value $raw $inline $hasInline }
+    elseif ($name -in @("follow", "f")) { $Follow = Switch-Value $raw $inline $hasInline }
+    elseif ($name -in @("verbose", "v")) { $Verbose = Switch-Value $raw $inline $hasInline }
+    elseif ($name -eq "mode") { $Mode = Next-Value $raw $inline $hasInline }
+    elseif ($name -in @("runnerconfig", "runner-config")) { $RunnerConfig = Next-Value $raw $inline $hasInline }
+    elseif ($name -eq "profile") { $ProfileNames += (Next-Value $raw $inline $hasInline) }
+    elseif ($name -in @("envfile", "env-file")) { $EnvFile = Next-Value $raw $inline $hasInline }
+    elseif ($name -eq "timeout") { $Timeout = Next-Value $raw $inline $hasInline }
+    elseif ($name -eq "file") { $File = Next-Value $raw $inline $hasInline }
+    elseif ($name -ne "") {
+        Fail-Usage "unknown option: $raw"
+    } elseif ($raw.StartsWith("-")) {
+        Fail-Usage "unknown option: $raw"
+    } elseif ($raw -match '^(up|down|status|ps|logs|reset|help)$') {
+        if ([string]::IsNullOrEmpty($Command)) { $Command = $raw }
+        elseif ($Command -eq "logs") { $LogServices += $raw }
+        else { Fail-Usage "unexpected argument: $raw" }
+    } elseif ($raw -ne "--") {
+        if ($Command -eq "logs") { $LogServices += $raw }
+        else { Fail-Usage "unexpected argument: $raw" }
+    }
+    $script:index++
+}
+
+if ([string]::IsNullOrEmpty($Command)) { $Command = "up" }
+if ($Command -eq "help") { Write-Host (Show-Usage); exit 0 }
+
+if ($Command -ne "up") {
+    if ($NoOpen) { Fail-Usage "-NoOpen is only valid for up" }
+    if ($Build) { Fail-Usage "-Build is only valid for up" }
+    if ($NoBuild) { Fail-Usage "-NoBuild is only valid for up" }
+    if ($Mode) { Fail-Usage "-Mode is only valid for up" }
+    if ($RunnerConfig) { Fail-Usage "-RunnerConfig is only valid for up" }
+    if ($Demo) { Fail-Usage "-Demo is only valid for up" }
+    if ($All) { Fail-Usage "-All is only valid for up" }
+    if ($ProfileNames.Count -gt 0) { Fail-Usage "-Profile is only valid for up" }
+    if ($Timeout) { Fail-Usage "-Timeout is only valid for up" }
+    if ($AllowWeak) { Fail-Usage "-AllowWeakSecrets is only valid for up" }
+}
+if ($Command -notin @("down", "reset")) {
+    if ($Volumes) { Fail-Usage "-Volumes is only valid for down/reset" }
+    if ($Yes) { Fail-Usage "-Yes is only valid for down/reset" }
+}
+if ($Command -ne "logs") {
+    if ($Follow) { Fail-Usage "-Follow is only valid for logs" }
+    if ($LogServices.Count -gt 0) { Fail-Usage "log service names require the logs command" }
+}
+if ($Command -eq "status" -and ($File -or $EnvFile)) {
+    Fail-Usage "-File/-EnvFile are not valid for status"
+}
+if ($Command -eq "status" -and $DryRun) {
+    Fail-Usage "-DryRun is not supported by status"
+}
+
+# reset is exactly `down --volumes`; keep all down options translated.
+if ($Command -eq "reset") {
+    $Command = "down"
+    $Volumes = $true
+}
+
+$LevierArgs = [System.Collections.Generic.List[string]]::new()
+$LevierArgs.Add($Command)
+switch ($Command) {
+    "up" {
+        if ($File) { $LevierArgs.Add("--file"); $LevierArgs.Add($File) }
+        if ($EnvFile) { $LevierArgs.Add("--env-file"); $LevierArgs.Add($EnvFile) }
+        if ($ProfileNames.Count -gt 0) { $LevierArgs.Add("--profile"); $LevierArgs.Add(($ProfileNames -join ",")) }
+        if ($Mode) { $LevierArgs.Add("--mode"); $LevierArgs.Add($Mode) }
+        if ($RunnerConfig) { $LevierArgs.Add("--runner-config"); $LevierArgs.Add($RunnerConfig) }
+        if ($Timeout) {
+            $timeoutValue = $Timeout
+            if ($timeoutValue -match '^\d+$') { $timeoutValue = "${timeoutValue}s" }
+            $LevierArgs.Add("--timeout"); $LevierArgs.Add($timeoutValue)
+        }
+        if ($DryRun) { $LevierArgs.Add("--dry-run") }
+        if ($NoOpen) { $LevierArgs.Add("--no-open") }
+        if ($Build) { $LevierArgs.Add("--build") }
+        if ($NoBuild) { $LevierArgs.Add("--no-build") }
+        if ($Demo) { $LevierArgs.Add("--demo") }
+        if ($All) { $LevierArgs.Add("--all") }
+        if ($AllowWeak) { $LevierArgs.Add("--allow-weak-secrets") }
+    }
+    "down" {
+        if ($File) { $LevierArgs.Add("--file"); $LevierArgs.Add($File) }
+        if ($EnvFile) { $LevierArgs.Add("--env-file"); $LevierArgs.Add($EnvFile) }
+        if ($DryRun) { $LevierArgs.Add("--dry-run") }
+        if ($Volumes) { $LevierArgs.Add("--volumes") }
+        if ($Yes) { $LevierArgs.Add("--yes") }
+    }
+    "ps" {
+        if ($File) { $LevierArgs.Add("--file"); $LevierArgs.Add($File) }
+        if ($EnvFile) { $LevierArgs.Add("--env-file"); $LevierArgs.Add($EnvFile) }
+        if ($DryRun) { $LevierArgs.Add("--dry-run") }
+    }
+    "logs" {
+        if ($File) { $LevierArgs.Add("--file"); $LevierArgs.Add($File) }
+        if ($EnvFile) { $LevierArgs.Add("--env-file"); $LevierArgs.Add($EnvFile) }
+        if ($DryRun) { $LevierArgs.Add("--dry-run") }
+        if ($Follow) { $LevierArgs.Add("--follow") }
+        if ($LogServices.Count -gt 0) {
+            $LevierArgs.Add("--")
+            foreach ($service in $LogServices) { $LevierArgs.Add($service) }
+        }
+    }
 }
 
 function Resolve-Levier {
@@ -108,131 +220,72 @@ function Resolve-Levier {
         (Join-Path $Root "bin\levier")
     )
     foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            $script:LevierBin = $candidate
-            return
-        }
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
     }
     if (Get-Command go -ErrorAction SilentlyContinue) {
         if ($DryRun) {
-            return
+            # A dry-run must not mutate the checkout by creating bin\levier.exe;
+            # fall back to `go run` without producing a build artifact.
+            return ""
         }
         $candidate = Join-Path $Root "bin\levier.exe"
         New-Item -ItemType Directory -Force -Path (Join-Path $Root "bin") | Out-Null
-        & go build -o $candidate ./cmd/levier
+        Push-Location -LiteralPath $Root
+        try {
+            & go build -o $candidate ./cmd/levier
+        } finally {
+            Pop-Location
+        }
         if ($LASTEXITCODE -ne 0) {
-            Fail "failed to build $candidate"
+            [Console]::Error.WriteLine("start: failed to build $candidate")
+            exit 1
         }
-        $script:LevierBin = $candidate
-        if ($script:VerboseOutput) {
-            Write-Info "+ built $candidate"
+        return $candidate
+    }
+    $cmd = Get-Command levier -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    [Console]::Error.WriteLine("start: levier CLI not found; install levier or install Go to build ./cmd/levier")
+    exit 1
+}
+
+function Format-VerboseCommand($Arguments) {
+    $display = [System.Collections.Generic.List[string]]::new()
+    $display.Add("levier")
+    $redactNext = $false
+    foreach ($item in $Arguments) {
+        $text = [string]$item
+        if ($redactNext) {
+            $display.Add("'***'")
+            $redactNext = $false
+            continue
         }
-        return
-    }
-    $command = Get-Command levier -ErrorAction SilentlyContinue
-    if ($command) {
-        $script:LevierBin = $command.Source
-        return
-    }
-    Fail "levier CLI not found; install levier or install Go to build ./cmd/levier"
-}
-
-function Invoke-Levier {
-    param([string[]]$Arguments)
-    if ($script:VerboseOutput) {
-        Write-Host ("+ levier " + ($Arguments -join " ")) -ForegroundColor DarkGray
-    }
-    if ($script:LevierBin) {
-        & $script:LevierBin @Arguments
-    } else {
-        & go run ./cmd/levier @Arguments
-    }
-    exit $LASTEXITCODE
-}
-
-function Add-OptionalEnvFile {
-    param([string[]]$Arguments)
-    if ((Test-Path -LiteralPath $EnvFile -PathType Leaf) -or $env:LEVIER_ENV_FILE) {
-        return $Arguments + @("--env-file", $EnvFile)
-    }
-    return $Arguments
-}
-
-function Invoke-Up {
-    Resolve-Levier
-    $arguments = @("up", "--file", $ComposeFile, "--env-file", $EnvFile, "--timeout", "${Timeout}s", "--mode", $Mode)
-    if ($ComposeProfile) {
-        $arguments += @("--profile", $ComposeProfile)
-    }
-    if ($DryRun) { $arguments += "--dry-run" }
-    if ($NoOpen) { $arguments += "--no-open" }
-    if ($Build) { $arguments += "--build" }
-    if ($NoBuild) { $arguments += "--no-build" }
-    if ($Demo) { $arguments += "--demo" }
-    if ($All) { $arguments += "--all" }
-    if ($AllowWeakSecrets) { $arguments += "--allow-weak-secrets" }
-    if ($Mode -eq "host") {
-        $arguments += @("--runner-config", $RunnerConfig)
-    }
-    Invoke-Levier $arguments
-}
-
-function Invoke-Down {
-    if ($Volumes -and -not $Yes -and -not $DryRun) {
-        $answer = Read-Host 'This removes pgdata, session state and MCP sockets. Type "reset" to continue'
-        if ($answer -ne "reset") { Fail "aborted" }
-    }
-    $arguments = @("down", "--file", $ComposeFile)
-    $arguments = Add-OptionalEnvFile $arguments
-    if ($DryRun) { $arguments += "--dry-run" }
-    if ($Volumes) { $arguments += "--volumes" }
-    Invoke-Levier $arguments
-}
-
-function Invoke-Status {
-    Resolve-Levier
-    Invoke-Levier @("status")
-}
-
-function Invoke-Ps {
-    Resolve-Levier
-    $arguments = @("ps", "--file", $ComposeFile)
-    $arguments = Add-OptionalEnvFile $arguments
-    if ($DryRun) { $arguments += "--dry-run" }
-    Invoke-Levier $arguments
-}
-
-function Invoke-Logs {
-    Resolve-Levier
-    $arguments = @("logs", "--file", $ComposeFile, "--tail", "200")
-    $arguments = Add-OptionalEnvFile $arguments
-    if ($DryRun) { $arguments += "--dry-run" }
-    if ($Follow) { $arguments += "--follow" }
-    if ($Remaining) { $arguments += $Remaining }
-    Invoke-Levier $arguments
-}
-
-function Invoke-Main {
-    if ($Help -or $Command -eq "help") {
-        Show-Help
-        return
-    }
-    switch ($Command) {
-        "up" { Invoke-Up }
-        "down" { Invoke-Down }
-        "reset" {
-            $script:Volumes = $true
-            Invoke-Down
+        if ($text -ne "--allow-weak-secrets" -and $text -match '^(--?[a-z0-9-]*(?:token|key|secret|password|credentials)[a-z0-9-]*)$') {
+            $display.Add($text)
+            $redactNext = $true
+            continue
         }
-        "status" { Invoke-Status }
-        "ps" { Invoke-Ps }
-        "logs" { Invoke-Logs }
-        default { Fail "unknown command: $Command" }
+        if ($text -ne "--allow-weak-secrets=false" -and $text -notmatch '^--allow-weak-secrets=' -and $text -match '^(--?[a-z0-9-]*(?:token|key|secret|password|credentials)[a-z0-9-]*)=(.*)$') {
+            $display.Add($Matches[1] + "=***")
+            continue
+        }
+        $escaped = $text.Replace("'", "''")
+        $display.Add("'$escaped'")
     }
+    return "+ " + ($display -join " ")
 }
 
-try {
-    Invoke-Main
-} catch {
-    Fail $_.Exception.Message
+$levierBin = Resolve-Levier
+if ($Verbose) {
+    [Console]::Error.WriteLine((Format-VerboseCommand $LevierArgs))
 }
+if ($levierBin) {
+    & $levierBin @LevierArgs
+} else {
+    Push-Location -LiteralPath $Root
+    try {
+        & go run ./cmd/levier @LevierArgs
+    } finally {
+        Pop-Location
+    }
+}
+exit $LASTEXITCODE

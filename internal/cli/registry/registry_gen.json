@@ -1,0 +1,6581 @@
+{
+  "commands": [
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-ARG-009",
+        "CLI-OUT-007",
+        "CLI-COMP-001"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "version",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "version",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "version",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show version and platform information",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-ARG-007",
+        "CLI-ARG-008",
+        "CLI-ARG-009"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "handler": "help",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "help",
+      "positionals": [
+        {
+          "join": " ",
+          "max": 8,
+          "min": 0,
+          "name": "command",
+          "variadic": true
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Show help for a command path",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-007",
+        "CLI-SEC-004"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Control-plane URL",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "comma-separated compose profiles",
+          "name": "--profile",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Force image build",
+          "mutually_exclusive_with": [
+            "--no-build"
+          ],
+          "name": "--build",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Never build images",
+          "mutually_exclusive_with": [
+            "--build"
+          ],
+          "name": "--no-build",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "also initialize and start the example App",
+          "name": "--all",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "initialize the example App credentials and start the agent",
+          "name": "--demo",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Print plan only",
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Readiness timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "3m",
+          "timeout_scope": "readiness",
+          "type": "duration",
+          "unit": "duration"
+        },
+        {
+          "description": "Environment file",
+          "name": "--env-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "runtime mode: containers or host",
+          "enum_values": [
+            "containers",
+            "host"
+          ],
+          "name": "--mode",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "containers",
+          "type": "enum"
+        },
+        {
+          "description": "host runner YAML (for --mode host)",
+          "name": "--runner-config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "do not open the console in a browser",
+          "name": "--no-open",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "allow development placeholder tokens",
+          "name": "--allow-weak-secrets",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "runner token for --mode host (or LEVIER_RUNNER_TOKEN)",
+          "mutually_exclusive_with": [
+            "--token-file"
+          ],
+          "name": "--token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "file containing the runner token for --mode host",
+          "mutually_exclusive_with": [
+            "--token"
+          ],
+          "name": "--token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        }
+      ],
+      "handler": "up",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "up",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Start the local Levier stack",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-RUN-004",
+        "CLI-RUN-005",
+        "CLI-RUN-007"
+      ],
+      "deprecated": false,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--volumes"
+            }
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "description": "docker-compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "environment file (default: .env next to the compose file)",
+          "name": "--env-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Remove named volumes",
+          "name": "--volumes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Confirm destructive action",
+          "mutually_exclusive_with": [
+            "--dry-run"
+          ],
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Print plan only",
+          "mutually_exclusive_with": [
+            "--yes"
+          ],
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "down",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "down",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Stop the local Levier stack",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-OUT-010",
+        "CLI-RUN-007"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "docker-compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "environment file (default: .env next to the compose file)",
+          "name": "--env-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Follow log output",
+          "name": "--follow",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "short": "-f",
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Tail lines",
+          "name": "--tail",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 0,
+          "type": "int"
+        },
+        {
+          "description": "print the docker compose command",
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "logs",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": true,
+      "parent": "",
+      "path": "logs",
+      "positionals": [
+        {
+          "join": "",
+          "max": 32,
+          "min": 0,
+          "name": "service",
+          "variadic": true
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "logs"
+      },
+      "summary": "Show local stack logs",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-007"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "docker-compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "environment file (default: .env next to the compose file)",
+          "name": "--env-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Print plan only",
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "ps",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "ps",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show local stack services",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-014",
+        "CLI-EXIT-009"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Control-plane URL",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "5s",
+          "timeout_scope": "request",
+          "type": "duration",
+          "unit": "duration"
+        }
+      ],
+      "handler": "status",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "status",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "status",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show control-plane status overview",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RES-021",
+        "CLI-RES-022",
+        "CLI-EXIT-011"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Listen address",
+          "name": "--listen",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Control-plane URL",
+          "name": "--upstream",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token",
+          "mutually_exclusive_with": [
+            "--admin-token-file"
+          ],
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Admin token file",
+          "mutually_exclusive_with": [
+            "--admin-token"
+          ],
+          "name": "--admin-token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "token sent as X-Console-Token (optional)",
+          "mutually_exclusive_with": [
+            "--console-token-file"
+          ],
+          "name": "--console-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "file containing the console token (optional)",
+          "mutually_exclusive_with": [
+            "--console-token"
+          ],
+          "name": "--console-token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "comma-separated extra origins allowed to send writes",
+          "name": "--allow-origin",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "serve console assets from this directory (development)",
+          "name": "--static-dir",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "upstream response header timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "30s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "graceful shutdown timeout",
+          "name": "--shutdown-timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "type": "duration"
+        }
+      ],
+      "handler": "console",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": true,
+      "parent": "",
+      "path": "console",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Serve the web console proxy",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RES-025",
+        "CLI-EXIT-011"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Runner YAML",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Control-plane URL",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Runner token",
+          "mutually_exclusive_with": [
+            "--token-file"
+          ],
+          "name": "--token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Runner token file",
+          "mutually_exclusive_with": [
+            "--token"
+          ],
+          "name": "--token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "runner id (overrides runner.yaml)",
+          "name": "--id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "heartbeat interval (overrides runner.yaml)",
+          "name": "--interval",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "0s",
+          "type": "duration"
+        },
+        {
+          "description": "internal: OS service name",
+          "name": "--service-name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "write runner diagnostics to this file",
+          "name": "--log-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        }
+      ],
+      "handler": "runner",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": true,
+      "parent": "",
+      "path": "runner",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "dual",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Run the host runner",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-ARG-008"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Runner YAML",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "approval actor name",
+          "name": "--by",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        }
+      ],
+      "handler": "runner_approve",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runner",
+      "path": "runner approve",
+      "positionals": [
+        {
+          "max": 1,
+          "min": 1,
+          "name": "revision",
+          "variadic": false
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Approve a Runtime revision locally",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Runner YAML",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "approval actor name",
+          "name": "--by",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        }
+      ],
+      "handler": "runner_revoke",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runner",
+      "path": "runner revoke",
+      "positionals": [
+        {
+          "max": 1,
+          "min": 1,
+          "name": "revision",
+          "variadic": false
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Revoke a local Runtime revision approval",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-ARG-008"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runner",
+      "path": "runner service",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Manage the runner OS service",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Runner YAML",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "service name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "levier binary (defaults to this executable)",
+          "name": "--binary",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "runner diagnostics log file",
+          "name": "--log-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "install a per-user systemd service (Linux)",
+          "name": "--user",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "runner_service_install",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runner service",
+      "path": "runner service install",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Install and start the runner service",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "service name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "remove a per-user systemd service (Linux)",
+          "name": "--user",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "runner_service_uninstall",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runner service",
+      "path": "runner service uninstall",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Stop and remove the runner service",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "service name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "query a per-user systemd service (Linux)",
+          "name": "--user",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "runner_service_status",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runner service",
+      "path": "runner service status",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Query the runner service",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-SEC-005",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--reset"
+            }
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "description": "Control-plane URL",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "default App credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "default runtime name",
+          "name": "--runtime",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Levier gRPC address",
+          "name": "--grpc",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "optional runtime credential to remember in the 0600 profile",
+          "name": "--runtime-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "default Runtime config file",
+          "name": "--runtime-config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "default MCP Runtime socket",
+          "name": "--mcp-socket",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "control-plane YAML config (server operators only)",
+          "name": "--control-config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "default docker-compose file for levier stack",
+          "name": "--stack-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Clear existing profile values",
+          "name": "--reset",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Show profile without writing",
+          "name": "--show",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "setup",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "setup",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "setup",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Write the user profile",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005",
+        "CLI-GATE-004"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-014",
+        "CLI-EXIT-009"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Control-plane YAML",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "optional App credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "5s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "doctor",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "doctor",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "doctor",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Diagnose local and remote health",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-008",
+        "CLI-EXIT-011"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Control-plane YAML",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        }
+      ],
+      "handler": "serve",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": true,
+      "parent": "",
+      "path": "serve",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "logs-or-empty"
+      },
+      "summary": "Run the Levier control plane",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RES-005",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--force"
+            }
+          ]
+        },
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--rotate"
+            }
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "description": "App name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Default runtime name",
+          "name": "--runtime",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "comma-separated MCP server names",
+          "name": "--mcp-ref",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Rotate an existing App key",
+          "name": "--rotate",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Overwrite credentials",
+          "name": "--force",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "credentials file path (use .levier/credentials.json for a portable project)",
+          "name": "--credentials-out",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "init",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "init",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "init",
+      "positionals": [
+        {
+          "max": 1,
+          "min": 0,
+          "name": "name",
+          "variadic": false
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Connect the current project App",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005",
+        "CLI-GATE-004"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-009",
+        "CLI-EXIT-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "App file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Python executable",
+          "name": "--python",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "comma-separated MCP refs",
+          "name": "--mcp-ref",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        }
+      ],
+      "handler": "dev",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": true,
+      "parent": "",
+      "path": "dev",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "child-stdout"
+      },
+      "summary": "Serve the project App locally",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-005"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "model",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Manage model providers",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-005",
+        "CLI-RES-026"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "35s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Provider URL",
+          "name": "--url",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Provider API key",
+          "name": "--key",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Default model",
+          "name": "--model",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "provider name (inferred from the URL)",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "auto, openai_compatible, or anthropic",
+          "enum_values": [
+            "auto",
+            "openai_compatible",
+            "anthropic"
+          ],
+          "name": "--adapter",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "auto",
+          "type": "enum"
+        },
+        {
+          "description": "comma-separated allowed models",
+          "name": "--models",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "response temperature (0-2)",
+          "name": "--temperature",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "response top_p (0-1)",
+          "name": "--top-p",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "response max_tokens",
+          "name": "--max-tokens",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "make this the default provider",
+          "name": "--default",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": true,
+          "type": "bool"
+        }
+      ],
+      "handler": "model_connect",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "model-provider",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "model",
+      "path": "model connect",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Connect a model provider",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-002",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-005"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "35s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "model_list",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "model-provider-list",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "model",
+      "path": "model list",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "List model providers",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-005",
+        "CLI-RES-026"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "35s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Provider name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        }
+      ],
+      "handler": "model_check",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "model-provider",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "model",
+      "path": "model check",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Probe a model provider",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-005",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "35s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Provider name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "model_remove",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "model-remove",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "model",
+      "path": "model remove",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Remove a model provider",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-003",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "model-remove",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "model",
+      "path": "model delete",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "model remove",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for model remove",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "target": "model remove",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-008",
+        "CLI-RUN-010",
+        "CLI-OUT-004"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Target runtime",
+          "name": "--runtime",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "provider name (default: control-plane default)",
+          "name": "--provider",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "model name (default: provider default)",
+          "name": "--model",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "maximum ReAct steps",
+          "name": "--max-steps",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 8,
+          "type": "int"
+        },
+        {
+          "description": "continue an existing session (chat) by id",
+          "mutually_exclusive_with": [
+            "--new-session"
+          ],
+          "name": "--session",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "start a new session and print its id",
+          "mutually_exclusive_with": [
+            "--session"
+          ],
+          "name": "--new-session",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "run timeout in milliseconds",
+          "name": "--run-ms",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 60000,
+          "type": "int"
+        },
+        {
+          "description": "per-tool timeout in milliseconds",
+          "name": "--tool-ms",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 10000,
+          "type": "int"
+        },
+        {
+          "description": "Do not watch",
+          "mutually_exclusive_with": [
+            "--watch"
+          ],
+          "name": "--no-watch",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Watch until terminal",
+          "mutually_exclusive_with": [
+            "--no-watch"
+          ],
+          "name": "--watch",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": true,
+          "type": "bool"
+        },
+        {
+          "description": "Prompt text",
+          "name": "--prompt",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "optional Idempotency-Key",
+          "name": "--idempotency-key",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "optional X-Request-ID / trace correlation",
+          "name": "--request-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "start ./app.py while the Run executes",
+          "name": "--with-app",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "App file to start (implies --with-app)",
+          "name": "--app",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Python executable for --with-app",
+          "name": "--python",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "watch poll interval",
+          "name": "--interval",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "500ms",
+          "type": "duration"
+        },
+        {
+          "description": "watch timeout",
+          "name": "--watch-timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "30m",
+          "timeout_scope": "overall",
+          "type": "duration"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "run",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "run",
+        "waiting": "waiting"
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "run",
+      "positionals": [
+        {
+          "join": " ",
+          "max": 64,
+          "min": 0,
+          "name": "prompt",
+          "variadic": true
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "dual",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Submit a prompt and watch the Run",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-008",
+        "CLI-CMD-016",
+        "CLI-RUN-010"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Prompt text",
+          "name": "--prompt",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "target runtime name (default: App binding)",
+          "name": "--runtime",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "provider name (default: control-plane default)",
+          "name": "--provider",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "model name (default: provider default)",
+          "name": "--model",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "maximum ReAct steps",
+          "name": "--max-steps",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 8,
+          "type": "int"
+        },
+        {
+          "description": "continue an existing session (chat) by id",
+          "mutually_exclusive_with": [
+            "--new-session"
+          ],
+          "name": "--session",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "start a new session and print its id",
+          "mutually_exclusive_with": [
+            "--session"
+          ],
+          "name": "--new-session",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "run timeout in milliseconds",
+          "name": "--run-ms",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 60000,
+          "type": "int"
+        },
+        {
+          "description": "per-tool timeout in milliseconds",
+          "name": "--tool-ms",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 10000,
+          "type": "int"
+        },
+        {
+          "description": "optional Idempotency-Key",
+          "name": "--idempotency-key",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "optional X-Request-ID / trace correlation",
+          "name": "--request-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Watch until terminal",
+          "mutually_exclusive_with": [
+            "--no-watch"
+          ],
+          "name": "--watch",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "submit without watching",
+          "mutually_exclusive_with": [
+            "--watch"
+          ],
+          "name": "--no-watch",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "watch poll interval",
+          "name": "--interval",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "500ms",
+          "type": "duration"
+        },
+        {
+          "description": "watch timeout",
+          "name": "--watch-timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "30m",
+          "timeout_scope": "overall",
+          "type": "duration"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "run_submit",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "run",
+        "waiting": "waiting"
+      },
+      "legacy_mapping": {
+        "credentials": "--credentials",
+        "idempotency-key": "--idempotency-key",
+        "interval": "--interval",
+        "json": "--json",
+        "max-steps": "--max-steps",
+        "model": "--model",
+        "no-watch": "--no-watch",
+        "prompt": "--prompt",
+        "provider": "--provider",
+        "request-id": "--request-id",
+        "run-ms": "--run-ms",
+        "runtime": "--runtime",
+        "server": "--server",
+        "timeout": "--timeout",
+        "tool-ms": "--tool-ms",
+        "watch": "--watch",
+        "watch-timeout": "--watch-timeout"
+      },
+      "long_running": false,
+      "parent": "run",
+      "path": "run submit",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "run",
+      "role": "compatibility",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Legacy low-level Run submit",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-010"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Run id",
+          "name": "--run-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "poll interval",
+          "name": "--interval",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "500ms",
+          "type": "duration"
+        },
+        {
+          "description": "watch timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "30m",
+          "timeout_scope": "overall",
+          "type": "duration"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--request-timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "run_watch",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "run-watch",
+        "waiting": "waiting"
+      },
+      "long_running": false,
+      "parent": "run",
+      "path": "run watch",
+      "positionals": [
+        {
+          "max": 1,
+          "min": 0,
+          "name": "run_id",
+          "variadic": false
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Watch a Run to terminal or waiting",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Run id",
+          "name": "--run-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "include run events",
+          "name": "--events",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "run_show",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "run-show",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "run",
+      "path": "run show",
+      "positionals": [
+        {
+          "max": 1,
+          "min": 0,
+          "name": "run_id",
+          "variadic": false
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show a Run",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-004",
+        "CLI-RUN-011"
+      ],
+      "deprecated": false,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Run id",
+          "name": "--run-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "run_cancel",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "run-cancel",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "run",
+      "path": "run cancel",
+      "positionals": [
+        {
+          "max": 1,
+          "min": 0,
+          "name": "run_id",
+          "variadic": false
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Cancel a Run",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-011"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Run id",
+          "name": "--run-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "answer to give the waiting run",
+          "mutually_exclusive_with": [
+            "--approve",
+            "--deny"
+          ],
+          "name": "--value",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "approve the pending tool call",
+          "mutually_exclusive_with": [
+            "--deny",
+            "--value"
+          ],
+          "name": "--approve",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "deny the pending tool call",
+          "mutually_exclusive_with": [
+            "--approve",
+            "--value"
+          ],
+          "name": "--deny",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "run_resume",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "run-resume",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "run",
+      "path": "run resume",
+      "positionals": [
+        {
+          "max": 1,
+          "min": 0,
+          "name": "run_id",
+          "variadic": false
+        }
+      ],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Resume a waiting Run",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "runtime",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Create and start a custom Runtime",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--force"
+            }
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "description": "runtime file to create",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "runtime.py",
+          "type": "path"
+        },
+        {
+          "description": "runtime routing name (default: current directory)",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "runtime template: echo or session-chat",
+          "enum_values": [
+            "echo",
+            "session-chat"
+          ],
+          "name": "--template",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "enum"
+        },
+        {
+          "description": "Overwrite existing runtime file",
+          "name": "--force",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "runtime_init",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runtime",
+      "path": "runtime init",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Create a Runtime project file",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "golden",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RES-024",
+        "CLI-EXIT-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "runtime file (default: runtime.py)",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "runtime routing name (default: locator or current directory)",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Runtime token",
+          "name": "--token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "alias for --token",
+          "name": "--runtime-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "file containing the runtime credential",
+          "name": "--token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "alias for --token-file",
+          "name": "--runtime-token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "Levier gRPC address",
+          "name": "--grpc",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Python executable",
+          "name": "--python",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "optional runtime YAML",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "log level",
+          "name": "--log-level",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        }
+      ],
+      "handler": "runtime_start",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": true,
+      "parent": "runtime",
+      "path": "runtime start",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "child-stdout"
+      },
+      "summary": "Start the Runtime process",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "runtime_list",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "runtime-list",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "runtime",
+      "path": "runtime list",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "List connected Runtimes",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "mcp",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Manage MCP servers",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "mcp_list",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "mcp-list",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "mcp",
+      "path": "mcp list",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "List MCP servers",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "MCP server name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "stdio, sse, or streamable_http",
+          "enum_values": [
+            "stdio",
+            "sse",
+            "streamable_http"
+          ],
+          "name": "--transport",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "stdio",
+          "type": "enum"
+        },
+        {
+          "description": "MCP config file",
+          "name": "--config-file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "comma-separated allowed tools",
+          "name": "--allowed-tools",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        }
+      ],
+      "handler": "mcp_add",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "mcp",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "mcp",
+      "path": "mcp add",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Add or update an MCP server",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "mcp",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "mcp",
+      "path": "mcp update",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "mcp add",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for mcp add",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "target": "mcp add",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "MCP server name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "also remove App references",
+          "name": "--force",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "mcp_remove",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "mcp-remove",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "mcp",
+      "path": "mcp remove",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Remove an MCP server",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "mcp-remove",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "mcp",
+      "path": "mcp delete",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "mcp remove",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for mcp remove",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "target": "mcp remove",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "app",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Low-level App credentials and identity",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--force"
+            }
+          ]
+        },
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--rotate"
+            }
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "description": "App name",
+          "name": "--name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "credentials output path",
+          "name": "--credentials-out",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Rotate existing key",
+          "name": "--rotate",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Confirm destructive action",
+          "mutually_exclusive_with": [
+            "--dry-run"
+          ],
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Overwrite credentials",
+          "name": "--force",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "comma-separated MCP server names",
+          "name": "--mcp-ref",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "optional App scaffold template: fastapi-bridge",
+          "enum_values": [
+            "fastapi-bridge"
+          ],
+          "name": "--template",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "enum"
+        },
+        {
+          "description": "show what would happen",
+          "mutually_exclusive_with": [
+            "--yes"
+          ],
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "app_init",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "app-init",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "app",
+      "path": "app init",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Create an App and credentials file",
+      "supports_dry_run": true,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "app_show",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "app-show",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "app",
+      "path": "app show",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show App metadata and credential summary",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "app_check",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "app-check",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "app",
+      "path": "app check",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Check App credentials and connection",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "app_list",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "app-list",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "app",
+      "path": "app list",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "List Apps",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "advanced",
+      "clause_ids": [
+        "CLI-CMD-014",
+        "CLI-RUN-004"
+      ],
+      "deprecated": false,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "app_rotate_key",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "app-init",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "app",
+      "path": "app rotate-key",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Rotate the App API key",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "admin",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Administrative and operator commands",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin",
+      "path": "admin ops",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Operational views",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin ops",
+      "path": "admin ops runs",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Run operations",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-015"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "comma-separated run status",
+          "name": "--status",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "filter by app id",
+          "name": "--app-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "filter by assigned daemon id",
+          "name": "--daemon-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "filter by session id",
+          "name": "--session-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "pagination cursor",
+          "name": "--cursor",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "page size",
+          "name": "--limit",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 50,
+          "type": "int"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "ops_runs_list",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "ops-runs-list",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin ops runs",
+      "path": "admin ops runs list",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "List Runs as operator",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Run id",
+          "name": "--run-id",
+          "repeatable": false,
+          "required": true,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "ops_runs_show",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "ops-run",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin ops runs",
+      "path": "admin ops runs show",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show one Run as operator",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-004",
+        "CLI-RUN-011"
+      ],
+      "deprecated": false,
+      "destructive": "always",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "Run id",
+          "name": "--run-id",
+          "repeatable": false,
+          "required": true,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "cancellation reason",
+          "name": "--reason",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "operator",
+          "type": "string"
+        },
+        {
+          "description": "Confirm destructive action",
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "ops_runs_cancel",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "ops-run-cancel",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin ops runs",
+      "path": "admin ops runs cancel",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Cancel a Run as operator",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "ops_daemons",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "ops-daemons",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin ops",
+      "path": "admin ops daemons",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show daemon inventory",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Admin token (or LEVIER_ADMIN_TOKEN)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "comma-separated task status",
+          "name": "--status",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "DEAD",
+          "type": "string"
+        },
+        {
+          "description": "comma-separated task type",
+          "name": "--type",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "filter by run id",
+          "name": "--run-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "page size",
+          "name": "--limit",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 100,
+          "type": "int"
+        },
+        {
+          "description": "page offset",
+          "name": "--offset",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": 0,
+          "type": "int"
+        },
+        {
+          "description": "per-request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "10s",
+          "timeout_scope": "request",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "ops_tasks",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "ops-tasks",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin ops",
+      "path": "admin ops tasks",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show workflow task inventory",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin",
+      "path": "admin migrate",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Database migrations",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-008"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "path to YAML configuration",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "database operation timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "30s",
+          "timeout_scope": "overall",
+          "type": "duration"
+        }
+      ],
+      "handler": "migrate_status",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "migrate-status",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin migrate",
+      "path": "admin migrate status",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show migration status",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-008"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "path to YAML configuration",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "database operation timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "2m",
+          "timeout_scope": "overall",
+          "type": "duration"
+        }
+      ],
+      "handler": "migrate_up",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "migrate-up",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin migrate",
+      "path": "admin migrate up",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Apply database migrations",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin",
+      "path": "admin maintenance",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Retention maintenance",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-008"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "path to YAML configuration",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "database operation timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "15s",
+          "timeout_scope": "overall",
+          "type": "duration"
+        }
+      ],
+      "handler": "maintenance_status",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "maintenance-status",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin maintenance",
+      "path": "admin maintenance status",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Show retention status",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-006",
+        "CLI-EXIT-008"
+      ],
+      "deprecated": false,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--yes"
+            }
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "description": "path to YAML configuration",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Execute deletion",
+          "mutually_exclusive_with": [
+            "--dry-run"
+          ],
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Plan only",
+          "mutually_exclusive_with": [
+            "--yes"
+          ],
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": true,
+          "type": "bool"
+        },
+        {
+          "description": "print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "database operation timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "60s",
+          "timeout_scope": "overall",
+          "type": "duration"
+        }
+      ],
+      "handler": "maintenance_prune",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "maintenance-prune",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin maintenance",
+      "path": "admin maintenance prune",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Plan or execute retention prune",
+      "supports_dry_run": true,
+      "supports_json": true,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin",
+      "path": "admin config",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Control-plane configuration utilities",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-013"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "path to YAML configuration",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "enforce production secret requirements",
+          "name": "--production",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "config_check",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "config-check",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin config",
+      "path": "admin config check",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Validate control-plane configuration",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-013"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "path to YAML configuration",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "config_print",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "config-print",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin config",
+      "path": "admin config print",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Print redacted control-plane configuration",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-002",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin",
+      "path": "admin daemon",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "group",
+      "streams": {
+        "stderr": "usage-on-error",
+        "stdout": "usage"
+      },
+      "summary": "Daemon diagnostics",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RES-023",
+        "CLI-RUN-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier gRPC address",
+          "name": "--grpc",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "pre-provisioned daemon id",
+          "name": "--daemon-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "daemon auth token (or LEVIER_DAEMON_TOKEN)",
+          "mutually_exclusive_with": [
+            "--daemon-token-file"
+          ],
+          "name": "--token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "alias for --token",
+          "mutually_exclusive_with": [
+            "--daemon-token-file"
+          ],
+          "name": "--daemon-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "file containing the daemon token",
+          "mutually_exclusive_with": [
+            "--token",
+            "--daemon-token"
+          ],
+          "name": "--daemon-token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "admin token for app bootstrap (or LEVIER_ADMIN_TOKEN / profile)",
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "runtime name to advertise",
+          "name": "--runtime",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "echo1",
+          "type": "string"
+        },
+        {
+          "description": "control-plane YAML for daemon token/admin token fallback",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "per-step timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "30s",
+          "timeout_scope": "overall",
+          "type": "duration"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "daemon_check",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "daemon-check",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin daemon",
+      "path": "admin daemon check",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Run RuntimeChannel protocol check",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-014"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "request timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "5s",
+          "timeout_scope": "request",
+          "type": "duration"
+        }
+      ],
+      "handler": "describe",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "describe",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin",
+      "path": "admin describe",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Read service self-description",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "admin",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-RUN-014",
+        "CLI-SEC-001"
+      ],
+      "deprecated": false,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "path to YAML configuration",
+          "name": "--config",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "Levier HTTP address",
+          "name": "--server",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "url"
+        },
+        {
+          "description": "Levier gRPC address",
+          "name": "--grpc",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "admin token (or LEVIER_ADMIN_TOKEN)",
+          "mutually_exclusive_with": [
+            "--admin-token-file"
+          ],
+          "name": "--admin-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "file containing the admin token",
+          "mutually_exclusive_with": [
+            "--admin-token"
+          ],
+          "name": "--admin-token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "optional App credentials file",
+          "name": "--credentials",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "daemon id for --deep (default LEVIER_DAEMON_ID or daemon-local-1)",
+          "name": "--daemon-id",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "daemon token for --deep (or LEVIER_DAEMON_TOKEN)",
+          "mutually_exclusive_with": [
+            "--daemon-token-file"
+          ],
+          "name": "--daemon-token",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "string"
+        },
+        {
+          "description": "file containing the daemon token for --deep",
+          "mutually_exclusive_with": [
+            "--daemon-token"
+          ],
+          "name": "--daemon-token-file",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "type": "path"
+        },
+        {
+          "description": "MCP runtime socket for --deep",
+          "name": "--mcp-socket",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "runtime name for --deep",
+          "name": "--runtime",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "echo1",
+          "type": "string"
+        },
+        {
+          "description": "per-hop timeout",
+          "name": "--timeout",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": "5s",
+          "timeout_scope": "hop",
+          "type": "duration"
+        },
+        {
+          "description": "Run active deep checks",
+          "name": "--deep",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "Print JSON",
+          "name": "--json",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "selfcheck",
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "selfcheck",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "admin",
+      "path": "admin selfcheck",
+      "positionals": [],
+      "remove_in": null,
+      "replaced_by": null,
+      "role": "leaf",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Run hop-by-hop self-check",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-002",
+        "CLI-GATE-005"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "ops",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "admin ops",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for admin ops",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "target": "admin ops",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "migrate",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "admin migrate",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for admin migrate",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "target": "admin migrate",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "maintenance",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "admin maintenance",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for admin maintenance",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "target": "admin maintenance",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "config",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "admin config",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for admin config",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "target": "admin config",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "daemon",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "admin daemon",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for admin daemon",
+      "supports_dry_run": false,
+      "supports_json": false,
+      "supports_yes": false,
+      "target": "admin daemon",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "describe",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "describe",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "admin describe",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for admin describe",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "target": "admin describe",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-006",
+        "CLI-CMD-015"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [],
+      "json_schemas": {
+        "error": "error-envelope",
+        "success": "selfcheck",
+        "waiting": null
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "selfcheck",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "admin selfcheck",
+      "role": "alias",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "result"
+      },
+      "summary": "Alias for admin selfcheck",
+      "supports_dry_run": false,
+      "supports_json": true,
+      "supports_yes": false,
+      "target": "admin selfcheck",
+      "verification_gates": [
+        "CLI-GATE-003"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-007",
+        "CLI-CMD-016"
+      ],
+      "deprecated": true,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--volumes"
+            }
+          ]
+        }
+      ],
+      "flags": [],
+      "handler": "stack",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "legacy_mapping": {
+        "down": "compose down",
+        "logs": "compose logs",
+        "ps": "compose ps",
+        "up": "compose up"
+      },
+      "long_running": false,
+      "parent": "",
+      "path": "stack",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "up/down/logs/ps",
+      "role": "compatibility",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "compose-output"
+      },
+      "summary": "Legacy raw Compose passthrough group",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005",
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-007",
+        "CLI-CMD-016"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "compose project directory",
+          "name": "--project-directory",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "compose project name",
+          "name": "--project-name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "comma-separated compose profiles",
+          "name": "--profile",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "build images before starting",
+          "name": "--build",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "run in the background",
+          "name": "--detach",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": true,
+          "type": "bool"
+        },
+        {
+          "description": "print the docker compose command",
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "stack_up",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "legacy_mapping": {
+        "--build": "--build",
+        "--detach": "--detach",
+        "--dry-run": "--dry-run",
+        "--file": "--file",
+        "--profile": "--profile",
+        "--project-directory": "--project-directory",
+        "--project-name": "--project-name"
+      },
+      "long_running": false,
+      "parent": "stack",
+      "path": "stack up",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "up",
+      "role": "compatibility",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "compose-output"
+      },
+      "summary": "Legacy raw compose up",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005",
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-007",
+        "CLI-CMD-016",
+        "CLI-RUN-004"
+      ],
+      "deprecated": true,
+      "destructive": "conditional",
+      "destructive_when": [
+        {
+          "all": [
+            {
+              "equals": true,
+              "flag": "--volumes"
+            }
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "description": "docker-compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "compose project directory",
+          "name": "--project-directory",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "compose project name",
+          "name": "--project-name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Remove volumes",
+          "name": "--volumes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "remove orphan containers",
+          "name": "--remove-orphans",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": true,
+          "type": "bool"
+        },
+        {
+          "description": "Confirm destructive action",
+          "mutually_exclusive_with": [
+            "--dry-run"
+          ],
+          "name": "--yes",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "print the docker compose command",
+          "mutually_exclusive_with": [
+            "--yes"
+          ],
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "stack_down",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "legacy_mapping": {
+        "--dry-run": "--dry-run",
+        "--file": "--file",
+        "--project-directory": "--project-directory",
+        "--project-name": "--project-name",
+        "--remove-orphans": "--remove-orphans",
+        "--volumes": "--volumes",
+        "--yes": "--yes"
+      },
+      "long_running": false,
+      "parent": "stack",
+      "path": "stack down",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "down",
+      "role": "compatibility",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "compose-output"
+      },
+      "summary": "Legacy raw compose down",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": true,
+      "verification_gates": [
+        "CLI-GATE-005",
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-007",
+        "CLI-CMD-016"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "Compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "compose project directory",
+          "name": "--project-directory",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "compose project name",
+          "name": "--project-name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "print the docker compose command",
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "stack_ps",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "legacy_mapping": {
+        "--dry-run": "--dry-run",
+        "--file": "--file",
+        "--project-directory": "--project-directory",
+        "--project-name": "--project-name"
+      },
+      "long_running": false,
+      "parent": "stack",
+      "path": "stack ps",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "ps",
+      "role": "compatibility",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "compose-output"
+      },
+      "summary": "Legacy raw compose ps",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005",
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "category": "compatibility",
+      "clause_ids": [
+        "CLI-CMD-007",
+        "CLI-CMD-016",
+        "CLI-OUT-010"
+      ],
+      "deprecated": true,
+      "destructive": "never",
+      "destructive_when": [],
+      "flags": [
+        {
+          "description": "docker-compose file",
+          "name": "--file",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "path"
+        },
+        {
+          "description": "compose project directory",
+          "name": "--project-directory",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "compose project name",
+          "name": "--project-name",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "type": "string"
+        },
+        {
+          "description": "Follow logs",
+          "name": "--follow",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        },
+        {
+          "description": "print the docker compose command",
+          "name": "--dry-run",
+          "repeatable": false,
+          "required": false,
+          "secret": false,
+          "static_default": false,
+          "type": "bool"
+        }
+      ],
+      "handler": "stack_logs",
+      "json_schemas": {
+        "error": null,
+        "success": null,
+        "waiting": null
+      },
+      "legacy_mapping": {
+        "--dry-run": "--dry-run",
+        "--file": "--file",
+        "--follow": "--follow",
+        "--project-directory": "--project-directory",
+        "--project-name": "--project-name"
+      },
+      "long_running": true,
+      "parent": "stack",
+      "path": "stack logs",
+      "positionals": [],
+      "remove_in": "3.0",
+      "replaced_by": "logs",
+      "role": "compatibility",
+      "streams": {
+        "stderr": "diagnostics",
+        "stdout": "compose-output"
+      },
+      "summary": "Legacy raw compose logs",
+      "supports_dry_run": true,
+      "supports_json": false,
+      "supports_yes": false,
+      "verification_gates": [
+        "CLI-GATE-005",
+        "CLI-GATE-006"
+      ]
+    }
+  ],
+  "entrypoints": [
+    {
+      "clause_ids": [
+        "CLI-WRAP-001"
+      ],
+      "deprecated": true,
+      "kind": "compat_binary",
+      "legacy_mapping": {
+        "--config": "--config",
+        "-config": "--config"
+      },
+      "name": "cmd/migrate",
+      "remove_in": "3.0",
+      "target": "admin migrate up",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-002"
+      ],
+      "deprecated": true,
+      "kind": "compat_binary",
+      "legacy_mapping": {
+        "--admin-token": "--admin-token",
+        "--daemon-id": "--daemon-id",
+        "--grpc": "--grpc",
+        "--http": "--server",
+        "--json": "--json",
+        "--runtime": "--runtime",
+        "--timeout": "--timeout",
+        "--token": "--daemon-token"
+      },
+      "name": "cmd/mw-daemon-check",
+      "remove_in": "3.0",
+      "target": "admin daemon check",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-003",
+        "CLI-WRAP-004",
+        "CLI-WRAP-010"
+      ],
+      "deprecated": true,
+      "kind": "source_wrapper",
+      "legacy_mapping": {
+        "--timeout": "--timeout",
+        "--verbose": "verbose-redacted",
+        "--yes": "--yes",
+        "reset": "down --volumes"
+      },
+      "name": "start.sh",
+      "remove_in": "3.0",
+      "target": "up|down|logs|ps|reset",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-003",
+        "CLI-WRAP-004",
+        "CLI-WRAP-010"
+      ],
+      "deprecated": true,
+      "kind": "source_wrapper",
+      "legacy_mapping": {
+        "-Timeout": "--timeout",
+        "-Verbose": "verbose-redacted",
+        "-Yes": "--yes",
+        "reset": "down --volumes"
+      },
+      "name": "start.ps1",
+      "remove_in": "3.0",
+      "target": "up|down|logs|ps|reset",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-005",
+        "CLI-EXIT-012"
+      ],
+      "deprecated": false,
+      "kind": "python_cli",
+      "legacy_mapping": {},
+      "name": "levier-echo-runtime",
+      "remove_in": null,
+      "target": "levier_runtime.cli.run_cli",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-005",
+        "CLI-EXIT-012"
+      ],
+      "deprecated": false,
+      "kind": "python_cli",
+      "legacy_mapping": {},
+      "name": "levier-react-runtime",
+      "remove_in": null,
+      "target": "levier_runtime.cli.run_cli",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-005",
+        "CLI-EXIT-012"
+      ],
+      "deprecated": false,
+      "kind": "python_cli",
+      "legacy_mapping": {},
+      "name": "python -m levier_langgraph_runtime",
+      "remove_in": null,
+      "target": "levier_runtime.cli.run_cli",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-006",
+        "CLI-EXIT-011",
+        "CLI-EXIT-012"
+      ],
+      "deprecated": false,
+      "kind": "python_cli",
+      "legacy_mapping": {},
+      "name": "levier-mcp-runtime",
+      "remove_in": null,
+      "target": "levier_mcp_runtime.__main__:main",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    },
+    {
+      "clause_ids": [
+        "CLI-WRAP-007",
+        "CLI-EXIT-013"
+      ],
+      "deprecated": false,
+      "kind": "app_cli",
+      "legacy_mapping": {},
+      "name": "levier_app.run_cli",
+      "remove_in": null,
+      "target": "levier_app.cli.run_app",
+      "verification_gates": [
+        "CLI-GATE-006"
+      ]
+    }
+  ],
+  "schema_version": 1
+}

@@ -102,7 +102,7 @@ echo "== build =="
 make build >/dev/null
 
 echo "== migrate =="
-go run ./cmd/migrate -config "$LEVIER_CONFIG" >"$OUT/migrate.log" 2>&1 \
+"$LEVIER_BIN" admin migrate up -config "$LEVIER_CONFIG" >"$OUT/migrate.log" 2>&1 \
   || fail "migration failed; is PostgreSQL running? see $OUT/migrate.log"
 
 echo "== start Levier =="

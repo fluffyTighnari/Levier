@@ -1,6 +1,10 @@
 # Levier 操作面清单
 
-> 状态：2026-11-21，按当前工作区代码整理。
+> 状态：2026-11-21 历史快照，已降级为**非规范性派生清单 / 迁移前临时快照（禁止用作验收依据）**。
+> CLI 规范正文见 [`docs/specs/CLI_PARADIGM.md`](../specs/CLI_PARADIGM.md)（共享 profile 解析以
+> `contracts/sdk/profile.md` 为准）；SDK 段以 [`SDK_PARADIGM.md`](../specs/SDK_PARADIGM.md) 为准；
+> HTTP/WS/gRPC 段以 `docs/api/openapi.yaml`、`contracts/app-ws.schema.json`、`proto/` 为准。
+> 本文以下与规范冲突的条目不再定义行为，以规范/注册表为准。
 >
 > 标记：`[主]` 黄金路径；`[高级]` 显式高级命令；`[兼容]` 保留但不出现在主帮助里的入口。
 >
@@ -13,8 +17,8 @@
 - `levier` — `[主]` 不带参数只打印帮助，不启动服务。
 - `levier help` — `[主]` 打印主帮助。
 - `levier version [--json]` — `[主]` 打印版本、commit、构建时间、Go 版本和平台。
-- `levier up [--file PATH] [--server URL] [--profile CSV] [--build|--no-build] [--env-file PATH] [--all|--demo] [--wait] [--mode containers|host] [--runner-config PATH] [--no-open] [--allow-weak-secrets] [--dry-run] [--timeout DUR]` — `[主]` 本地栈唯一入口：准备 0600 `.env` 与 `data/`、校验密钥（默认拒绝弱 token）、按需构建缺失镜像、启动 Compose 核心服务并等待 `/readyz`、写入 loopback profile 与 token；默认打开控制台（`--no-open` 关闭）；`--mode host` 额外启动宿主机 `levier runner`。`--all`/`--demo` 初始化 counter-agent 凭据并启动示例 agent。
-- `levier down [--file PATH] [--env-file PATH] [--volumes] [--dry-run]` — `[主]` 停止本地栈及由 `levier up --mode host` 启动的宿主机 runner；`--volumes` 同时删除命名卷。
+- `levier up [--file PATH] [--env-file PATH] [--server URL] [--profile CSV] [--build] [--no-build] [--all] [--demo] [--dry-run] [--timeout DUR] [--mode containers|host] [--runner-config PATH] [--no-open] [--allow-weak-secrets] [--token TOKEN] [--token-file PATH]` — `[主]` 本地栈唯一入口：准备 0600 `.env` 与 `data/`、校验密钥（默认拒绝弱 token）、按需构建缺失镜像、启动 Compose 核心服务并等待 `/readyz`、写入 loopback profile 与 token；默认打开控制台（`--no-open` 关闭）；`--mode host` 额外启动宿主机 `levier runner`。`--all`/`--demo` 初始化 counter-agent 凭据并启动示例 agent。
+- `levier down [--file PATH] [--env-file PATH] [--volumes] [--yes] [--dry-run]` — `[主]` 停止本地栈及由 `levier up --mode host` 启动的宿主机 runner；`--volumes` 同时删除命名卷。
 - `levier logs [--file PATH] [--env-file PATH] [--tail N] [--follow|-f] [--dry-run] [service...]` — `[主]` 查看 Compose 日志；`--tail` 限制末尾行数，`--follow` 持续跟随，可附加服务名。
 - `levier ps [--file PATH] [--env-file PATH] [--dry-run]` — `[主]` 查看 Compose 服务状态。
 - `levier status [--server URL] [--json] [--timeout DUR]` — `[主]` 查询 `/status`，显示健康、就绪、daemon、App 和 Run 概览。
@@ -35,7 +39,7 @@
 
 ## 2. Levier CLI：高级与兼容面
 
-- `levier setup [--server URL] [--admin-token TOKEN] [--credentials PATH] [--runtime NAME] [--grpc ADDR] [--runtime-token TOKEN] [--runtime-config PATH] [--mcp-socket PATH] [--control-config PATH] [--stack-file PATH] [--reset] [--show] [--json]` — `[高级]` 写用户级 profile；`--show` 只显示不写入，token 只在显式传入时保存。
+- `levier setup [--server URL] [--admin-token TOKEN] [--credentials PATH] [--runtime NAME] [--grpc ADDR] [--runtime-token TOKEN] [--runtime-config PATH] [--mcp-socket PATH] [--control-config PATH] [--stack-file PATH] [--reset] [--yes] [--show] [--json]` — `[高级]` 写用户级 profile；`--show` 只显示不写入，token 只在显式传入时保存。
 - `levier serve [-config PATH]` — `[高级]` 启动控制面；`-config`/`--config` 指定控制面 YAML。
 - `levier doctor [--config PATH] [--server URL] [--credentials PATH] [--json] [--timeout DUR]` — `[高级]` 检查配置、HTTP、数据库、迁移、daemon 和可选 App 凭据。
 - `levier app init --name NAME [--credentials-out PATH] [--server URL] [--admin-token TOKEN] [--rotate] [--yes] [--force] [--mcp-ref CSV] [--template fastapi-bridge] [--dry-run] [--json] [--timeout DUR]` — `[兼容]` 低层 App 创建命令，显式控制凭据输出路径，并在当前目录生成 `APP_GUIDE.md` 快速指南（已存在则不覆盖）。可选 `--template fastapi-bridge` 额外生成框架无关的 `levier_bridge.py` 薄桥接模板（`LevierBridge.start/chat/close`），已有同名文件不覆盖，`--dry-run` 只报告路径。
@@ -68,12 +72,12 @@
 - `levier config print [--config PATH] [--json]` — `[高级]` 打印脱敏后的控制面配置。
 - `levier admin <ops|migrate|maintenance|config|daemon|describe|selfcheck>` — `[高级]` 将上述运维命令收进 `admin` 命名空间。
 - `levier describe [--server URL] [--json] [--timeout DUR]` — `[高级]` 读取 `/meta` 并显示服务能力和限制。
-- `levier selfcheck [--config PATH] [--server URL] [--grpc ADDR] [--admin-token TOKEN] [--credentials PATH] [--daemon-id ID] [--daemon-token TOKEN] [--mcp-socket PATH] [--runtime NAME] [--timeout DUR] [--deep] [--json]` — `[高级]` 逐跳自检；`--deep` 会做主动 daemon/WS/tool/MCP 检查。
-- `levier daemon check [--grpc ADDR] [--server URL] [--daemon-id ID] [--token TOKEN] [--admin-token TOKEN] [--runtime NAME] [--timeout DUR] [--json]` — `[兼容]` 用临时 App/Run 检查 RuntimeChannel 协议。
-- 顶层兼容别名：`levier ops|migrate|maintenance|config|daemon|describe|selfcheck|stack|app|provider|mcp|run|runtime` — `[兼容]` 旧入口仍可直接使用，内部转调对应命令。
-- 源码 checkout 包装器：`./start.sh`（POSIX shell）与 `.\start.ps1`（Windows PowerShell）— `[兼容]` 不是独立实现，只定位或构建本地 `bin/levier`，并把参数转发到 `levier up/down/status/ps/logs`；本地栈逻辑与 `levier` CLI 一致。
+- `levier selfcheck [--config PATH] [--server URL] [--grpc ADDR] [--admin-token TOKEN] [--admin-token-file PATH] [--credentials PATH] [--daemon-id ID] [--daemon-token TOKEN] [--daemon-token-file PATH] [--mcp-socket PATH] [--runtime NAME] [--timeout DUR] [--deep] [--json]` — `[高级]` 逐跳自检；`--deep` 会做主动 daemon/WS/tool/MCP 检查。
+- `levier daemon check --config PATH [--grpc ADDR] [--server URL] [--daemon-id ID] [--token TOKEN] [--daemon-token TOKEN] [--daemon-token-file PATH] [--admin-token TOKEN] [--runtime NAME] [--timeout DUR] [--json]` — `[兼容]` 用临时 App/Run 检查 RuntimeChannel 协议。
+- 顶层兼容别名：`levier ops|migrate|maintenance|config|daemon|describe|selfcheck`（→ `admin ...`）与兼容命令 `stack`/`run submit` — `[兼容]` 旧入口仍可直接使用；`app`/`model`/`mcp`/`run`/`runtime` 本身是 canonical 路径而非兼容别名；`provider` 禁止分发（规范 `CLI-CMD-004`），不再作为兼容别名。
+- 源码 checkout 包装器：`./start.sh`（POSIX shell）与 `.\start.ps1`（Windows PowerShell）— `[兼容]` 仅定位/构建本地 `bin/levier` 并按 `CLI_PARADIGM.md §10` 固定翻译表转发；不保留独立默认值/校验/确认逻辑。
 
-退出码：`0` 成功、`1` 运行失败、`2` 用法/配置错误、`3` 认证失败、`4` 网络或上游可重试失败、`5` 拒绝/超时。
+退出码：规范见 `CLI_PARADIGM.md §9.2`：`0` 成功、`1` 操作/检查失败、`2` 用法/配置错误、`3` 认证/凭据、`4` 网络/上游、`5` 拒绝/状态/操作超时、`6` 子进程失败、`8` Run waiting。
 
 ---
 
@@ -281,7 +285,7 @@
 
 ## 10. 配置与环境变量速查
 
-- `~/.config/levier/config.yaml` 或 `%APPDATA%\levier\config.yaml` — 用户级 profile，保存 server、凭据路径、runtime、token 等。
+- profile 路径遵循 `contracts/sdk/profile.md`（`LEVIER_HOME` 优先；Windows `%APPDATA%\levier\config.yaml`，空 APPDATA 时 `~/.config/levier/config.yaml`；macOS `~/Library/Application Support/levier/config.yaml`；Linux/Unix `$XDG_CONFIG_HOME/levier/config.yaml` 或 `~/.config/levier/config.yaml`）— 用户级 profile，保存 server、凭据路径、runtime、token 等。
 - `.levier.json` — `levier init` 生成的当前项目配置，保存 app_name/credentials/server/runtime/mcp_refs。
 - `LEVIER_HOME` — 覆盖 profile 和数据目录。
 - `LEVIER_SERVER` — 默认 HTTP 地址。

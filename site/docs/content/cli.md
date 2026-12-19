@@ -67,7 +67,7 @@ levier config ...
 旧入口保留：
 
 ```text
-levier provider ...      # 已收敛到 model
+levier model ...         # 已收敛到 model
 levier app ...           # 内部/自动化
 levier run submit ...    # 低层脚本
 levier stack ...         # Compose 包装

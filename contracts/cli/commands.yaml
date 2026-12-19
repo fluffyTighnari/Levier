@@ -1,0 +1,5120 @@
+# Levier CLI baseline command registry (schema_version 1).
+# Semantic authority: docs/specs/CLI_PARADIGM.md. Keep in sync with the spec.
+# Copyright 2026 The Levier Authors.
+schema_version: 1
+commands:
+- path: version
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Show version and platform information
+  long_running: false
+  handler: version
+  flags:
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: version
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-ARG-009
+  - CLI-OUT-007
+  - CLI-COMP-001
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: help
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Show help for a command path
+  long_running: false
+  handler: help
+  flags: []
+  positionals:
+  - name: command
+    min: 0
+    max: 8
+    variadic: true
+    join: ' '
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-ARG-007
+  - CLI-ARG-008
+  - CLI-ARG-009
+  verification_gates:
+  - CLI-GATE-003
+- path: up
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Start the local Levier stack
+  long_running: false
+  handler: up
+  flags:
+  - name: --file
+    type: path
+    description: Compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Control-plane URL
+    repeatable: false
+    required: false
+    secret: false
+  - name: --profile
+    type: string
+    description: comma-separated compose profiles
+    repeatable: false
+    required: false
+    secret: false
+  - name: --build
+    type: bool
+    description: Force image build
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --no-build
+  - name: --no-build
+    type: bool
+    description: Never build images
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --build
+  - name: --all
+    type: bool
+    description: also initialize and start the example App
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --demo
+    type: bool
+    description: initialize the example App credentials and start the agent
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --dry-run
+    type: bool
+    description: Print plan only
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: Readiness timeout
+    repeatable: false
+    required: false
+    static_default: 3m
+    secret: false
+    timeout_scope: readiness
+    unit: duration
+  - name: --env-file
+    type: path
+    description: Environment file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --mode
+    type: enum
+    description: "runtime mode: containers or host"
+    repeatable: false
+    required: false
+    static_default: containers
+    enum_values:
+    - containers
+    - host
+    secret: false
+  - name: --runner-config
+    type: path
+    description: "host runner YAML (for --mode host)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --no-open
+    type: bool
+    description: do not open the console in a browser
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --allow-weak-secrets
+    type: bool
+    description: allow development placeholder tokens
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --token
+    type: string
+    description: "runner token for --mode host (or LEVIER_RUNNER_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --token-file
+  - name: --token-file
+    type: path
+    description: file containing the runner token for --mode host
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --token
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-007
+  - CLI-SEC-004
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: down
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Stop the local Levier stack
+  long_running: false
+  handler: down
+  flags:
+  - name: --file
+    type: path
+    description: docker-compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --env-file
+    type: path
+    description: "environment file (default: .env next to the compose file)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --volumes
+    type: bool
+    description: Remove named volumes
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --dry-run
+  - name: --dry-run
+    type: bool
+    description: Print plan only
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --yes
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --volumes
+      equals: true
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-RUN-004
+  - CLI-RUN-005
+  - CLI-RUN-007
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: logs
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Show local stack logs
+  long_running: true
+  handler: logs
+  flags:
+  - name: --file
+    type: path
+    description: docker-compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --env-file
+    type: path
+    description: "environment file (default: .env next to the compose file)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --follow
+    short: -f
+    type: bool
+    description: Follow log output
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --tail
+    type: int
+    description: Tail lines
+    repeatable: false
+    required: false
+    static_default: 0
+    secret: false
+  - name: --dry-run
+    type: bool
+    description: print the docker compose command
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals:
+  - name: service
+    min: 0
+    max: 32
+    variadic: true
+    join: ''
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: logs
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-OUT-010
+  - CLI-RUN-007
+  verification_gates:
+  - CLI-GATE-003
+- path: ps
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Show local stack services
+  long_running: false
+  handler: ps
+  flags:
+  - name: --file
+    type: path
+    description: docker-compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --env-file
+    type: path
+    description: "environment file (default: .env next to the compose file)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --dry-run
+    type: bool
+    description: Print plan only
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-007
+  verification_gates:
+  - CLI-GATE-003
+- path: status
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Show control-plane status overview
+  long_running: false
+  handler: status
+  flags:
+  - name: --server
+    type: url
+    description: Control-plane URL
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: Per-request timeout
+    repeatable: false
+    required: false
+    static_default: 5s
+    secret: false
+    timeout_scope: request
+    unit: duration
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: status
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-014
+  - CLI-EXIT-009
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: console
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Serve the web console proxy
+  long_running: true
+  handler: console
+  flags:
+  - name: --listen
+    type: string
+    description: Listen address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --upstream
+    type: url
+    description: Control-plane URL
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: Admin token
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --admin-token-file
+  - name: --admin-token-file
+    type: path
+    description: Admin token file
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --admin-token
+  - name: --console-token
+    type: string
+    description: "token sent as X-Console-Token (optional)"
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --console-token-file
+  - name: --console-token-file
+    type: path
+    description: "file containing the console token (optional)"
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --console-token
+  - name: --allow-origin
+    type: string
+    description: comma-separated extra origins allowed to send writes
+    repeatable: false
+    required: false
+    secret: false
+  - name: --static-dir
+    type: path
+    description: "serve console assets from this directory (development)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: upstream response header timeout
+    repeatable: false
+    required: false
+    static_default: 30s
+    secret: false
+    timeout_scope: request
+  - name: --shutdown-timeout
+    type: duration
+    description: graceful shutdown timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RES-021
+  - CLI-RES-022
+  - CLI-EXIT-011
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: runner
+  parent: ''
+  role: dual
+  category: golden
+  summary: Run the host runner
+  long_running: true
+  handler: runner
+  flags:
+  - name: --config
+    type: path
+    description: Runner YAML
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Control-plane URL
+    repeatable: false
+    required: false
+    secret: false
+  - name: --token
+    type: string
+    description: Runner token
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --token-file
+  - name: --token-file
+    type: path
+    description: Runner token file
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --token
+  - name: --id
+    type: string
+    description: "runner id (overrides runner.yaml)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --interval
+    type: duration
+    description: "heartbeat interval (overrides runner.yaml)"
+    repeatable: false
+    required: false
+    static_default: 0s
+    secret: false
+  - name: --service-name
+    type: string
+    description: "internal: OS service name"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --log-file
+    type: path
+    description: write runner diagnostics to this file
+    repeatable: false
+    required: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RES-025
+  - CLI-EXIT-011
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: runner approve
+  parent: runner
+  role: leaf
+  category: advanced
+  summary: Approve a Runtime revision locally
+  long_running: false
+  handler: runner_approve
+  flags:
+  - name: --config
+    type: path
+    description: Runner YAML
+    repeatable: false
+    required: false
+    secret: false
+  - name: --by
+    type: string
+    description: approval actor name
+    repeatable: false
+    required: false
+    secret: false
+  positionals:
+  - name: revision
+    min: 1
+    max: 1
+    variadic: false
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-ARG-008
+  verification_gates:
+  - CLI-GATE-003
+- path: runner revoke
+  parent: runner
+  role: leaf
+  category: advanced
+  summary: Revoke a local Runtime revision approval
+  long_running: false
+  handler: runner_revoke
+  flags:
+  - name: --config
+    type: path
+    description: Runner YAML
+    repeatable: false
+    required: false
+    secret: false
+  - name: --by
+    type: string
+    description: approval actor name
+    repeatable: false
+    required: false
+    secret: false
+  positionals:
+  - name: revision
+    min: 1
+    max: 1
+    variadic: false
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: runner service
+  parent: runner
+  role: group
+  category: advanced
+  summary: Manage the runner OS service
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-ARG-008
+  verification_gates:
+  - CLI-GATE-003
+- path: runner service install
+  parent: runner service
+  role: leaf
+  category: advanced
+  summary: Install and start the runner service
+  long_running: false
+  handler: runner_service_install
+  flags:
+  - name: --config
+    type: path
+    description: Runner YAML
+    repeatable: false
+    required: false
+    secret: false
+  - name: --name
+    type: string
+    description: service name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --binary
+    type: path
+    description: "levier binary (defaults to this executable)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --log-file
+    type: path
+    description: runner diagnostics log file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --user
+    type: bool
+    description: "install a per-user systemd service (Linux)"
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: runner service uninstall
+  parent: runner service
+  role: leaf
+  category: advanced
+  summary: Stop and remove the runner service
+  long_running: false
+  handler: runner_service_uninstall
+  flags:
+  - name: --name
+    type: string
+    description: service name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --user
+    type: bool
+    description: "remove a per-user systemd service (Linux)"
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+- path: runner service status
+  parent: runner service
+  role: leaf
+  category: advanced
+  summary: Query the runner service
+  long_running: false
+  handler: runner_service_status
+  flags:
+  - name: --name
+    type: string
+    description: service name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --user
+    type: bool
+    description: "query a per-user systemd service (Linux)"
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: setup
+  parent: ''
+  role: leaf
+  category: advanced
+  summary: Write the user profile
+  long_running: false
+  handler: setup
+  flags:
+  - name: --server
+    type: url
+    description: Control-plane URL
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: Admin token
+    repeatable: false
+    required: false
+    secret: true
+  - name: --credentials
+    type: path
+    description: default App credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --runtime
+    type: string
+    description: default runtime name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --grpc
+    type: string
+    description: Levier gRPC address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --runtime-token
+    type: string
+    description: optional runtime credential to remember in the 0600 profile
+    repeatable: false
+    required: false
+    secret: true
+  - name: --runtime-config
+    type: path
+    description: default Runtime config file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --mcp-socket
+    type: path
+    description: default MCP Runtime socket
+    repeatable: false
+    required: false
+    secret: false
+  - name: --control-config
+    type: path
+    description: "control-plane YAML config (server operators only)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --stack-file
+    type: path
+    description: default docker-compose file for levier stack
+    repeatable: false
+    required: false
+    secret: false
+  - name: --reset
+    type: bool
+    description: Clear existing profile values
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --show
+    type: bool
+    description: Show profile without writing
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --reset
+      equals: true
+  json_schemas:
+    success: setup
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-SEC-005
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+  - CLI-GATE-004
+- path: doctor
+  parent: ''
+  role: leaf
+  category: advanced
+  summary: Diagnose local and remote health
+  long_running: false
+  handler: doctor
+  flags:
+  - name: --config
+    type: path
+    description: Control-plane YAML
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --credentials
+    type: path
+    description: optional App credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 5s
+    secret: false
+    timeout_scope: request
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: doctor
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-014
+  - CLI-EXIT-009
+  verification_gates:
+  - CLI-GATE-005
+- path: serve
+  parent: ''
+  role: leaf
+  category: advanced
+  summary: Run the Levier control plane
+  long_running: true
+  handler: serve
+  flags:
+  - name: --config
+    type: path
+    description: Control-plane YAML
+    repeatable: false
+    required: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: logs-or-empty
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-008
+  - CLI-EXIT-011
+  verification_gates:
+  - CLI-GATE-005
+- path: init
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Connect the current project App
+  long_running: false
+  handler: init
+  flags:
+  - name: --name
+    type: string
+    description: App name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --runtime
+    type: string
+    description: Default runtime name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --mcp-ref
+    type: string
+    description: comma-separated MCP server names
+    repeatable: false
+    required: false
+    secret: false
+  - name: --rotate
+    type: bool
+    description: Rotate an existing App key
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --force
+    type: bool
+    description: Overwrite credentials
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --credentials-out
+    type: path
+    description: "credentials file path (use .levier/credentials.json for a portable project)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  positionals:
+  - name: name
+    min: 0
+    max: 1
+    variadic: false
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --force
+      equals: true
+  - all:
+    - flag: --rotate
+      equals: true
+  json_schemas:
+    success: init
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RES-005
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+  - CLI-GATE-004
+- path: dev
+  parent: ''
+  role: leaf
+  category: golden
+  summary: Serve the project App locally
+  long_running: true
+  handler: dev
+  flags:
+  - name: --file
+    type: path
+    description: App file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --python
+    type: string
+    description: Python executable
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --mcp-ref
+    type: string
+    description: comma-separated MCP refs
+    repeatable: false
+    required: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: child-stdout
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-009
+  - CLI-EXIT-014
+  verification_gates:
+  - CLI-GATE-005
+- path: model
+  parent: ''
+  role: group
+  category: golden
+  summary: Manage model providers
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-005
+  verification_gates:
+  - CLI-GATE-003
+- path: model connect
+  parent: model
+  role: leaf
+  category: golden
+  summary: Connect a model provider
+  long_running: false
+  handler: model_connect
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 35s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --url
+    type: url
+    description: Provider URL
+    repeatable: false
+    required: false
+    secret: false
+  - name: --key
+    type: string
+    description: Provider API key
+    repeatable: false
+    required: false
+    secret: true
+  - name: --model
+    type: string
+    description: Default model
+    repeatable: false
+    required: false
+    secret: false
+  - name: --name
+    type: string
+    description: "provider name (inferred from the URL)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --adapter
+    type: enum
+    description: "auto, openai_compatible, or anthropic"
+    repeatable: false
+    required: false
+    static_default: auto
+    enum_values:
+    - auto
+    - openai_compatible
+    - anthropic
+    secret: false
+  - name: --models
+    type: string
+    description: comma-separated allowed models
+    repeatable: false
+    required: false
+    secret: false
+  - name: --temperature
+    type: string
+    description: "response temperature (0-2)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --top-p
+    type: string
+    description: "response top_p (0-1)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --max-tokens
+    type: string
+    description: response max_tokens
+    repeatable: false
+    required: false
+    secret: false
+  - name: --default
+    type: bool
+    description: make this the default provider
+    repeatable: false
+    required: false
+    static_default: true
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: model-provider
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-005
+  - CLI-RES-026
+  verification_gates:
+  - CLI-GATE-002
+  - CLI-GATE-005
+- path: model list
+  parent: model
+  role: leaf
+  category: golden
+  summary: List model providers
+  long_running: false
+  handler: model_list
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 35s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: model-provider-list
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-005
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: model check
+  parent: model
+  role: leaf
+  category: golden
+  summary: Probe a model provider
+  long_running: false
+  handler: model_check
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 35s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --name
+    type: string
+    description: Provider name
+    repeatable: false
+    required: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: model-provider
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-005
+  - CLI-RES-026
+  verification_gates:
+  - CLI-GATE-005
+- path: model remove
+  parent: model
+  role: leaf
+  category: golden
+  summary: Remove a model provider
+  long_running: false
+  handler: model_remove
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 35s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --name
+    type: string
+    description: Provider name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: &id001 []
+  json_schemas:
+    success: model-remove
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-005
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+- path: model delete
+  parent: model
+  role: alias
+  category: compatibility
+  summary: Alias for model remove
+  long_running: false
+  target: model remove
+  flags: []
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: *id001
+  json_schemas:
+    success: model-remove
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: model remove
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-003
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: run
+  parent: ''
+  role: dual
+  category: golden
+  summary: Submit a prompt and watch the Run
+  long_running: false
+  handler: run
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --runtime
+    type: string
+    description: Target runtime
+    repeatable: false
+    required: false
+    secret: false
+  - name: --provider
+    type: string
+    description: "provider name (default: control-plane default)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --model
+    type: string
+    description: "model name (default: provider default)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --max-steps
+    type: int
+    description: maximum ReAct steps
+    repeatable: false
+    required: false
+    static_default: 8
+    secret: false
+  - name: --session
+    type: string
+    description: "continue an existing session (chat) by id"
+    repeatable: false
+    required: false
+    secret: false
+    mutually_exclusive_with:
+    - --new-session
+  - name: --new-session
+    type: bool
+    description: start a new session and print its id
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --session
+  - name: --run-ms
+    type: int
+    description: run timeout in milliseconds
+    repeatable: false
+    required: false
+    static_default: 60000
+    secret: false
+  - name: --tool-ms
+    type: int
+    description: per-tool timeout in milliseconds
+    repeatable: false
+    required: false
+    static_default: 10000
+    secret: false
+  - name: --no-watch
+    type: bool
+    description: Do not watch
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --watch
+  - name: --watch
+    type: bool
+    description: Watch until terminal
+    repeatable: false
+    required: false
+    static_default: true
+    secret: false
+    mutually_exclusive_with:
+    - --no-watch
+  - name: --prompt
+    type: string
+    description: Prompt text
+    repeatable: false
+    required: false
+    secret: false
+  - name: --idempotency-key
+    type: string
+    description: optional Idempotency-Key
+    repeatable: false
+    required: false
+    secret: true
+  - name: --request-id
+    type: string
+    description: optional X-Request-ID / trace correlation
+    repeatable: false
+    required: false
+    secret: false
+  - name: --with-app
+    type: bool
+    description: start ./app.py while the Run executes
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --app
+    type: string
+    description: "App file to start (implies --with-app)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --python
+    type: string
+    description: Python executable for --with-app
+    repeatable: false
+    required: false
+    secret: false
+  - name: --interval
+    type: duration
+    description: watch poll interval
+    repeatable: false
+    required: false
+    static_default: 500ms
+    secret: false
+  - name: --watch-timeout
+    type: duration
+    description: watch timeout
+    repeatable: false
+    required: false
+    static_default: 30m
+    secret: false
+    timeout_scope: overall
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals:
+  - name: prompt
+    min: 0
+    max: 64
+    variadic: true
+    join: ' '
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: run
+    waiting: waiting
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-008
+  - CLI-RUN-010
+  - CLI-OUT-004
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: run submit
+  parent: run
+  role: compatibility
+  category: compatibility
+  summary: Legacy low-level Run submit
+  long_running: false
+  handler: run_submit
+  legacy_mapping:
+    prompt: --prompt
+    watch: --watch
+    no-watch: --no-watch
+    runtime: --runtime
+    provider: --provider
+    model: --model
+    max-steps: --max-steps
+    run-ms: --run-ms
+    tool-ms: --tool-ms
+    credentials: --credentials
+    server: --server
+    idempotency-key: --idempotency-key
+    request-id: --request-id
+    interval: --interval
+    watch-timeout: --watch-timeout
+    timeout: --timeout
+    json: --json
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --prompt
+    type: string
+    description: Prompt text
+    repeatable: false
+    required: false
+    secret: false
+  - name: --runtime
+    type: string
+    description: "target runtime name (default: App binding)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --provider
+    type: string
+    description: "provider name (default: control-plane default)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --model
+    type: string
+    description: "model name (default: provider default)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --max-steps
+    type: int
+    description: maximum ReAct steps
+    repeatable: false
+    required: false
+    static_default: 8
+    secret: false
+  - name: --session
+    type: string
+    description: "continue an existing session (chat) by id"
+    repeatable: false
+    required: false
+    secret: false
+    mutually_exclusive_with:
+    - --new-session
+  - name: --new-session
+    type: bool
+    description: start a new session and print its id
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --session
+  - name: --run-ms
+    type: int
+    description: run timeout in milliseconds
+    repeatable: false
+    required: false
+    static_default: 60000
+    secret: false
+  - name: --tool-ms
+    type: int
+    description: per-tool timeout in milliseconds
+    repeatable: false
+    required: false
+    static_default: 10000
+    secret: false
+  - name: --idempotency-key
+    type: string
+    description: optional Idempotency-Key
+    repeatable: false
+    required: false
+    secret: true
+  - name: --request-id
+    type: string
+    description: optional X-Request-ID / trace correlation
+    repeatable: false
+    required: false
+    secret: false
+  - name: --watch
+    type: bool
+    description: Watch until terminal
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --no-watch
+  - name: --no-watch
+    type: bool
+    description: submit without watching
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --watch
+  - name: --interval
+    type: duration
+    description: watch poll interval
+    repeatable: false
+    required: false
+    static_default: 500ms
+    secret: false
+  - name: --watch-timeout
+    type: duration
+    description: watch timeout
+    repeatable: false
+    required: false
+    static_default: 30m
+    secret: false
+    timeout_scope: overall
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: run
+    waiting: waiting
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: run
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-008
+  - CLI-CMD-016
+  - CLI-RUN-010
+  verification_gates:
+  - CLI-GATE-003
+  - CLI-GATE-005
+- path: run watch
+  parent: run
+  role: leaf
+  category: advanced
+  summary: Watch a Run to terminal or waiting
+  long_running: false
+  handler: run_watch
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --run-id
+    type: string
+    description: Run id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --interval
+    type: duration
+    description: poll interval
+    repeatable: false
+    required: false
+    static_default: 500ms
+    secret: false
+  - name: --timeout
+    type: duration
+    description: watch timeout
+    repeatable: false
+    required: false
+    static_default: 30m
+    secret: false
+    timeout_scope: overall
+  - name: --request-timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals:
+  - name: run_id
+    min: 0
+    max: 1
+    variadic: false
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: run-watch
+    waiting: waiting
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-010
+  verification_gates:
+  - CLI-GATE-005
+- path: run show
+  parent: run
+  role: leaf
+  category: advanced
+  summary: Show a Run
+  long_running: false
+  handler: run_show
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --run-id
+    type: string
+    description: Run id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --events
+    type: bool
+    description: include run events
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals:
+  - name: run_id
+    min: 0
+    max: 1
+    variadic: false
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: run-show
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-005
+- path: run cancel
+  parent: run
+  role: leaf
+  category: advanced
+  summary: Cancel a Run
+  long_running: false
+  handler: run_cancel
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --run-id
+    type: string
+    description: Run id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals:
+  - name: run_id
+    min: 0
+    max: 1
+    variadic: false
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: []
+  json_schemas:
+    success: run-cancel
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-004
+  - CLI-RUN-011
+  verification_gates:
+  - CLI-GATE-005
+- path: run resume
+  parent: run
+  role: leaf
+  category: advanced
+  summary: Resume a waiting Run
+  long_running: false
+  handler: run_resume
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --run-id
+    type: string
+    description: Run id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --value
+    type: string
+    description: answer to give the waiting run
+    repeatable: false
+    required: false
+    secret: false
+    mutually_exclusive_with:
+    - --approve
+    - --deny
+  - name: --approve
+    type: bool
+    description: approve the pending tool call
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --deny
+    - --value
+  - name: --deny
+    type: bool
+    description: deny the pending tool call
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --approve
+    - --value
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals:
+  - name: run_id
+    min: 0
+    max: 1
+    variadic: false
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: run-resume
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-011
+  verification_gates:
+  - CLI-GATE-005
+- path: runtime
+  parent: ''
+  role: group
+  category: golden
+  summary: Create and start a custom Runtime
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: runtime init
+  parent: runtime
+  role: leaf
+  category: golden
+  summary: Create a Runtime project file
+  long_running: false
+  handler: runtime_init
+  flags:
+  - name: --file
+    type: path
+    description: runtime file to create
+    repeatable: false
+    required: false
+    static_default: runtime.py
+    secret: false
+  - name: --name
+    type: string
+    description: "runtime routing name (default: current directory)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --template
+    type: enum
+    description: "runtime template: echo or session-chat"
+    repeatable: false
+    required: false
+    enum_values:
+    - echo
+    - session-chat
+    secret: false
+  - name: --force
+    type: bool
+    description: Overwrite existing runtime file
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --force
+      equals: true
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+- path: runtime start
+  parent: runtime
+  role: leaf
+  category: golden
+  summary: Start the Runtime process
+  long_running: true
+  handler: runtime_start
+  flags:
+  - name: --file
+    type: path
+    description: "runtime file (default: runtime.py)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --name
+    type: string
+    description: "runtime routing name (default: locator or current directory)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --token
+    type: string
+    description: Runtime token
+    repeatable: false
+    required: false
+    secret: true
+  - name: --runtime-token
+    type: string
+    description: alias for --token
+    repeatable: false
+    required: false
+    secret: true
+  - name: --token-file
+    type: path
+    description: file containing the runtime credential
+    repeatable: false
+    required: false
+    secret: true
+  - name: --runtime-token-file
+    type: path
+    description: alias for --token-file
+    repeatable: false
+    required: false
+    secret: true
+  - name: --grpc
+    type: string
+    description: Levier gRPC address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --python
+    type: string
+    description: Python executable
+    repeatable: false
+    required: false
+    secret: false
+  - name: --config
+    type: path
+    description: optional runtime YAML
+    repeatable: false
+    required: false
+    secret: false
+  - name: --log-level
+    type: string
+    description: log level
+    repeatable: false
+    required: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: child-stdout
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RES-024
+  - CLI-EXIT-014
+  verification_gates:
+  - CLI-GATE-005
+- path: runtime list
+  parent: runtime
+  role: leaf
+  category: advanced
+  summary: List connected Runtimes
+  long_running: false
+  handler: runtime_list
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: runtime-list
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: mcp
+  parent: ''
+  role: group
+  category: advanced
+  summary: Manage MCP servers
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: mcp list
+  parent: mcp
+  role: leaf
+  category: advanced
+  summary: List MCP servers
+  long_running: false
+  handler: mcp_list
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: mcp-list
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: mcp add
+  parent: mcp
+  role: leaf
+  category: advanced
+  summary: Add or update an MCP server
+  long_running: false
+  handler: mcp_add
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --name
+    type: string
+    description: MCP server name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --transport
+    type: enum
+    description: "stdio, sse, or streamable_http"
+    repeatable: false
+    required: false
+    static_default: stdio
+    enum_values:
+    - stdio
+    - sse
+    - streamable_http
+    secret: false
+  - name: --config-file
+    type: path
+    description: MCP config file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --allowed-tools
+    type: string
+    description: comma-separated allowed tools
+    repeatable: false
+    required: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: &id002 []
+  json_schemas:
+    success: mcp
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: mcp update
+  parent: mcp
+  role: alias
+  category: compatibility
+  summary: Alias for mcp add
+  long_running: false
+  target: mcp add
+  flags: []
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: *id002
+  json_schemas:
+    success: mcp
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: mcp add
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: mcp remove
+  parent: mcp
+  role: leaf
+  category: advanced
+  summary: Remove an MCP server
+  long_running: false
+  handler: mcp_remove
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --name
+    type: string
+    description: MCP server name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --force
+    type: bool
+    description: also remove App references
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: &id003 []
+  json_schemas:
+    success: mcp-remove
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+- path: mcp delete
+  parent: mcp
+  role: alias
+  category: compatibility
+  summary: Alias for mcp remove
+  long_running: false
+  target: mcp remove
+  flags: []
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: *id003
+  json_schemas:
+    success: mcp-remove
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: mcp remove
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: app
+  parent: ''
+  role: group
+  category: advanced
+  summary: Low-level App credentials and identity
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: app init
+  parent: app
+  role: leaf
+  category: advanced
+  summary: Create an App and credentials file
+  long_running: false
+  handler: app_init
+  flags:
+  - name: --name
+    type: string
+    description: App name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --credentials-out
+    type: path
+    description: credentials output path
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --rotate
+    type: bool
+    description: Rotate existing key
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --dry-run
+  - name: --force
+    type: bool
+    description: Overwrite credentials
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --mcp-ref
+    type: string
+    description: comma-separated MCP server names
+    repeatable: false
+    required: false
+    secret: false
+  - name: --template
+    type: enum
+    description: "optional App scaffold template: fastapi-bridge"
+    repeatable: false
+    required: false
+    enum_values:
+    - fastapi-bridge
+    secret: false
+  - name: --dry-run
+    type: bool
+    description: show what would happen
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --yes
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  positionals: []
+  supports_json: true
+  supports_dry_run: true
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --force
+      equals: true
+  - all:
+    - flag: --rotate
+      equals: true
+  json_schemas:
+    success: app-init
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+- path: app show
+  parent: app
+  role: leaf
+  category: advanced
+  summary: Show App metadata and credential summary
+  long_running: false
+  handler: app_show
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: app-show
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: app check
+  parent: app
+  role: leaf
+  category: advanced
+  summary: Check App credentials and connection
+  long_running: false
+  handler: app_check
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: app-check
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-014
+  verification_gates:
+  - CLI-GATE-005
+- path: app list
+  parent: app
+  role: leaf
+  category: advanced
+  summary: List Apps
+  long_running: false
+  handler: app_list
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: app-list
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  verification_gates:
+  - CLI-GATE-003
+- path: app rotate-key
+  parent: app
+  role: leaf
+  category: advanced
+  summary: Rotate the App API key
+  long_running: false
+  handler: app_rotate_key
+  flags:
+  - name: --credentials
+    type: path
+    description: credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: []
+  json_schemas:
+    success: app-init
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-014
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+- path: admin
+  parent: ''
+  role: group
+  category: admin
+  summary: Administrative and operator commands
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin ops
+  parent: admin
+  role: group
+  category: admin
+  summary: Operational views
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin ops runs
+  parent: admin ops
+  role: group
+  category: admin
+  summary: Run operations
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin ops runs list
+  parent: admin ops runs
+  role: leaf
+  category: admin
+  summary: List Runs as operator
+  long_running: false
+  handler: ops_runs_list
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --status
+    type: string
+    description: comma-separated run status
+    repeatable: false
+    required: false
+    secret: false
+  - name: --app-id
+    type: string
+    description: filter by app id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --daemon-id
+    type: string
+    description: filter by assigned daemon id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --session-id
+    type: string
+    description: filter by session id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --cursor
+    type: string
+    description: pagination cursor
+    repeatable: false
+    required: false
+    secret: false
+  - name: --limit
+    type: int
+    description: page size
+    repeatable: false
+    required: false
+    static_default: 50
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: ops-runs-list
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-015
+  verification_gates:
+  - CLI-GATE-003
+- path: admin ops runs show
+  parent: admin ops runs
+  role: leaf
+  category: admin
+  summary: Show one Run as operator
+  long_running: false
+  handler: ops_runs_show
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --run-id
+    type: string
+    description: Run id
+    repeatable: false
+    required: true
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: ops-run
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin ops runs cancel
+  parent: admin ops runs
+  role: leaf
+  category: admin
+  summary: Cancel a Run as operator
+  long_running: false
+  handler: ops_runs_cancel
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --run-id
+    type: string
+    description: Run id
+    repeatable: false
+    required: true
+    secret: false
+  - name: --reason
+    type: string
+    description: cancellation reason
+    repeatable: false
+    required: false
+    static_default: operator
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: true
+  destructive: always
+  destructive_when: []
+  json_schemas:
+    success: ops-run-cancel
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-004
+  - CLI-RUN-011
+  verification_gates:
+  - CLI-GATE-005
+- path: admin ops daemons
+  parent: admin ops
+  role: leaf
+  category: admin
+  summary: Show daemon inventory
+  long_running: false
+  handler: ops_daemons
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: ops-daemons
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin ops tasks
+  parent: admin ops
+  role: leaf
+  category: admin
+  summary: Show workflow task inventory
+  long_running: false
+  handler: ops_tasks
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "Admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --status
+    type: string
+    description: comma-separated task status
+    repeatable: false
+    required: false
+    static_default: DEAD
+    secret: false
+  - name: --type
+    type: string
+    description: comma-separated task type
+    repeatable: false
+    required: false
+    secret: false
+  - name: --run-id
+    type: string
+    description: filter by run id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --limit
+    type: int
+    description: page size
+    repeatable: false
+    required: false
+    static_default: 100
+    secret: false
+  - name: --offset
+    type: int
+    description: page offset
+    repeatable: false
+    required: false
+    static_default: 0
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-request timeout
+    repeatable: false
+    required: false
+    static_default: 10s
+    secret: false
+    timeout_scope: request
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: ops-tasks
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin migrate
+  parent: admin
+  role: group
+  category: admin
+  summary: Database migrations
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin migrate status
+  parent: admin migrate
+  role: leaf
+  category: admin
+  summary: Show migration status
+  long_running: false
+  handler: migrate_status
+  flags:
+  - name: --config
+    type: path
+    description: path to YAML configuration
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: database operation timeout
+    repeatable: false
+    required: false
+    static_default: 30s
+    secret: false
+    timeout_scope: overall
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: migrate-status
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-008
+  verification_gates:
+  - CLI-GATE-005
+- path: admin migrate up
+  parent: admin migrate
+  role: leaf
+  category: admin
+  summary: Apply database migrations
+  long_running: false
+  handler: migrate_up
+  flags:
+  - name: --config
+    type: path
+    description: path to YAML configuration
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: database operation timeout
+    repeatable: false
+    required: false
+    static_default: 2m
+    secret: false
+    timeout_scope: overall
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: migrate-up
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-008
+  verification_gates:
+  - CLI-GATE-005
+- path: admin maintenance
+  parent: admin
+  role: group
+  category: admin
+  summary: Retention maintenance
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin maintenance status
+  parent: admin maintenance
+  role: leaf
+  category: admin
+  summary: Show retention status
+  long_running: false
+  handler: maintenance_status
+  flags:
+  - name: --config
+    type: path
+    description: path to YAML configuration
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: database operation timeout
+    repeatable: false
+    required: false
+    static_default: 15s
+    secret: false
+    timeout_scope: overall
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: maintenance-status
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-008
+  verification_gates:
+  - CLI-GATE-005
+- path: admin maintenance prune
+  parent: admin maintenance
+  role: leaf
+  category: admin
+  summary: Plan or execute retention prune
+  long_running: false
+  handler: maintenance_prune
+  flags:
+  - name: --config
+    type: path
+    description: path to YAML configuration
+    repeatable: false
+    required: false
+    secret: false
+  - name: --yes
+    type: bool
+    description: Execute deletion
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --dry-run
+  - name: --dry-run
+    type: bool
+    description: Plan only
+    repeatable: false
+    required: false
+    static_default: true
+    secret: false
+    mutually_exclusive_with:
+    - --yes
+  - name: --json
+    type: bool
+    description: print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: database operation timeout
+    repeatable: false
+    required: false
+    static_default: 60s
+    secret: false
+    timeout_scope: overall
+  positionals: []
+  supports_json: true
+  supports_dry_run: true
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --yes
+      equals: true
+  json_schemas:
+    success: maintenance-prune
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-006
+  - CLI-EXIT-008
+  verification_gates:
+  - CLI-GATE-005
+- path: admin config
+  parent: admin
+  role: group
+  category: admin
+  summary: Control-plane configuration utilities
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin config check
+  parent: admin config
+  role: leaf
+  category: admin
+  summary: Validate control-plane configuration
+  long_running: false
+  handler: config_check
+  flags:
+  - name: --config
+    type: path
+    description: path to YAML configuration
+    repeatable: false
+    required: false
+    secret: false
+  - name: --production
+    type: bool
+    description: enforce production secret requirements
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: config-check
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-013
+  verification_gates:
+  - CLI-GATE-005
+- path: admin config print
+  parent: admin config
+  role: leaf
+  category: admin
+  summary: Print redacted control-plane configuration
+  long_running: false
+  handler: config_print
+  flags:
+  - name: --config
+    type: path
+    description: path to YAML configuration
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: config-print
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-013
+  verification_gates:
+  - CLI-GATE-002
+  - CLI-GATE-005
+- path: admin daemon
+  parent: admin
+  role: group
+  category: admin
+  summary: Daemon diagnostics
+  long_running: false
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: usage
+    stderr: usage-on-error
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  verification_gates:
+  - CLI-GATE-003
+- path: admin daemon check
+  parent: admin daemon
+  role: leaf
+  category: admin
+  summary: Run RuntimeChannel protocol check
+  long_running: false
+  handler: daemon_check
+  flags:
+  - name: --grpc
+    type: string
+    description: Levier gRPC address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --daemon-id
+    type: string
+    description: pre-provisioned daemon id
+    repeatable: false
+    required: false
+    secret: false
+  - name: --token
+    type: string
+    description: "daemon auth token (or LEVIER_DAEMON_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --daemon-token-file
+  - name: --daemon-token
+    type: string
+    description: alias for --token
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --daemon-token-file
+  - name: --daemon-token-file
+    type: path
+    description: file containing the daemon token
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --token
+    - --daemon-token
+  - name: --admin-token
+    type: string
+    description: "admin token for app bootstrap (or LEVIER_ADMIN_TOKEN / profile)"
+    repeatable: false
+    required: false
+    secret: true
+  - name: --runtime
+    type: string
+    description: runtime name to advertise
+    repeatable: false
+    required: false
+    static_default: echo1
+    secret: false
+  - name: --config
+    type: path
+    description: control-plane YAML for daemon token/admin token fallback
+    repeatable: false
+    required: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-step timeout
+    repeatable: false
+    required: false
+    static_default: 30s
+    secret: false
+    timeout_scope: overall
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: daemon-check
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RES-023
+  - CLI-RUN-014
+  verification_gates:
+  - CLI-GATE-005
+- path: admin describe
+  parent: admin
+  role: leaf
+  category: admin
+  summary: Read service self-description
+  long_running: false
+  handler: describe
+  flags:
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --timeout
+    type: duration
+    description: request timeout
+    repeatable: false
+    required: false
+    static_default: 5s
+    secret: false
+    timeout_scope: request
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: &id004 []
+  json_schemas:
+    success: describe
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-014
+  verification_gates:
+  - CLI-GATE-005
+- path: admin selfcheck
+  parent: admin
+  role: leaf
+  category: admin
+  summary: Run hop-by-hop self-check
+  long_running: false
+  handler: selfcheck
+  flags:
+  - name: --config
+    type: path
+    description: path to YAML configuration
+    repeatable: false
+    required: false
+    secret: false
+  - name: --server
+    type: url
+    description: Levier HTTP address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --grpc
+    type: string
+    description: Levier gRPC address
+    repeatable: false
+    required: false
+    secret: false
+  - name: --admin-token
+    type: string
+    description: "admin token (or LEVIER_ADMIN_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --admin-token-file
+  - name: --admin-token-file
+    type: path
+    description: file containing the admin token
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --admin-token
+  - name: --credentials
+    type: path
+    description: optional App credentials file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --daemon-id
+    type: string
+    description: "daemon id for --deep (default LEVIER_DAEMON_ID or daemon-local-1)"
+    repeatable: false
+    required: false
+    secret: false
+  - name: --daemon-token
+    type: string
+    description: "daemon token for --deep (or LEVIER_DAEMON_TOKEN)"
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --daemon-token-file
+  - name: --daemon-token-file
+    type: path
+    description: file containing the daemon token for --deep
+    repeatable: false
+    required: false
+    secret: true
+    mutually_exclusive_with:
+    - --daemon-token
+  - name: --mcp-socket
+    type: path
+    description: MCP runtime socket for --deep
+    repeatable: false
+    required: false
+    secret: false
+  - name: --runtime
+    type: string
+    description: runtime name for --deep
+    repeatable: false
+    required: false
+    static_default: echo1
+    secret: false
+  - name: --timeout
+    type: duration
+    description: per-hop timeout
+    repeatable: false
+    required: false
+    static_default: 5s
+    secret: false
+    timeout_scope: hop
+  - name: --deep
+    type: bool
+    description: Run active deep checks
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --json
+    type: bool
+    description: Print JSON
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: &id005 []
+  json_schemas:
+    success: selfcheck
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: false
+  replaced_by: null
+  remove_in: null
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-RUN-014
+  - CLI-SEC-001
+  verification_gates:
+  - CLI-GATE-002
+  - CLI-GATE-005
+- path: ops
+  parent: ''
+  role: alias
+  category: compatibility
+  summary: Alias for admin ops
+  long_running: false
+  target: admin ops
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: admin ops
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: migrate
+  parent: ''
+  role: alias
+  category: compatibility
+  summary: Alias for admin migrate
+  long_running: false
+  target: admin migrate
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: admin migrate
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: maintenance
+  parent: ''
+  role: alias
+  category: compatibility
+  summary: Alias for admin maintenance
+  long_running: false
+  target: admin maintenance
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: admin maintenance
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: config
+  parent: ''
+  role: alias
+  category: compatibility
+  summary: Alias for admin config
+  long_running: false
+  target: admin config
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: admin config
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: daemon
+  parent: ''
+  role: alias
+  category: compatibility
+  summary: Alias for admin daemon
+  long_running: false
+  target: admin daemon
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: admin daemon
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: describe
+  parent: ''
+  role: alias
+  category: compatibility
+  summary: Alias for admin describe
+  long_running: false
+  target: admin describe
+  flags: []
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: *id004
+  json_schemas:
+    success: describe
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: admin describe
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: selfcheck
+  parent: ''
+  role: alias
+  category: compatibility
+  summary: Alias for admin selfcheck
+  long_running: false
+  target: admin selfcheck
+  flags: []
+  positionals: []
+  supports_json: true
+  supports_dry_run: false
+  supports_yes: false
+  destructive: never
+  destructive_when: *id005
+  json_schemas:
+    success: selfcheck
+    waiting: null
+    error: error-envelope
+  streams:
+    stdout: result
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: admin selfcheck
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-006
+  - CLI-CMD-015
+  verification_gates:
+  - CLI-GATE-003
+- path: stack
+  parent: ''
+  role: compatibility
+  category: compatibility
+  summary: Legacy raw Compose passthrough group
+  long_running: false
+  handler: stack
+  legacy_mapping:
+    up: compose up
+    down: compose down
+    ps: compose ps
+    logs: compose logs
+  flags: []
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --volumes
+      equals: true
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: compose-output
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: up/down/logs/ps
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-007
+  - CLI-CMD-016
+  verification_gates:
+  - CLI-GATE-005
+  - CLI-GATE-006
+- path: stack up
+  parent: stack
+  role: compatibility
+  category: compatibility
+  summary: Legacy raw compose up
+  long_running: false
+  handler: stack_up
+  legacy_mapping:
+    --file: --file
+    --project-directory: --project-directory
+    --project-name: --project-name
+    --profile: --profile
+    --build: --build
+    --detach: --detach
+    --dry-run: --dry-run
+  flags:
+  - name: --file
+    type: path
+    description: Compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-directory
+    type: string
+    description: compose project directory
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-name
+    type: string
+    description: compose project name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --profile
+    type: string
+    description: comma-separated compose profiles
+    repeatable: false
+    required: false
+    secret: false
+  - name: --build
+    type: bool
+    description: build images before starting
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --detach
+    type: bool
+    description: run in the background
+    repeatable: false
+    required: false
+    static_default: true
+    secret: false
+  - name: --dry-run
+    type: bool
+    description: print the docker compose command
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: compose-output
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: up
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-007
+  - CLI-CMD-016
+  verification_gates:
+  - CLI-GATE-005
+  - CLI-GATE-006
+- path: stack down
+  parent: stack
+  role: compatibility
+  category: compatibility
+  summary: Legacy raw compose down
+  long_running: false
+  handler: stack_down
+  legacy_mapping:
+    --file: --file
+    --project-directory: --project-directory
+    --project-name: --project-name
+    --volumes: --volumes
+    --remove-orphans: --remove-orphans
+    --dry-run: --dry-run
+    --yes: --yes
+  flags:
+  - name: --file
+    type: path
+    description: docker-compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-directory
+    type: string
+    description: compose project directory
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-name
+    type: string
+    description: compose project name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --volumes
+    type: bool
+    description: Remove volumes
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --remove-orphans
+    type: bool
+    description: remove orphan containers
+    repeatable: false
+    required: false
+    static_default: true
+    secret: false
+  - name: --yes
+    type: bool
+    description: Confirm destructive action
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --dry-run
+  - name: --dry-run
+    type: bool
+    description: print the docker compose command
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+    mutually_exclusive_with:
+    - --yes
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: true
+  destructive: conditional
+  destructive_when:
+  - all:
+    - flag: --volumes
+      equals: true
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: compose-output
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: down
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-007
+  - CLI-CMD-016
+  - CLI-RUN-004
+  verification_gates:
+  - CLI-GATE-005
+  - CLI-GATE-006
+- path: stack ps
+  parent: stack
+  role: compatibility
+  category: compatibility
+  summary: Legacy raw compose ps
+  long_running: false
+  handler: stack_ps
+  legacy_mapping:
+    --file: --file
+    --project-directory: --project-directory
+    --project-name: --project-name
+    --dry-run: --dry-run
+  flags:
+  - name: --file
+    type: path
+    description: Compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-directory
+    type: string
+    description: compose project directory
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-name
+    type: string
+    description: compose project name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --dry-run
+    type: bool
+    description: print the docker compose command
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: compose-output
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: ps
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-007
+  - CLI-CMD-016
+  verification_gates:
+  - CLI-GATE-005
+  - CLI-GATE-006
+- path: stack logs
+  parent: stack
+  role: compatibility
+  category: compatibility
+  summary: Legacy raw compose logs
+  long_running: true
+  handler: stack_logs
+  legacy_mapping:
+    --file: --file
+    --project-directory: --project-directory
+    --project-name: --project-name
+    --follow: --follow
+    --dry-run: --dry-run
+  flags:
+  - name: --file
+    type: path
+    description: docker-compose file
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-directory
+    type: string
+    description: compose project directory
+    repeatable: false
+    required: false
+    secret: false
+  - name: --project-name
+    type: string
+    description: compose project name
+    repeatable: false
+    required: false
+    secret: false
+  - name: --follow
+    type: bool
+    description: Follow logs
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  - name: --dry-run
+    type: bool
+    description: print the docker compose command
+    repeatable: false
+    required: false
+    static_default: false
+    secret: false
+  positionals: []
+  supports_json: false
+  supports_dry_run: true
+  supports_yes: false
+  destructive: never
+  destructive_when: []
+  json_schemas:
+    success: null
+    waiting: null
+    error: null
+  streams:
+    stdout: compose-output
+    stderr: diagnostics
+  deprecated: true
+  replaced_by: logs
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-CMD-007
+  - CLI-CMD-016
+  - CLI-OUT-010
+  verification_gates:
+  - CLI-GATE-005
+  - CLI-GATE-006
+entrypoints:
+- name: cmd/migrate
+  kind: compat_binary
+  target: admin migrate up
+  legacy_mapping:
+    -config: --config
+    --config: --config
+  deprecated: true
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-WRAP-001
+  verification_gates:
+  - CLI-GATE-006
+- name: cmd/mw-daemon-check
+  kind: compat_binary
+  target: admin daemon check
+  legacy_mapping:
+    --http: --server
+    --grpc: --grpc
+    --daemon-id: --daemon-id
+    --token: --daemon-token
+    --admin-token: --admin-token
+    --runtime: --runtime
+    --timeout: --timeout
+    --json: --json
+  deprecated: true
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-WRAP-002
+  verification_gates:
+  - CLI-GATE-006
+- name: start.sh
+  kind: source_wrapper
+  target: up|down|logs|ps|reset
+  legacy_mapping:
+    reset: down --volumes
+    --timeout: --timeout
+    --yes: --yes
+    --verbose: verbose-redacted
+  deprecated: true
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-WRAP-003
+  - CLI-WRAP-004
+  - CLI-WRAP-010
+  verification_gates:
+  - CLI-GATE-006
+- name: start.ps1
+  kind: source_wrapper
+  target: up|down|logs|ps|reset
+  legacy_mapping:
+    reset: down --volumes
+    -Timeout: --timeout
+    -Yes: --yes
+    -Verbose: verbose-redacted
+  deprecated: true
+  remove_in: '3.0'
+  clause_ids:
+  - CLI-WRAP-003
+  - CLI-WRAP-004
+  - CLI-WRAP-010
+  verification_gates:
+  - CLI-GATE-006
+- name: levier-echo-runtime
+  kind: python_cli
+  target: levier_runtime.cli.run_cli
+  legacy_mapping: {}
+  deprecated: false
+  remove_in: null
+  clause_ids:
+  - CLI-WRAP-005
+  - CLI-EXIT-012
+  verification_gates:
+  - CLI-GATE-006
+- name: levier-react-runtime
+  kind: python_cli
+  target: levier_runtime.cli.run_cli
+  legacy_mapping: {}
+  deprecated: false
+  remove_in: null
+  clause_ids:
+  - CLI-WRAP-005
+  - CLI-EXIT-012
+  verification_gates:
+  - CLI-GATE-006
+- name: python -m levier_langgraph_runtime
+  kind: python_cli
+  target: levier_runtime.cli.run_cli
+  legacy_mapping: {}
+  deprecated: false
+  remove_in: null
+  clause_ids:
+  - CLI-WRAP-005
+  - CLI-EXIT-012
+  verification_gates:
+  - CLI-GATE-006
+- name: levier-mcp-runtime
+  kind: python_cli
+  target: levier_mcp_runtime.__main__:main
+  legacy_mapping: {}
+  deprecated: false
+  remove_in: null
+  clause_ids:
+  - CLI-WRAP-006
+  - CLI-EXIT-011
+  - CLI-EXIT-012
+  verification_gates:
+  - CLI-GATE-006
+- name: levier_app.run_cli
+  kind: app_cli
+  target: levier_app.cli.run_app
+  legacy_mapping: {}
+  deprecated: false
+  remove_in: null
+  clause_ids:
+  - CLI-WRAP-007
+  - CLI-EXIT-013
+  verification_gates:
+  - CLI-GATE-006

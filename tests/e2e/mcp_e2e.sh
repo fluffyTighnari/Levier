@@ -80,7 +80,7 @@ psql_run() {
 }
 
 echo "== preflight =="
-go run ./cmd/migrate -config "$LEVIER_CONFIG" >"$OUT/migrate.log" 2>&1 \
+"$LEVIER_BIN" admin migrate up -config "$LEVIER_CONFIG" >"$OUT/migrate.log" 2>&1 \
   || fail "migration failed; is PostgreSQL running?"
 if curl -fsS "$LEVIER_URL/healthz" >/dev/null 2>&1; then
   fail "$LEVIER_URL is already serving; stop it first"
