@@ -5,9 +5,9 @@
 
 version: v2
 plugins:
-  - remote: buf.build/protocolbuffers/python
+  - remote: buf.build/protocolbuffers/python:v36.2
     out: execution/runtime_sdk/src
   - remote: buf.build/grpc/python
     out: execution/runtime_sdk/src
-  - remote: buf.build/protocolbuffers/pyi
+  - remote: buf.build/protocolbuffers/pyi:v36.2
     out: execution/runtime_sdk/src

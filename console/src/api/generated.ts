@@ -1125,6 +1125,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/runtimes/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register a host Runtime identity before its daemon connects */
+        post: operations["registerAdminRuntime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/runtimes/adopt": {
         parameters: {
             query?: never;
@@ -2347,6 +2364,9 @@ export interface components {
             runtime: components["schemas"]["Runtime"];
             imported_files: number;
             skipped_files: number;
+        };
+        AdminRuntimeRegisterRequest: {
+            name: string;
         };
         AdminRuntimeAdoptRequest: {
             name: string;
@@ -4439,6 +4459,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRuntimeImportResponse"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    registerAdminRuntime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRuntimeRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered Runtime; existing identities are preserved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runtime"];
                 };
             };
             default: components["responses"]["Error"];

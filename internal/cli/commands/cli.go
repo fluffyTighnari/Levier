@@ -111,7 +111,11 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 	if args[0] == "-config" || args[0] == "--config" ||
 		strings.HasPrefix(args[0], "-config=") || strings.HasPrefix(args[0], "--config=") {
 		fmt.Fprintln(stderr, "warning: `levier -config/--config` is deprecated; use `levier serve --config` (remove_in: 3.0)")
-		return runServer(args, stdout, stderr)
+		compatArgs := append([]string(nil), args...)
+		if strings.HasPrefix(compatArgs[0], "-config") && !strings.HasPrefix(compatArgs[0], "--config") {
+			compatArgs[0] = "-" + compatArgs[0]
+		}
+		return runServer(compatArgs, stdout, stderr)
 	}
 	if strings.HasPrefix(args[0], "-") {
 		fmt.Fprintf(stderr, "unknown flag: %s\n\n", args[0])

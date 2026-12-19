@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -31,8 +32,18 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&applied); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if applied != 41 {
-		t.Fatalf("applied migrations = %d, want 41", applied)
+	entries, err := migrationFS.ReadDir("migrations")
+	if err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	expected := 0
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sql") {
+			expected++
+		}
+	}
+	if applied != expected {
+		t.Fatalf("applied migrations = %d, want %d", applied, expected)
 	}
 
 	for _, table := range []string{"apps", "app_bindings", "app_runtime_pairs", "tool_defs", "mcp_server_defs", "daemons", "runs", "run_events", "run_tasks", "sessions", "tool_invocations", "app_mcp_refs", "model_providers", "runners", "managed_processes", "managed_process_logs", "runtime_revisions", "sandbox_tasks", "runtime_projects", "runtime_files", "runtimes", "runtime_workspaces", "runtime_containers", "audit_log"} {

@@ -386,7 +386,7 @@ class TtyConfirmationTest(FunctionalTestCase):
             process = subprocess.Popen(
                 [str(self.bin_path), "down", "--volumes", "--file", str(self.compose)],
                 cwd=str(self.work),
-                env=self.env(env={"FAKE_TOOL_RECORD": str(record)}, base=self.env_with_tools),
+                env=self.env({"FAKE_TOOL_RECORD": str(record)}, base=self.env_with_tools),
                 stdin=slave,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

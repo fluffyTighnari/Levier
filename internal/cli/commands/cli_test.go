@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -58,6 +59,23 @@ func TestRunCLIHelp(t *testing.T) {
 	}
 	if strings.Contains(stdout.String(), "-config") {
 		t.Fatalf("root help must not advertise hidden -config compatibility: %s", stdout.String())
+	}
+}
+
+func TestRunCLIConfigCompatibilityNormalizesSingleDash(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	for _, args := range [][]string{{"-config", missing}, {"-config=" + missing}} {
+		var stdout, stderr bytes.Buffer
+		code := runCLI(args, &stdout, &stderr)
+		if code == 0 {
+			t.Fatalf("runCLI(%v) = 0, want failure for missing config", args)
+		}
+		if strings.Contains(stderr.String(), "flag provided but not defined") {
+			t.Fatalf("runCLI(%v) rejected compatibility flag: %s", args, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "deprecated") {
+			t.Fatalf("runCLI(%v) stderr missing deprecation warning: %s", args, stderr.String())
+		}
 	}
 }
 

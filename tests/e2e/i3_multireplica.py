@@ -157,10 +157,18 @@ def stop_all() -> None:
         stop(name, force=True)
 
 
+ALLOCATED_PORTS: set[int] = set()
+
+
 def free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+    for _ in range(100):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = int(sock.getsockname()[1])
+        if port not in ALLOCATED_PORTS:
+            ALLOCATED_PORTS.add(port)
+            return port
+    raise MatrixError("could not allocate a unique loopback port")
 
 
 def wait_until(predicate: Callable[[], bool], timeout: float, description: str) -> None:
