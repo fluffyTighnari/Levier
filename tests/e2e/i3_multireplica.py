@@ -638,12 +638,22 @@ def wait_terminal(
 
 
 def assert_run_clean(run_id: str) -> None:
-    active = sql_int(
-        "SELECT count(*) FROM run_tasks "
-        f"WHERE run_id={sql_quote(run_id)} AND status IN ('PENDING','LEASED')"
-    )
-    if active != 0:
-        raise MatrixError(f"{run_id} still has {active} active workflow tasks")
+    active = -1
+
+    def drained() -> bool:
+        nonlocal active
+        active = sql_int(
+            "SELECT count(*) FROM run_tasks "
+            f"WHERE run_id={sql_quote(run_id)} AND status IN ('PENDING','LEASED')"
+        )
+        return active == 0
+
+    try:
+        # A terminal event updates the Run before the controller cancels its
+        # remaining workflow tasks; poll briefly for that cleanup to settle.
+        wait_until(drained, 10, f"run {run_id} workflow tasks drained")
+    except MatrixError:
+        raise MatrixError(f"{run_id} still has {active} active workflow tasks") from None
     rows = sql(
         "SELECT attempt, count(*), min(seq), max(seq) FROM run_events "
         f"WHERE run_id={sql_quote(run_id)} AND source='daemon' GROUP BY attempt"
