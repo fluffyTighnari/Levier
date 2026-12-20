@@ -51,6 +51,6 @@ levier logs --follow
 ## 7. 下一步
 
 - [Console 总览](console.md)
-- [连接与 Runtime](console-routing.md)
+- [Pairs 路由](console-routing.md)
 - [Runtime 列表与容量](levier-runtime-list.md)
 - [错误与排查](errors.md)

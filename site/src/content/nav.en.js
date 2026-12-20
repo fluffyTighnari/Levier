@@ -88,9 +88,21 @@ export const DOC_META = {
     title: "Web console",
     description: "Start the console and navigate Overview, orchestration, capabilities and observability."
   },
+  "console-apps": {
+    title: "Apps page",
+    description: "App registry, connection paths, credentials, default Runtime binding, connection checks and lifecycle."
+  },
+  "console-runtimes": {
+    title: "Runtimes page",
+    description: "Three Runtime initialization paths, capacity and health, container status, clone and delete operations."
+  },
+  "console-workspace": {
+    title: "Runtime Workspace",
+    description: "File editing, immutable revisions, diff, tests, apply and rollback, containers and terminals for managed Runtimes."
+  },
   "console-routing": {
-    title: "Connections and runtimes",
-    description: "Connect Apps, initialize runtimes and draw App-to-Runtime routes in the console."
+    title: "Pairs routing",
+    description: "Draw App-to-Runtime default bindings and candidate routes in the graph, then check connectivity or submit test runs."
   },
   "console-observability": {
     title: "Runs and observability",

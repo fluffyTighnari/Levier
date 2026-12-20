@@ -159,11 +159,32 @@
           "description": "启动 Web 控制台，理解工作台、编排、能力目录与可观测四个模块。"
         },
         {
+          "slug": "console-apps",
+          "title": "Apps 页面",
+          "status": "published",
+          "file": "content/console-apps.md",
+          "description": "App 注册表、接入路径、凭据、默认 Runtime 绑定、连接检查与生命周期。"
+        },
+        {
+          "slug": "console-runtimes",
+          "title": "Runtimes 页面",
+          "status": "published",
+          "file": "content/console-runtimes.md",
+          "description": "三种 Runtime 初始化方式、容量与健康、容器状态、克隆和删除操作。"
+        },
+        {
+          "slug": "console-workspace",
+          "title": "Runtime Workspace",
+          "status": "published",
+          "file": "content/console-workspace.md",
+          "description": "托管 Runtime 的文件编辑、不可变 revision、diff、测试、应用与回滚、容器与终端。"
+        },
+        {
           "slug": "console-routing",
-          "title": "连接与 Runtime",
+          "title": "Pairs 路由",
           "status": "published",
           "file": "content/console-routing.md",
-          "description": "App 接入、Runtime 三种初始化方式与 Pair 连接图。"
+          "description": "在连接图中绘制 App 到 Runtime 的默认绑定与候选路由，并检查连通性或提交测试 Run。"
         },
         {
           "slug": "console-observability",

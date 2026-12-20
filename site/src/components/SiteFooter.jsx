@@ -4,7 +4,10 @@ import { alpha } from "@mui/material/styles";
 const DOC_LINKS = [
   ["Full setup", "./docs/index.html#/onboarding"],
   ["Web console", "./docs/index.html#/console"],
-  ["Console connections", "./docs/index.html#/console-routing"],
+  ["Console Apps", "./docs/index.html#/console-apps"],
+  ["Console Runtimes", "./docs/index.html#/console-runtimes"],
+  ["Console Workspace", "./docs/index.html#/console-workspace"],
+  ["Console Pairs", "./docs/index.html#/console-routing"],
   ["Console observability", "./docs/index.html#/console-observability"],
   ["Model configuration", "./docs/index.html#/pre-model"],
   ["App core workflow", "./docs/index.html#/app-core"],

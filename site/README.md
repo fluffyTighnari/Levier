@@ -13,7 +13,7 @@ The public Levier site: a React 19 + Material UI v9 application built with Vite.
 - Python App SDK
 - Python Runtime SDK
 - Local CLI control plane
-- Web console: Overview, Runs, Apps, Runtimes, Pairs, Models, Tools, MCP, Runners and observability
+- Web console: Overview, Runs, Apps, Runtimes, Runtime Workspace, Pairs, Models, Tools, MCP, Runners and observability
 - Host runners for approved specs
 
 The landing page also shows what comes next: TypeScript, Java and Go SDKs; sandbox and long-running runtimes; multi-agent runs; and streaming. Those surfaces are listed as upcoming, not shipped.
@@ -67,8 +67,8 @@ site/
   docs/
     index.html                docs entry
     manifest.json             navigation structure (source of truth)
-    content/*.md              34 Chinese documents (source of truth)
-    content/en/*.md           34 English mirrors
+    content/*.md              37 Chinese documents (source of truth)
+    content/en/*.md           37 English mirrors
   src/
     main-landing.jsx
     main-docs.jsx
@@ -93,7 +93,7 @@ site/
 
 ## Content model
 
-`docs/manifest.json` defines seven sections and 34 pages. Every page points at a Chinese Markdown file under `docs/content/` and has an English mirror with the same filename under `docs/content/en/`.
+`docs/manifest.json` defines seven sections and 37 pages. Every page points at a Chinese Markdown file under `docs/content/` and has an English mirror with the same filename under `docs/content/en/`.
 
 `src/content/nav.en.js` maps each slug to an English title and description for navigation, search, the document header and the pager. `src/content/docsCopy.js` holds the bilingual shell labels.
 

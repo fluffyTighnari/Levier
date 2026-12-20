@@ -5,35 +5,11 @@ export const CONSOLE_CMD = `LEVIER_ADMIN_TOKEN=... levier console \\
   --listen 127.0.0.1:3521 \\
   --upstream http://127.0.0.1:3520`;
 
-export const CONSOLE_MODULES = [
-  {
-    label: "Orchestrate",
-    tone: "primary",
-    title: "Apps, runtimes, pairs and hosts",
-    description: "Register an App, initialize a runtime, draw the route and supervise the host that runs it.",
-    items: ["App registry", "Three runtime init paths", "Pairs connection graph", "Runner workload"]
-  },
-  {
-    label: "Capabilities",
-    tone: "navy",
-    title: "Models, tools and MCP",
-    description: "One catalog for provider secrets, local and global tools, and MCP server connectivity.",
-    items: ["Model providers", "Tool directory", "MCP checks", "Secrets by reference"]
-  },
-  {
-    label: "Observe",
-    tone: "info",
-    title: "Runs, traces and the log ring",
-    description: "Follow a run into its timeline, tool calls and events, then cross-check metrics, logs and audit.",
-    items: ["Run pipeline", "Trace explorer", "Prometheus metrics", "Audit trail"]
-  }
-];
-
 export const CONSOLE_SIGNALS = [
-  "Live control-plane health and attention items",
-  "Run pipeline, capacity and recent executions",
-  "App ↔ Runtime routes drawn as a graph",
-  "Container, host import and host-local runtimes"
+  "Apps: connect paths, credentials, default binding and connection checks",
+  "Runtimes: three init paths, capacity, health, clone and metadata",
+  "Runtime Workspace: revisions, tests, apply, rollback and bottom dock",
+  "Pairs: weighted App-to-Runtime routes, inspector and test runs"
 ];
 
 export const HERO_CODE = `async def run(ctx: Context) -> str:

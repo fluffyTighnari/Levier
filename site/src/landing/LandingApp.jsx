@@ -28,7 +28,6 @@ import {
   APP_SAMPLE,
   CLI_STEPS,
   CONSOLE_CMD,
-  CONSOLE_MODULES,
   CONSOLE_SIGNALS,
   CONTRACT_STEPS,
   DOC_MAP,
@@ -40,6 +39,7 @@ import {
   TODAY
 } from "../content/landing";
 import { useActiveSection } from "../lib/useActiveSection";
+import { CONSOLE_CAPABILITY_MATRIX } from "../content/consoleShowcase";
 
 const SECTION_IDS = ["runtime", "surface", "integration", "console", "scope", "roadmap", "documentation"];
 
@@ -613,40 +613,41 @@ function ConsoleSection() {
           <ConsolePreview />
         </Box>
 
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" },
-            gap: { xs: 3, md: 4 },
-            mt: { xs: 5, md: 7 }
-          }}
-        >
-          {CONSOLE_MODULES.map((module) => (
-            <Box key={module.label} sx={{ pt: 1.75, borderTop: `2px solid ${toneFor(module.tone)}` }}>
-              <Typography
-                sx={{
-                  fontFamily: (theme) => theme.fonts.mono,
-                  fontSize: "0.59375rem",
-                  letterSpacing: "0.09em",
-                  textTransform: "uppercase",
-                  color: toneFor(module.tone)
-                }}
-              >
-                {module.label}
-              </Typography>
-              <Typography sx={{ mt: 0.6, fontFamily: (theme) => theme.fonts.display, fontSize: "1.375rem", fontWeight: 500, color: "text.primary" }}>
-                {module.title}
-              </Typography>
-              <Typography sx={{ mt: 0.7, fontSize: "0.8125rem", lineHeight: 1.7, color: "text.secondary" }}>
-                {module.description}
-              </Typography>
-              <Stack direction="row" spacing={0.75} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap" }}>
-                {module.items.map((item) => (
-                  <Chip key={item} label={item} size="small" variant="outlined" sx={{ height: 24, fontSize: "0.65625rem" }} />
-                ))}
-              </Stack>
-            </Box>
-          ))}
+        <Box sx={{ mt: { xs: 5, md: 7 }, pt: { xs: 2.5, md: 3 }, borderTop: 1, borderColor: "divider" }}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "baseline" }, justifyContent: "space-between", mb: 2 }}>
+            <Typography sx={{ fontFamily: (theme) => theme.fonts.mono, fontSize: "0.59375rem", letterSpacing: "0.09em", textTransform: "uppercase", color: "text.secondary" }}>
+              Console capability map
+            </Typography>
+            <Typography sx={{ fontSize: "0.75rem", color: "text.secondary" }}>
+              Deeper pages cover runs, models, tools, MCP, runners and observability.
+            </Typography>
+          </Stack>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, gap: { xs: 2.5, md: 3 } }}>
+            {CONSOLE_CAPABILITY_MATRIX.map((surface) => {
+              const accent = toneFor(surface.tone);
+              return (
+                <Box key={surface.surface} sx={{ pt: 1.75, borderTop: `2px solid ${accent}` }}>
+                  <Typography sx={{ fontFamily: (theme) => theme.fonts.mono, fontSize: "0.59375rem", letterSpacing: "0.08em", textTransform: "uppercase", color: accent }}>
+                    {surface.surface}
+                  </Typography>
+                  <Typography sx={{ mt: 0.55, fontFamily: (theme) => theme.fonts.display, fontSize: "1.25rem", fontWeight: 500, color: "text.primary" }}>
+                    {surface.title}
+                  </Typography>
+                  <Typography sx={{ mt: 0.65, fontSize: "0.8125rem", lineHeight: 1.65, color: "text.secondary" }}>
+                    {surface.description}
+                  </Typography>
+                  <Stack spacing={0.75} sx={{ mt: 1.35 }}>
+                    {surface.items.map((item) => (
+                      <Stack key={item} direction="row" spacing={0.85} sx={{ alignItems: "baseline" }}>
+                        <Box component="span" sx={{ width: 4, height: 4, bgcolor: accent, flex: "none" }} />
+                        <Typography sx={{ fontSize: "0.75rem", lineHeight: 1.5, color: "text.secondary" }}>{item}</Typography>
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Box>
+              );
+            })}
+          </Box>
         </Box>
       </PageContainer>
     </Box>

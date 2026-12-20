@@ -51,6 +51,6 @@ levier logs --follow
 ## 7. Next
 
 - [Web console](console.md)
-- [Connections and runtimes](console-routing.md)
+- [Pairs routing](console-routing.md)
 - [Runtime list and capacity](levier-runtime-list.md)
 - [Errors and troubleshooting](errors.md)

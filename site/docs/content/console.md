@@ -2,7 +2,7 @@
 title: Console 总览
 status: published
 description: 启动 Web 控制台，理解工作台、编排、能力目录与可观测四个模块。
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 Web 控制台是控制面的独立监听器。它托管 SPA，代理 `/admin`、`/api`、`/status`、`/metrics` 和 `/meta`，并在服务端注入 admin 凭据。浏览器永远不会拿到 admin token。
@@ -38,7 +38,17 @@ LEVIER_ADMIN_TOKEN=... levier console \
 
 每个页面顶部栏下方都有模块导航条。导航条、侧栏和页面强调色共享同一个模块颜色，切换相关页面时不会丢失上下文。
 
-## 3. 全局控件
+## 3. 页面地图
+
+| 页面 | 重点 | 详细指南 |
+|---|---|---|
+| Apps | App 注册表、接入路径、凭据、默认 Runtime 绑定、连接检查与生命周期 | [Apps 页面](console-apps.md) |
+| Runtimes | 三种初始化方式、容量、健康、容器状态与克隆操作 | [Runtimes 页面](console-runtimes.md) |
+| Runtime Workspace | 文件编辑、不可变 revision、diff、测试、应用与回滚 | [Runtime Workspace](console-workspace.md) |
+| Pairs | 默认绑定与候选路由图、权重、Inspector 与测试 Run | [Pairs 路由](console-routing.md) |
+| Runs 与观测 | Run 详情、Trace、Metrics、Logs、Audit 与 Runners | [运行与观测](console-observability.md) |
+
+## 4. 全局控件
 
 - **命令面板**：搜索页面标题、描述和路由。
 - **导航角标**：显示活跃 Run 和已连接的 Runtime 数。
@@ -51,21 +61,29 @@ Ctrl/Cmd + K   搜索或跳转
 Esc            关闭命令面板
 ```
 
-## 4. 第一次使用
+## 5. 第一次使用
 
 1. 打开 **Apps**，用 CLI 交接或 Runner 初始化任务接入一个 App。
 2. 打开 **Runtimes**，选择托管容器、宿主目录导入或宿主本地 Runner Runtime。
-3. 打开 **Pairs**，选择一个 App，再点击目标 Runtime 添加带权重的候选路由；连线标签会显示权重和状态。
+3. 打开 **Pairs**，选择一个 App，再点击目标 Runtime 创建候选路由（默认权重 1）；在 Inspector 或路由表中调整权重和启用状态。
 4. 从路由 Inspector 提交测试 Run，并在 **Runs** 中跟进。
 5. 需要继续排查时，使用 **Traces**、**Metrics**、**Logs** 和 **Audit**。
 
-## 5. 安全边界
+```sh
+levier up
+levier status
+```
+
+## 6. 安全边界
 
 > [!WARNING]
 > 请保持控制台监听器私有。代理可以写 Admin API；`--console-token` 只增加写请求的 actor 信任，不能替代网络隔离。
 
-## 6. 下一步
+## 7. 下一步
 
-- [连接与 Runtime](console-routing.md)
+- [Apps 页面](console-apps.md)
+- [Runtimes 页面](console-runtimes.md)
+- [Runtime Workspace](console-workspace.md)
+- [Pairs 路由](console-routing.md)
 - [运行与观测](console-observability.md)
 - [安装、连接与启动](levier-install.md)
