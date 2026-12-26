@@ -1,0 +1,32 @@
+# Levier — TypeScript Runtime SDK protobuf generation.
+#
+# Messages are generated separately from the grpc-js service stub so importing
+# the Runtime SDK root or event types never loads @grpc/grpc-js eagerly.
+# Copyright 2026 The Levier Authors.
+
+version: v2
+plugins:
+  - local: ["node", "sdk/typescript/node_modules/ts-proto/build/src/plugin.js"]
+    out: sdk/typescript/runtime/src/gen/messages
+    opt:
+      - paths=source_relative
+      - forceLong=string
+      - snakeToCamel=false
+      - protoJsonFormat=false
+      - outputServices=none
+      - outputJsonMethods=true
+      - esModuleInterop=true
+      - importSuffix=.js
+      - outputPartialMethods=false
+  - local: ["node", "sdk/typescript/node_modules/ts-proto/build/src/plugin.js"]
+    out: sdk/typescript/runtime/src/gen/grpc
+    opt:
+      - paths=source_relative
+      - forceLong=string
+      - snakeToCamel=false
+      - protoJsonFormat=false
+      - outputServices=grpc-js
+      - outputJsonMethods=true
+      - esModuleInterop=true
+      - importSuffix=.js
+      - outputPartialMethods=false

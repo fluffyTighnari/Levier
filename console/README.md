@@ -44,6 +44,24 @@ translations live in `src/i18n.en.ts`, keyed by the Chinese source text. Add a
 new string with `t("中文")` and add its English value to the dictionary; use
 `{0}`, `{1}` placeholders for dynamic values.
 
+## State persistence
+
+Page-level UI state is stored in `localStorage` so refreshes and navigation keep
+the operator's working context. Shared helpers live in
+`src/hooks/usePersistedState.ts`; keys use the `levier-console-state:` prefix
+(JSON encoded) and fall back to defaults when storage is unavailable or the
+stored value is invalid.
+
+Persisted state includes:
+
+- Runs, Logs, Audit, Metrics, Traces and Tools filters/searches;
+- Apps search/selected App, Pairs selected App/Pair, Runners selected Runner,
+  Run detail tab/event filter;
+- Runtime workspace selected file per runtime, file filter, bottom dock tab and
+  open state, AI panel open state, explorer state and panel sizes;
+- language (`levier-console-language`), terminal theme and Runner host-spec
+  draft rows.
+
 ## External links
 
 The top bar exposes the documentation site and the GitHub repository. The command

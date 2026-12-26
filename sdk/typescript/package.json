@@ -1,0 +1,32 @@
+{
+  "name": "levier-typescript-sdk",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "app",
+    "runtime",
+    "conformance"
+  ],
+  "scripts": {
+    "typecheck": "npm run build --workspace levier-app && npm run build --workspace levier-runtime && tsc -p tsconfig.json --noEmit && npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm run build --workspaces --if-present",
+    "generate:api": "node scripts/openapi.mjs",
+    "check-generated": "node scripts/openapi.mjs --check",
+    "check:proto": "node scripts/check-proto.mjs",
+    "conformance": "npm run build --workspace levier-app && npm run build --workspace levier-runtime && npm run build --workspace levier-conformance && node conformance/dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "ajv": "^8.20.0",
+    "openapi-typescript": "^7.13.0",
+    "ts-proto": "2.25.7",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

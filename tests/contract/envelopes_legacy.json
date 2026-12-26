@@ -1,0 +1,41 @@
+{
+  "description": "Legacy RuntimeChannel v1 golden envelope without add-only ChatMessage tool fields or ToolManifest timeout_ms.",
+  "messages": [
+    {
+      "msg_id": "01ARZ3NDEKTSV4RRFFQ69G5FAX",
+      "run_id": "run-1",
+      "ts_ms": "1730000000000",
+      "attempt": 1,
+      "lease_epoch": "1",
+      "task_assign": {
+        "run_id": "run-1",
+        "app_id": "app-1",
+        "params": {
+          "max_steps": 32
+        },
+        "input": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "model": {
+          "provider": "openai",
+          "model": "gpt-test"
+        },
+        "tools": [
+          {
+            "name": "echo",
+            "description": "echo",
+            "input_schema_json": "{}",
+            "scope": "LOCAL"
+          }
+        ],
+        "timeouts": {
+          "run_timeout_ms": "1800000",
+          "tool_timeout_ms": "60000"
+        }
+      }
+    }
+  ]
+}

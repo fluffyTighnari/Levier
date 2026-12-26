@@ -7,6 +7,7 @@ and stale repository paths. Keep rules coarse and actionable.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -25,6 +26,7 @@ REQUIRED_DIRS = [
     "execution/mcp_runtime",
     "execution/langgraph_runtime",
     "sdk/python",
+    "sdk/typescript",
     "examples",
     "deploy",
     "tests",
@@ -51,6 +53,7 @@ UNIT_CARDS = [
     "execution/mcp_runtime/README.md",
     "execution/langgraph_runtime/README.md",
     "sdk/python/README.md",
+    "sdk/typescript/README.md",
     "examples/README.md",
     "deploy/README.md",
     "tests/README.md",
@@ -101,6 +104,10 @@ TEXT_SUFFIXES = {
     ".json",
     ".Dockerfile",
     ".proto",
+    ".ts",
+    ".tsx",
+    ".mjs",
+    ".js",
 }
 
 failures: list[tuple[str, str, str]] = []
@@ -239,6 +246,17 @@ def iter_text_files() -> list[Path]:
     for path in (ROOT / "execution").glob("*/README.md"):
         if path.is_file():
             files.append(path)
+
+    ts_root = ROOT / "sdk" / "typescript"
+    if ts_root.is_dir():
+        for current, dirs, names in os.walk(ts_root):
+            dirs[:] = [item for item in dirs if item not in {"node_modules", "dist", "coverage"}]
+            for name in names:
+                if name in {"package-lock.json", "tsconfig.tsbuildinfo"}:
+                    continue
+                path = Path(current) / name
+                if path.suffix in TEXT_SUFFIXES or name in {"Makefile", "Dockerfile"}:
+                    files.append(path)
 
     return [
         path

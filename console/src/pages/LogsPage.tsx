@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ArticleOutlined, Refresh as RefreshIcon, Search as SearchIcon } from "@mui/icons-material";
 import {
   Box,
@@ -22,6 +21,7 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatTimestampSeconds, shortId } from "../lib/format";
 import { colors } from "../theme";
 import { t } from "../i18n";
@@ -102,9 +102,13 @@ function LogRow({ entry }: { entry: LogEntry }) {
   );
 }
 
+function isLogLevel(value: unknown): value is string {
+  return value === "" || value === "debug" || value === "info" || value === "warn" || value === "error";
+}
+
 export default function LogsPage() {
-  const [level, setLevel] = useState("");
-  const [runID, setRunID] = useState("");
+  const [level, setLevel] = usePersistedState("logs.level", "", isLogLevel);
+  const [runID, setRunID] = usePersistedState("logs.runID", "");
   const debouncedRunID = useDebouncedValue(runID.trim(), 300);
 
   const logs = useApi<AdminLogListResponse>(

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { FactCheckOutlined, Refresh as RefreshIcon } from "@mui/icons-material";
 import {
   Box,
@@ -17,15 +16,16 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatDate, shortId } from "../lib/format";
 import { t } from "../i18n";
 
 
 export default function AuditPage() {
-  const [action, setAction] = useState("");
-  const [targetType, setTargetType] = useState("");
-  const [targetID, setTargetID] = useState("");
-  const [actor, setActor] = useState("");
+  const [action, setAction] = usePersistedState("audit.action", "");
+  const [targetType, setTargetType] = usePersistedState("audit.targetType", "");
+  const [targetID, setTargetID] = usePersistedState("audit.targetID", "");
+  const [actor, setActor] = usePersistedState("audit.actor", "");
   const debouncedAction = useDebouncedValue(action.trim(), 300);
   const debouncedTargetType = useDebouncedValue(targetType.trim(), 300);
   const debouncedTargetID = useDebouncedValue(targetID.trim(), 300);

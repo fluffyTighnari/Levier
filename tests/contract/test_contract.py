@@ -28,6 +28,16 @@ for _path in (
         sys.path.insert(0, _value)
 
 
+def _normalize_json_numbers(value):
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {key: _normalize_json_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_normalize_json_numbers(item) for item in value]
+    return value
+
+
 class ContractGoldenTest(unittest.TestCase):
     def test_envelopes_round_trip(self) -> None:
         path = Path(__file__).resolve().parent / "envelopes.json"
@@ -40,7 +50,27 @@ class ContractGoldenTest(unittest.TestCase):
                 message,
                 preserving_proto_field_name=True,
             )
-            self.assertEqual(got, raw, f"fixture {index} round-trip mismatch")
+            self.assertEqual(
+                _normalize_json_numbers(got),
+                _normalize_json_numbers(raw),
+                f"fixture {index} round-trip mismatch",
+            )
+
+    def test_legacy_envelopes_round_trip(self) -> None:
+        path = Path(__file__).resolve().parent / "envelopes_legacy.json"
+        fixtures = json.loads(path.read_text(encoding="utf-8"))
+        for index, raw in enumerate(fixtures["messages"]):
+            message = runtime_pb2.Envelope()
+            json_format.Parse(json.dumps(raw), message)
+            got = json_format.MessageToDict(message, preserving_proto_field_name=True)
+            self.assertEqual(
+                _normalize_json_numbers(got),
+                _normalize_json_numbers(raw),
+                f"legacy fixture {index} round-trip mismatch",
+            )
+            self.assertEqual(message.task_assign.input[0].tool_call_id, "")
+            self.assertEqual(len(message.task_assign.input[0].tool_calls), 0)
+            self.assertEqual(message.task_assign.tools[0].timeout_ms, 0)
 
     def test_sdk_contract_registry_is_consistent(self) -> None:
         root = Path(__file__).resolve().parents[2]

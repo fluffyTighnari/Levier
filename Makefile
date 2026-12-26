@@ -33,7 +33,7 @@ LDFLAGS := -X github.com/fluffyTighnari/levier/internal/platform/version.Version
 CONSOLE_DIST := internal/console/dist
 CONSOLE_TAGS := $(if $(wildcard $(CONSOLE_DIST)/index.html),consoleembed,)
 
-.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test assistant-sdk-reference assistant-sdk-reference-check image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security cli-check functional-test
+.PHONY: all build install wheels test test-postgres lint fmt fmt-check vet run clean dev-up dev-down migrate proto proto-check proto-lint contract-check react-runtime-test runtime-sdk-test langgraph-runtime-test mcp-runtime-test sdk-test assistant-sdk-reference assistant-sdk-reference-check image-runtime image-mcp-runtime counter-agent counter-agent-test crewai-agent-test http-smoke retrofit-e2e mcp-e2e global-e2e sandbox-e2e deps-check structure-check scripts-check size-report daemon-check agent-core-test demo demo-react fault-matrix fault-matrix-stub i3-multireplica secrets-check docker-up docker-down docker-smoke docker-logs docker-reset release-dist console-proxy-test console-install console-build console-test console-contract console-dev console-dev-stack console-smoke console-security cli-check functional-test ts-sdk-install ts-sdk-typecheck ts-sdk-test ts-sdk-conformance ts-sdk-build ts-sdk-check ts-sdk-boundary
 
 PREFIX ?= $(HOME)/.local/bin
 
@@ -155,10 +155,14 @@ dev-down:
 
 proto:
 	@command -v $(BUF) >/dev/null 2>&1 || { echo "buf is not installed"; exit 1; }
+	@test -f sdk/typescript/node_modules/ts-proto/build/src/plugin.js || { echo "run: cd sdk/typescript && npm ci (needed for ts-proto)"; exit 1; }
 	PATH="$(PROTOC_BIN):$$PATH" $(BUF) generate
 	PATH="$(PROTOC_BIN):$$PATH" $(BUF) generate --template buf.gen.python.yaml --path proto/middleware/runtime/v1
+	PATH="$(PROTOC_BIN):$$PATH" $(BUF) generate --template buf.gen.ts.yaml --path proto/middleware/runtime/v1
 
-proto-check: proto
+proto-check:
+	@node sdk/typescript/scripts/check-proto.mjs
+	@$(MAKE) proto
 	@git diff --exit-code -- gen execution/runtime_sdk/src
 
 proto-lint:
@@ -191,6 +195,27 @@ mcp-runtime-test:
 sdk-test:
 	PYTHONPATH="sdk/python/src$(PYTHONPATH_SEP)sdk/levier/src" $(PYTHON) -m unittest discover -s sdk/python/tests -v
 	PYTHONPATH="sdk/levier/src$(PYTHONPATH_SEP)sdk/python/src$(PYTHONPATH_SEP)execution/runtime_sdk/src" $(PYTHON) -m unittest discover -s sdk/levier/tests -v
+
+ts-sdk-install:
+	cd sdk/typescript && $(NPM) ci --no-audit --no-fund
+
+ts-sdk-typecheck:
+	cd sdk/typescript && $(NPM) run typecheck
+
+ts-sdk-test:
+	cd sdk/typescript && $(NPM) test
+
+ts-sdk-conformance:
+	cd sdk/typescript && $(NPM) run conformance
+
+ts-sdk-build:
+	cd sdk/typescript && $(NPM) run build
+
+ts-sdk-check:
+	cd sdk/typescript && $(NPM) run check-generated && $(NPM) run check:proto
+
+ts-sdk-boundary: ts-sdk-build
+	node sdk/typescript/scripts/check-boundaries.mjs
 
 image-runtime:
 	docker build -f deploy/runtime.Dockerfile -t levier-runtime:1.0.0 .

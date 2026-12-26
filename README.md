@@ -8,7 +8,7 @@ Levier is a local control plane for LLM agent runs. It schedules runs, routes to
 
 It is not an agent framework. You keep the runtime loop and the app tools; Levier owns the run around them.
 
-Current release: `1.0.0` · Python App + Python Runtime.
+Current release: `1.0.0` · Python App + Python Runtime · TypeScript App + Runtime SDKs (`sdk/typescript`).
 
 ## Why it stays small
 
@@ -182,9 +182,9 @@ Stop the stack with `levier down`.
 
 ## What works today
 
-Python App SDK, Python Runtime SDK and the local CLI control plane.
+Python App SDK, Python Runtime SDK, TypeScript App + Runtime SDKs and the local CLI control plane. The TypeScript SDK covers App G0+G1 plus L3/L4 (high-level App, `@tool`, App CLI) and Runtime G0+G1 plus G2/L3 (human approvals, subagents, tool providers, ReactAgent, Runtime CLI); see [`sdk/typescript/README.md`](sdk/typescript/README.md) for its package layout, limitations and conformance results. LangGraph/CrewAI helpers, publishing and browser support remain deferred.
 
-**Next:** TypeScript, Java and Go SDKs; sandbox and long-running runtimes; multi-agent runs; streaming.
+**Next:** Java and Go SDKs; sandbox and long-running runtimes; multi-agent runs; streaming.
 
 ## Documentation
 

@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "levier-app": ["app/src/index.ts"],
+      "levier-runtime": ["runtime/src/index.ts"],
+      "levier-runtime/session": ["runtime/src/session.ts"],
+      "levier-runtime/mcp": ["runtime/src/mcp/index.ts"],
+      "levier-runtime/llm": ["runtime/src/llm/index.ts"],
+      "levier-runtime/testing": ["runtime/src/testing.ts"],
+      "levier-runtime/human": ["runtime/src/human.ts"],
+      "levier-runtime/tools": ["runtime/src/tools/index.ts"],
+      "levier-runtime/react": ["runtime/src/react/index.ts"],
+      "levier-runtime/cli": ["runtime/src/cli.ts"],
+      "levier-conformance": ["conformance/src/index.ts"]
+    }
+  },
+  "include": ["tests/**/*.ts", "vitest.config.ts"]
+}

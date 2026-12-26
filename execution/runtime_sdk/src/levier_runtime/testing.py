@@ -15,11 +15,11 @@ from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from middleware.runtime.v1 import runtime_pb2
 
-from .context import RunContext
+from .context import RunContext, RuntimeUsageError
 from .events import EventWriter
 from .llm.base import LLMResponse
 from .session import MemorySessionStore, SessionStore
-from .types import Message, ModelConfig, Timeouts, ToolResult, ToolSpec
+from .types import Message, ModelConfig, Timeouts, ToolCall, ToolResult, ToolSpec
 
 _UNSET = object()
 
@@ -222,10 +222,73 @@ class RuntimeHarness:
             if isinstance(item, Message):
                 result.append(item)
             elif isinstance(item, Mapping):
+                role_value = item.get("role", "user")
+                if role_value is None:
+                    role_value = "user"
+                if not isinstance(role_value, str) or role_value not in {
+                    "system", "user", "assistant", "tool"
+                }:
+                    raise RuntimeUsageError(
+                        "message role must be system, user, assistant, or tool"
+                    )
+                content_value = item.get("content", "")
+                if content_value is None:
+                    content_value = ""
+                if not isinstance(content_value, str):
+                    raise RuntimeUsageError("message content must be a string")
+                name_value = item.get("name", "")
+                if name_value is None:
+                    name_value = ""
+                if not isinstance(name_value, str):
+                    raise RuntimeUsageError("message name must be a string")
+                tool_call_id_value = item.get("tool_call_id", "")
+                if tool_call_id_value is None:
+                    tool_call_id_value = ""
+                if not isinstance(tool_call_id_value, str):
+                    raise RuntimeUsageError("message tool_call_id must be a string")
+                raw_calls = item.get("tool_calls", [])
+                if "tool_calls" in item and raw_calls is None:
+                    raise RuntimeUsageError("message tool_calls must be a list")
+                if not isinstance(raw_calls, (list, tuple)):
+                    raise RuntimeUsageError("message tool_calls must be a list")
+                calls = []
+                for call in raw_calls:
+                    if not isinstance(call, Mapping):
+                        raise RuntimeUsageError("each tool call must be a mapping")
+                    call_id = call.get("call_id")
+                    call_name = call.get("name")
+                    if (
+                        not isinstance(call_id, str)
+                        or not isinstance(call_name, str)
+                        or not call_name
+                    ):
+                        raise RuntimeUsageError(
+                            "tool call requires string call_id and non-empty name"
+                        )
+                    arguments_json = call.get("arguments_json", "")
+                    if arguments_json is None:
+                        arguments_json = ""
+                    if not isinstance(arguments_json, str):
+                        raise RuntimeUsageError("tool call arguments_json must be a string")
+                    invocation_id = call.get("invocation_id", "")
+                    if invocation_id is None:
+                        invocation_id = ""
+                    if not isinstance(invocation_id, str):
+                        raise RuntimeUsageError("tool call invocation_id must be a string")
+                    calls.append(
+                        ToolCall(
+                            call_id=call_id,
+                            name=call_name,
+                            arguments_json=arguments_json,
+                            invocation_id=invocation_id,
+                        )
+                    )
                 result.append(Message(
-                    role=str(item.get("role") or "user"),
-                    content=str(item.get("content") or ""),
-                    name=str(item.get("name") or ""),
+                    role=role_value,
+                    content=content_value,
+                    name=name_value,
+                    tool_call_id=tool_call_id_value,
+                    tool_calls=tuple(calls),
                 ))
             else:
                 result.append(Message(role="user", content=str(item)))

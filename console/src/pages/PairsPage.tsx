@@ -55,6 +55,7 @@ import PairLaunchDialog from "../components/PairLaunchDialog";
 import Panel from "../components/Panel";
 import ProbeDialog from "../components/ProbeDialog";
 import { useApi } from "../hooks/useApi";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatRelative } from "../lib/format";
 import { colors } from "../theme";
 import { t } from "../i18n";
@@ -322,8 +323,12 @@ export default function PairsPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [launchPair, setLaunchPair] = useState<AdminRuntimePair | null>(null);
-  const [selectedAppID, setSelectedAppID] = useState("");
-  const [selectedPairID, setSelectedPairID] = useState<string | null>(null);
+  const [selectedAppID, setSelectedAppID] = usePersistedState("pairs.selectedAppID", "");
+  const [selectedPairID, setSelectedPairID] = usePersistedState<string | null>(
+    "pairs.selectedPairID",
+    null,
+    (value): value is string | null => value === null || typeof value === "string"
+  );
   const [toast, setToast] = useState<Toast | null>(null);
 
   const appList = apps.data?.apps ?? [];

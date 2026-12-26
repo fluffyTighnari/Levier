@@ -12,6 +12,11 @@ configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   setLocale("zh");
+  for (const key of Object.keys(window.localStorage)) {
+    if (key.startsWith("levier-console-state:")) {
+      window.localStorage.removeItem(key);
+    }
+  }
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

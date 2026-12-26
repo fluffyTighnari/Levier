@@ -54,6 +54,23 @@ print(Context, Runtime)
 If this raises `No module named levier_runtime`, only the App-side `levier`
 package is installed.
 
+### 5. TypeScript Runtime SDK (from source)
+
+The TypeScript Runtime SDK implements `run(ctx)` over RuntimeChannel v1; npm publishing is deferred.
+
+```sh
+cd sdk/typescript && npm ci && npm run build
+```
+
+```ts
+import { Runtime } from "levier-runtime";
+
+await Runtime.start(async (ctx) => {
+  await ctx.reply("hello");
+  return "completed";
+});
+```
+
 ## runtime init
 
 ### 1. runtime init

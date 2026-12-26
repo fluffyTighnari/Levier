@@ -85,10 +85,13 @@ describe("RuntimeWorkspacePage", () => {
     for (const key of [
       "levier-runtime-terminal-dock-open",
       "levier-runtime-terminal-dock-height",
+      "levier-runtime-dock-tab",
       "levier-runtime-ai-open",
       "levier-runtime-ai-width",
       "levier-runtime-explorer-open",
       "levier-runtime-explorer-width",
+      "levier-runtime-file-filter",
+      "levier-runtime-selected-file:echo1",
       "levier-runtime-terminal-theme"
     ]) {
       window.localStorage.removeItem(key);
@@ -405,18 +408,21 @@ describe("RuntimeWorkspacePage", () => {
           revision_id: "rev-2"
         })
     });
-    // Old persisted open flags must not force AI or the dock open.
+    // Persisted open flags restore AI and dock state after reload.
     window.localStorage.setItem("levier-runtime-ai-open", "true");
     window.localStorage.setItem("levier-runtime-terminal-dock-open", "true");
+    window.localStorage.setItem("levier-runtime-dock-tab", "container");
+    window.localStorage.setItem("levier-runtime-selected-file:echo1", "util.py");
     renderWorkspace();
 
     expect(await screen.findByText("容器")).toBeInTheDocument();
-    expect(screen.queryByRole("complementary", { name: "AI 助手" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("runtime-terminal")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "展开终端" }));
-    expect(screen.getByRole("button", { name: "收起终端" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "收起终端" }));
-    expect(screen.getByRole("button", { name: "展开终端" })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "AI 助手" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "收起面板" })).toBeInTheDocument();
+    expect((await screen.findAllByText("util.py")).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "收起面板" }));
+    expect(screen.getByRole("button", { name: "展开面板" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "展开面板" }));
+    expect(screen.getByRole("button", { name: "收起面板" })).toBeInTheDocument();
     expect(screen.getByTestId("runtime-terminal")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "容器" }));
     await userEvent.click(screen.getByRole("button", { name: "重启" }));

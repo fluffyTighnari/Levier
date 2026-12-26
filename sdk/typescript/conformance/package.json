@@ -1,0 +1,26 @@
+{
+  "name": "levier-conformance",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Levier TypeScript SDK conformance runner",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "levier-app": "1.0.0",
+    "levier-runtime": "1.0.0"
+  }
+}

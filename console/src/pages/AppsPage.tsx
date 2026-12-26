@@ -54,6 +54,7 @@ import PageHeader from "../components/PageHeader";
 import ProbeDialog from "../components/ProbeDialog";
 import StatusBadge from "../components/StatusBadge";
 import { useApi } from "../hooks/useApi";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatDate, shortId } from "../lib/format";
 import { colors } from "../theme";
 import { t } from "../i18n";
@@ -637,8 +638,8 @@ function ConnectAppDialog({
 }
 
 export default function AppsPage() {
-  const [search, setSearch] = useState("");
-  const [selectedAppID, setSelectedAppID] = useState("");
+  const [search, setSearch] = usePersistedState("apps.search", "");
+  const [selectedAppID, setSelectedAppID] = usePersistedState("apps.selectedAppID", "");
   const [savingApp, setSavingApp] = useState("");
   const [actingApp, setActingApp] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
@@ -687,10 +688,13 @@ export default function AppsPage() {
     filtered.find((app) => app.app_id === selectedAppID) ?? filtered[0] ?? allApps[0] ?? null;
 
   useEffect(() => {
-    if (!selectedAppID && allApps.length > 0) {
+    if (allApps.length === 0) {
+      return;
+    }
+    if (!selectedAppID || !allApps.some((app) => app.app_id === selectedAppID)) {
       setSelectedAppID(allApps[0].app_id);
     }
-  }, [allApps, selectedAppID]);
+  }, [allApps, selectedAppID, setSelectedAppID]);
 
   const saveBinding = async (appID: string, runtimeName: string) => {
     setSavingApp(appID);

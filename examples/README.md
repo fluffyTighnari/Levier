@@ -33,3 +33,5 @@ python -m pip install -e ./sdk/python -e ./execution/runtime_sdk -e ./sdk/levier
 参考实现只用于对照接入形态，不是协议规范。接入说明见
 [`../docs/guides/QUICKSTART.md`](../docs/guides/QUICKSTART.md) 和
 [`../sdk/levier/README.md`](../sdk/levier/README.md)。
+
+TypeScript SDK 位于 [`../sdk/typescript`](../sdk/typescript/README.md)，自带 App/Runtime 单测与一致性 runner；当前没有独立的 TypeScript 示例目录。

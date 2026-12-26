@@ -93,7 +93,38 @@ class Message:
 
     @classmethod
     def from_proto(cls, value: runtime_pb2.ChatMessage) -> "Message":
-        return cls(role=value.role, content=value.content, name=value.name)
+        return cls(
+            role=value.role,
+            content=value.content,
+            name=value.name,
+            tool_call_id=value.tool_call_id,
+            tool_calls=tuple(
+                ToolCall(
+                    call_id=call.call_id,
+                    name=call.name,
+                    arguments_json=call.arguments_json,
+                    invocation_id=call.invocation_id,
+                )
+                for call in value.tool_calls
+            ),
+        )
+
+    def to_proto(self) -> runtime_pb2.ChatMessage:
+        return runtime_pb2.ChatMessage(
+            role=self.role,
+            content=self.content,
+            name=self.name,
+            tool_call_id=self.tool_call_id,
+            tool_calls=[
+                runtime_pb2.ToolCall(
+                    call_id=call.call_id,
+                    name=call.name,
+                    arguments_json=call.arguments_json,
+                    invocation_id=call.invocation_id,
+                )
+                for call in self.tool_calls
+            ],
+        )
 
 
 @dataclass(frozen=True)
@@ -153,6 +184,7 @@ class ToolSpec:
             description=value.description,
             input_schema_json=value.input_schema_json,
             scope=scope,
+            timeout_ms=int(value.timeout_ms),
             approval=(
                 "human"
                 if value.approval == runtime_pb2.TOOL_APPROVAL_HUMAN
@@ -167,6 +199,7 @@ class ToolSpec:
             name=value.name,
             description=value.description,
             input_schema_json=value.input_schema_json,
+            timeout_ms=int(value.timeout_ms),
         )
 
 

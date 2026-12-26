@@ -47,6 +47,7 @@ import PageHeader from "../components/PageHeader";
 import RunnerLogsDialog from "../components/RunnerLogsDialog";
 import StatusBadge from "../components/StatusBadge";
 import { useApi } from "../hooks/useApi";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatDate, formatDuration, formatRelative, shortId } from "../lib/format";
 import { colors } from "../theme";
 import { t } from "../i18n";
@@ -500,7 +501,7 @@ export default function RunnersPage() {
   const apps = useApi<AppListResponse>((signal) => getJSON("/admin/apps", signal), [], {
     intervalMs: 5000
   });
-  const [selectedRunnerID, setSelectedRunnerID] = useState("");
+  const [selectedRunnerID, setSelectedRunnerID] = usePersistedState("runners.selectedRunnerID", "");
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState<{ severity: "success" | "warning" | "error"; message: string } | null>(null);
   const [logTarget, setLogTarget] = useState<ManagedProcessView | null>(null);
@@ -538,10 +539,13 @@ export default function RunnersPage() {
   }, [appRows]);
 
   useEffect(() => {
-    if (!selectedRunnerID && runnerRows.length > 0) {
+    if (runnerRows.length === 0) {
+      return;
+    }
+    if (!selectedRunnerID || !runnerRows.some((runner) => runner.runner_id === selectedRunnerID)) {
       setSelectedRunnerID(runnerRows[0].runner_id);
     }
-  }, [runnerRows, selectedRunnerID]);
+  }, [runnerRows, selectedRunnerID, setSelectedRunnerID]);
 
   const action = async (process: ManagedProcessView, verb: "start" | "stop") => {
     setBusy(`${process.runner_id}:${process.name}:${verb}`);

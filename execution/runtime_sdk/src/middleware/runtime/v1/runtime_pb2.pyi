@@ -184,15 +184,31 @@ class TaskAssign(_message.Message):
     resume_value_json: bytes
     def __init__(self, run_id: _Optional[str] = ..., app_id: _Optional[str] = ..., params: _Optional[_Union[_struct_pb2.Struct, _Mapping]] = ..., input: _Optional[_Iterable[_Union[ChatMessage, _Mapping]]] = ..., model: _Optional[_Union[ModelProfile, _Mapping]] = ..., tools: _Optional[_Iterable[_Union[ToolManifest, _Mapping]]] = ..., mcp_bindings: _Optional[_Iterable[_Union[McpBinding, _Mapping]]] = ..., timeouts: _Optional[_Union[TimeoutProfile, _Mapping]] = ..., session_id: _Optional[str] = ..., resume_from: _Optional[_Union[Checkpoint, _Mapping]] = ..., trace_context: _Optional[str] = ..., resume_value_json: _Optional[bytes] = ...) -> None: ...
 
+class ToolCall(_message.Message):
+    __slots__ = ("call_id", "name", "arguments_json", "invocation_id")
+    CALL_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENTS_JSON_FIELD_NUMBER: _ClassVar[int]
+    INVOCATION_ID_FIELD_NUMBER: _ClassVar[int]
+    call_id: str
+    name: str
+    arguments_json: str
+    invocation_id: str
+    def __init__(self, call_id: _Optional[str] = ..., name: _Optional[str] = ..., arguments_json: _Optional[str] = ..., invocation_id: _Optional[str] = ...) -> None: ...
+
 class ChatMessage(_message.Message):
-    __slots__ = ("role", "content", "name")
+    __slots__ = ("role", "content", "name", "tool_call_id", "tool_calls")
     ROLE_FIELD_NUMBER: _ClassVar[int]
     CONTENT_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
+    TOOL_CALL_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOL_CALLS_FIELD_NUMBER: _ClassVar[int]
     role: str
     content: str
     name: str
-    def __init__(self, role: _Optional[str] = ..., content: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
+    tool_call_id: str
+    tool_calls: _containers.RepeatedCompositeFieldContainer[ToolCall]
+    def __init__(self, role: _Optional[str] = ..., content: _Optional[str] = ..., name: _Optional[str] = ..., tool_call_id: _Optional[str] = ..., tool_calls: _Optional[_Iterable[_Union[ToolCall, _Mapping]]] = ...) -> None: ...
 
 class ModelProfile(_message.Message):
     __slots__ = ("provider", "model", "api_key", "base_url", "params")
@@ -216,18 +232,20 @@ class ModelProfile(_message.Message):
     def __init__(self, provider: _Optional[str] = ..., model: _Optional[str] = ..., api_key: _Optional[str] = ..., base_url: _Optional[str] = ..., params: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
 class ToolManifest(_message.Message):
-    __slots__ = ("name", "description", "input_schema_json", "scope", "approval")
+    __slots__ = ("name", "description", "input_schema_json", "scope", "approval", "timeout_ms")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     INPUT_SCHEMA_JSON_FIELD_NUMBER: _ClassVar[int]
     SCOPE_FIELD_NUMBER: _ClassVar[int]
     APPROVAL_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
     name: str
     description: str
     input_schema_json: str
     scope: ToolScope
     approval: ToolApproval
-    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., input_schema_json: _Optional[str] = ..., scope: _Optional[_Union[ToolScope, str]] = ..., approval: _Optional[_Union[ToolApproval, str]] = ...) -> None: ...
+    timeout_ms: int
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., input_schema_json: _Optional[str] = ..., scope: _Optional[_Union[ToolScope, str]] = ..., approval: _Optional[_Union[ToolApproval, str]] = ..., timeout_ms: _Optional[int] = ...) -> None: ...
 
 class McpBinding(_message.Message):
     __slots__ = ("server_name", "transport", "command", "args", "env", "url", "headers", "allowed_tools", "namespace")

@@ -10,7 +10,7 @@
 cmd/ + internal/      Go 控制面、CLI、Console 代理、Runner
 contracts/            App HTTP/WS 契约、SDK 语言无关基准（contracts/sdk/）、CLI 命令注册表与基准（contracts/cli/）
 proto/ + gen/         RuntimeChannel gRPC 契约与生成物
-sdk/                  Python App SDK 包（sdk/python、sdk/levier）
+sdk/                  Python App SDK（sdk/python、sdk/levier）与 TypeScript App/Runtime SDK（sdk/typescript）
 execution/            执行侧：runtime_sdk、agent_core、react_runtime、echo_runtime、
                       langgraph_runtime、mcp_runtime
 public/               对外可依赖的 schema 与示例
@@ -34,6 +34,7 @@ docs/                 文档（见 README.md 目录说明）
 | `proto/` | RuntimeChannel gRPC 契约 | `proto/middleware/runtime/v1/runtime.proto` | `buf lint`、契约 golden |
 | `gen/` | proto 生成的 Go 代码 | `gen/middleware/runtime/v1` | 不手改，`make proto` |
 | `sdk/python/`、`sdk/levier/` | Python App SDK（低层适配器 + 门面） | `levier_app`、`levier` | `make sdk-test` |
+| `sdk/typescript/` | TypeScript App SDK 与 Runtime SDK（App/Runtime G0+、L3/L4、human/tools/react/cli 子路径 + conformance） | `sdk/typescript/README.md`、`levier-app`、`levier-runtime` | `make ts-sdk-test`、`make ts-sdk-conformance` |
 | `execution/runtime_sdk/` | Runtime SDK（核心 + 可选 helper） | `levier_runtime` | `make runtime-sdk-test` |
 | `execution/agent_core/` | 语言无关 Agent Core 循环契约实现 | `levier_agent_core` | `make agent-core-test` |
 | `execution/react_runtime/` | 内置 ReAct Runtime | `levier_react_runtime` | `make react-runtime-test` |
@@ -56,7 +57,7 @@ docs/                 文档（见 README.md 目录说明）
 | 工具路由/幂等/调用记录 | `internal/runtime/gateway/` |
 | 持久化/查询/迁移 | `internal/state/runstore/`、`internal/platform/db/migrations/` |
 | 事件/错误码/协议常量 | `internal/contract/`、`internal/platform/errs/` |
-| App/Runtime 接入 | `sdk/python/`、`sdk/levier/`、`execution/runtime_sdk/` + `docs/specs/` |
+| App/Runtime 接入 | `sdk/python/`、`sdk/levier/`、`sdk/typescript/`、`execution/runtime_sdk/` + `docs/specs/` |
 | SDK 规范/多语言基准 | `docs/specs/SDK_PARADIGM.md` + `contracts/sdk/` |
 | App 接入协议 | `docs/specs/APP_ADAPTER_CONTRACT.md`、`docs/guides/APP_ONBOARDING.md` |
 | Runtime 协议 | `docs/specs/DAEMON_CONTRACT.md`、`docs/specs/CONTRACT.md` |
@@ -87,6 +88,7 @@ react_runtime → runtime_sdk / agent_core / mcp client
 langgraph_runtime → runtime_sdk（helper，不是 daemon）
 mcp_runtime → 不直连控制面
 sdk/python / sdk/levier → 仅标准库 HTTP/WS，不依赖 internal / runtime_sdk（levier 门面按需懒加载 runtime）
+sdk/typescript/app → 零运行时依赖，不依赖 levier-runtime / internal；sdk/typescript/runtime → 核心惰性加载 gRPC/YAML/LLM/MCP/testing/human/tools/react/cli，不依赖 levier-app
 execution/runtime_sdk → 核心不依赖 L3 helper（llm/react/tools/mcp）
 ```
 

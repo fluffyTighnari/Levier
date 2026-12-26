@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import {
@@ -86,12 +86,17 @@ function fileURL(runtimeName: string, path: string) {
 }
 
 const TERMINAL_HEIGHT_KEY = "levier-runtime-terminal-dock-height";
+const TERMINAL_OPEN_KEY = "levier-runtime-terminal-dock-open";
+const DOCK_TAB_KEY = "levier-runtime-dock-tab";
 const AI_WIDTH_KEY = "levier-runtime-ai-width";
+const AI_OPEN_KEY = "levier-runtime-ai-open";
 const AI_DEFAULT_WIDTH = 420;
 const AI_MIN_WIDTH = 340;
 const AI_MAX_WIDTH = 680;
 const EXPLORER_OPEN_KEY = "levier-runtime-explorer-open";
 const EXPLORER_WIDTH_KEY = "levier-runtime-explorer-width";
+const FILE_FILTER_KEY = "levier-runtime-file-filter";
+const SELECTED_FILE_PREFIX = "levier-runtime-selected-file:";
 const DEFAULT_DOCK_HEIGHT = 240;
 
 type DockTab = "terminal" | "versions" | "container";
@@ -151,6 +156,38 @@ function persistNumber(key: string, value: number) {
   } catch {
     // Local persistence is optional.
   }
+}
+
+function storedString(key: string, fallback: string) {
+  if (typeof window === "undefined") {
+    return fallback;
+  }
+  try {
+    const value = window.localStorage.getItem(key);
+    if (value !== null) {
+      return value;
+    }
+  } catch {
+    // Local persistence is optional.
+  }
+  return fallback;
+}
+
+function persistString(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Local persistence is optional.
+  }
+}
+
+function selectedFileKey(runtimeName: string) {
+  return `${SELECTED_FILE_PREFIX}${encodeURIComponent(runtimeName)}`;
+}
+
+function storedDockTab(): DockTab {
+  const value = storedString(DOCK_TAB_KEY, "terminal");
+  return value === "terminal" || value === "versions" || value === "container" ? value : "terminal";
 }
 
 function startHorizontalResize(
@@ -436,6 +473,10 @@ function RuntimeContainerPanel({
 
 export default function RuntimeWorkspacePage() {
   const { runtimeName = "" } = useParams();
+  return <RuntimeWorkspace key={runtimeName} runtimeName={runtimeName} />;
+}
+
+function RuntimeWorkspace({ runtimeName }: { runtimeName: string }) {
   const theme = useTheme();
   // Side-by-side from sm up; on narrow workspaces opening AI temporarily hides
   // the explorer so the editor keeps a usable column instead of being covered.
@@ -460,7 +501,10 @@ export default function RuntimeWorkspacePage() {
   const isContainer = runtimeInfo.data?.execution_kind === "container";
   const isRunner = runtimeInfo.data?.execution_kind === "runner";
 
-  const [selectedPath, setSelectedPath] = useState("");
+  const [selectedPath, setSelectedPath] = useState(() =>
+    storedString(selectedFileKey(runtimeName), "")
+  );
+  const loadedPathRef = useRef("");
   const [content, setContent] = useState("");
   const [originalContent, setOriginalContent] = useState("");
   const [baseHash, setBaseHash] = useState("");
@@ -486,14 +530,13 @@ export default function RuntimeWorkspacePage() {
   const [diff, setDiff] = useState<AdminRuntimeRevisionDiffResponse | null>(null);
   const [testRevision, setTestRevision] = useState<AdminRuntimeRevisionView | null>(null);
 
-  // AI and the bottom dock always start collapsed on a fresh page visit.
-  // Only sizes, theme and explorer state are persisted.
-  const [terminalOpen, setTerminalOpen] = useState(false);
-  const [dockTab, setDockTab] = useState<DockTab>("terminal");
+  // Persist panel open state, dock tab, explorer sizing/filter and selected file.
+  const [terminalOpen, setTerminalOpen] = useState(() => storedBoolean(TERMINAL_OPEN_KEY, false));
+  const [dockTab, setDockTab] = useState<DockTab>(storedDockTab);
   const [dockHeight, setDockHeight] = useState(() =>
     storedNumber(TERMINAL_HEIGHT_KEY, DEFAULT_DOCK_HEIGHT, 120, 520)
   );
-  const [aiOpen, setAiOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(() => storedBoolean(AI_OPEN_KEY, false));
   const hideExplorerForAi = aiOpen && aiDocked && workspaceNarrow;
   const [aiWidth, setAiWidth] = useState(() =>
     storedNumber(AI_WIDTH_KEY, AI_DEFAULT_WIDTH, AI_MIN_WIDTH, AI_MAX_WIDTH)
@@ -502,7 +545,7 @@ export default function RuntimeWorkspacePage() {
   const [explorerWidth, setExplorerWidth] = useState(() =>
     storedNumber(EXPLORER_WIDTH_KEY, 248, 180, 360)
   );
-  const [fileFilter, setFileFilter] = useState("");
+  const [fileFilter, setFileFilter] = useState(() => storedString(FILE_FILTER_KEY, ""));
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [deletingPath, setDeletingPath] = useState("");
   const [markdownView, setMarkdownView] = useState<"preview" | "source">("preview");
@@ -514,14 +557,31 @@ export default function RuntimeWorkspacePage() {
     persistNumber(TERMINAL_HEIGHT_KEY, dockHeight);
   }, [dockHeight]);
   useEffect(() => {
+    persistBoolean(TERMINAL_OPEN_KEY, terminalOpen);
+  }, [terminalOpen]);
+  useEffect(() => {
+    persistString(DOCK_TAB_KEY, dockTab);
+  }, [dockTab]);
+  useEffect(() => {
     persistNumber(AI_WIDTH_KEY, aiWidth);
   }, [aiWidth]);
+  useEffect(() => {
+    persistBoolean(AI_OPEN_KEY, aiOpen);
+  }, [aiOpen]);
   useEffect(() => {
     persistBoolean(EXPLORER_OPEN_KEY, explorerOpen);
   }, [explorerOpen]);
   useEffect(() => {
     persistNumber(EXPLORER_WIDTH_KEY, explorerWidth);
   }, [explorerWidth]);
+  useEffect(() => {
+    persistString(FILE_FILTER_KEY, fileFilter);
+  }, [fileFilter]);
+
+  const selectPath = (path: string) => {
+    setSelectedPath(path);
+    persistString(selectedFileKey(runtimeName), path);
+  };
 
   const effectiveDockTab: DockTab =
     !isContainer && (dockTab === "terminal" || dockTab === "container") ? "versions" : dockTab;
@@ -553,7 +613,8 @@ export default function RuntimeWorkspacePage() {
     if (dirty && !window.confirm(t("当前文件有未保存修改，继续会丢弃这些修改。"))) {
       return;
     }
-    setSelectedPath(path);
+    selectPath(path);
+    loadedPathRef.current = path;
     setFileLoading(true);
     setFileError(null);
     setSaveError(null);
@@ -573,27 +634,31 @@ export default function RuntimeWorkspacePage() {
   };
 
   useEffect(() => {
-    if (!selectedPath && files.length > 0) {
-      const entrypoint = runtimeInfo.data?.entrypoint;
-      const preferred =
-        (entrypoint ? files.find((file) => file.path === entrypoint) : undefined) ??
-        files.find((file) => file.size > 0) ??
-        files[0];
-      void loadFile(preferred.path);
+    if (files.length === 0) {
+      return;
     }
+    if (selectedPath) {
+      if (!files.some((file) => file.path === selectedPath)) {
+        if (loadedPathRef.current !== selectedPath) {
+          selectPath("");
+        }
+        return;
+      }
+      if (loadedPathRef.current !== selectedPath) {
+        void loadFile(selectedPath);
+      }
+      return;
+    }
+    const entrypoint = runtimeInfo.data?.entrypoint;
+    const preferred =
+      (entrypoint ? files.find((file) => file.path === entrypoint) : undefined) ??
+      files.find((file) => file.size > 0) ??
+      files[0];
+    void loadFile(preferred.path);
     // loadFile is intentionally not a dependency: it depends on dirty state and
     // would refetch on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [files, selectedPath, runtimeInfo.data?.entrypoint]);
-
-  useEffect(() => {
-    setSelectedPath("");
-    setContent("");
-    setOriginalContent("");
-    setBaseHash("");
-    setFileFilter("");
-    setCollapsedDirs(new Set());
-  }, [runtimeName]);
 
   const save = async () => {
     if (!selectedPath || !dirty) {
@@ -649,7 +714,8 @@ export default function RuntimeWorkspacePage() {
       });
       setNewFileOpen(false);
       setNewFilePath("");
-      setSelectedPath(file.path);
+      selectPath(file.path);
+      loadedPathRef.current = file.path;
       setContent(file.content);
       setOriginalContent(file.content);
       setBaseHash(file.hash);
@@ -680,7 +746,8 @@ export default function RuntimeWorkspacePage() {
       const suffix = isDirectory ? "&recursive=true" : "";
       await deleteJSON<void>(`${fileURL(runtimeName, path)}${suffix}`);
       if (selectedInside) {
-        setSelectedPath("");
+        selectPath("");
+        loadedPathRef.current = "";
         setContent("");
         setOriginalContent("");
         setBaseHash("");

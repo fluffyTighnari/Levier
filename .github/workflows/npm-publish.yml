@@ -1,0 +1,68 @@
+# Levier — publish TypeScript SDK packages to npm.
+#
+# Manual only: does not run on tags, so publishing npm packages does not
+# trigger the tag-driven GitHub Release/PyPI/GHCR workflows. Versions are
+# whatever is currently in the package manifests; no tag is created or moved.
+name: npm-publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - name: Install dependencies
+        working-directory: sdk/typescript
+        run: npm ci --no-audit --no-fund
+      - name: Validate generated files and run tests
+        working-directory: sdk/typescript
+        run: |
+          npm run check-generated
+          npm run typecheck
+          npm test
+          npm run build
+          npm run conformance
+          node scripts/check-boundaries.mjs
+      - name: Verify npm authentication
+        working-directory: sdk/typescript
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm whoami
+      - name: Publish levier-runtime
+        working-directory: sdk/typescript
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version=$(node -p "require('./runtime/package.json').version")
+          if npm view "levier-runtime@${version}" version >/dev/null 2>&1; then
+            echo "levier-runtime@${version} already published; skipping"
+          else
+            npm publish --workspace levier-runtime --access public
+          fi
+      - name: Publish levier-app
+        working-directory: sdk/typescript
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version=$(node -p "require('./app/package.json').version")
+          if npm view "levier-app@${version}" version >/dev/null 2>&1; then
+            echo "levier-app@${version} already published; skipping"
+          else
+            npm publish --workspace levier-app --access public
+          fi

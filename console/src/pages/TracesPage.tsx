@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import {
   HistoryOutlined,
@@ -29,6 +29,7 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import StatusBadge from "../components/StatusBadge";
 import { useApi } from "../hooks/useApi";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatDate, formatRelative, shortId } from "../lib/format";
 import { t } from "../i18n";
 
@@ -59,9 +60,9 @@ function LogLine({ entry }: { entry: LogEntry }) {
 }
 
 export default function TracesPage() {
-  const [input, setInput] = useState("");
-  const [traceID, setTraceID] = useState("");
-  const [selectedRunID, setSelectedRunID] = useState("");
+  const [input, setInput] = usePersistedState("traces.input", "");
+  const [traceID, setTraceID] = usePersistedState("traces.traceID", "");
+  const [selectedRunID, setSelectedRunID] = usePersistedState("traces.selectedRunID", "");
 
   const runs = useApi<AdminRunListResponse>(
     (signal) =>

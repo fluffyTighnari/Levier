@@ -56,6 +56,22 @@ print(App(tools=[ping]).tools_manifest())
 
 If this raises `No module named levier`, the current Python is not the one where the SDK is installed.
 
+### 5. TypeScript SDK (from source)
+
+The TypeScript SDK shares the same App Bridge contract; npm publishing is deferred.
+
+```sh
+cd sdk/typescript && npm ci && npm run build
+```
+
+```ts
+import { LevierApp } from "levier-app";
+
+const app = LevierApp.fromCredentials();
+app.registerTool("ping", () => ({ pong: true }), { description: "Return pong." });
+await app.serve();
+```
+
 ## @tool and schema
 
 ### 1. @tool

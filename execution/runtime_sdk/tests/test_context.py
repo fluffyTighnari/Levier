@@ -10,7 +10,15 @@ from middleware.runtime.v1 import runtime_pb2
 from levier_runtime.context import MAX_CHECKPOINT_BYTES, RunContext, RuntimeUsageError
 from levier_runtime.events import EventWriter
 from levier_runtime.session import MemorySessionStore, SessionUnavailableError
-from levier_runtime.types import Message, Timeouts, ToolCallError, ToolResult, ToolSpec
+from levier_runtime.types import (
+    Message,
+    ModelConfig,
+    Timeouts,
+    ToolCall,
+    ToolCallError,
+    ToolResult,
+    ToolSpec,
+)
 
 
 class FakeChannel:
@@ -431,14 +439,52 @@ class ContextHelpersTest(unittest.IsolatedAsyncioTestCase):
             input_schema_json='{"type":"object"}',
             scope=runtime_pb2.LOCAL,
             approval=runtime_pb2.TOOL_APPROVAL_HUMAN,
+            timeout_ms=1500,
         )
         spec = ToolSpec.from_proto(manifest)
         self.assertEqual(spec.scope, "local")
         self.assertEqual(spec.approval, "human")
-        self.assertEqual(spec.timeout_ms, 0)
+        self.assertEqual(spec.timeout_ms, 1500)
         default = ToolSpec.from_proto(runtime_pb2.ToolManifest(name="safe"))
         self.assertEqual(default.approval, "auto")
         self.assertEqual(default.scope, "global")
+
+    async def test_chat_rejects_invalid_roles_and_tool_fields(self) -> None:
+        ctx = make_context(FakeChannel())
+        ctx.model = ModelConfig(provider="openai", model="gpt", api_key="k", base_url="http://x")
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.chat([{"role": "developer", "content": "x"}])
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.chat([{"role": "user", "content": "x", "tool_calls": None}])
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.chat([{"role": "assistant", "content": "", "tool_calls": [{"call_id": "c", "name": ""}]}])
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.chat([{"role": "assistant", "content": "", "tool_calls": [{"call_id": "c", "name": "t", "arguments_json": 1}]}])
+        with self.assertRaises(RuntimeUsageError):
+            await ctx.chat([{"role": "user", "content": "x", "tool_call_id": 1}])
+
+    def test_message_proto_round_trip_preserves_tool_calls(self) -> None:
+        message = Message(
+            role="assistant",
+            content="",
+            name="agent",
+            tool_call_id="call-1",
+            tool_calls=(
+                ToolCall(
+                    call_id="call-1",
+                    name="lookup",
+                    arguments_json='{"q":"x"}',
+                    invocation_id="inv-1",
+                ),
+            ),
+        )
+        proto = message.to_proto()
+        self.assertEqual(proto.tool_call_id, "call-1")
+        self.assertEqual(proto.tool_calls[0].name, "lookup")
+        self.assertEqual(proto.tool_calls[0].arguments_json, '{"q":"x"}')
+        self.assertEqual(proto.tool_calls[0].invocation_id, "inv-1")
+        back = Message.from_proto(proto)
+        self.assertEqual(back, message)
 
     async def test_tool_result_json_helpers(self) -> None:
         ok = ToolResult(ok=True, result_json='{"a":1}')

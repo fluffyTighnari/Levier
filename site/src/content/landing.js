@@ -177,6 +177,8 @@ export const CONTRACT_STEPS = [
 export const TODAY = [
   "Python App SDK",
   "Python Runtime SDK",
+  "TypeScript App SDK",
+  "TypeScript Runtime SDK",
   "Local CLI control plane",
   "Web console with routing, runtimes and observability",
   "Host runners for approved specs",
@@ -185,7 +187,7 @@ export const TODAY = [
 ];
 
 export const NEXT = [
-  "TypeScript, Java and Go SDKs",
+  "Java and Go SDKs",
   "Long-running runtimes",
   "Multi-agent runs",
   "Streaming"

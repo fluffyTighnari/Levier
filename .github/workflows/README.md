@@ -4,11 +4,14 @@
 
 入口：`.github/workflows/ci.yml`。
 
-当前 job：
+发布工作流：`release.yml`（tag 触发 GitHub Release/GHCR）、`pypi.yml`（tag/手动发布 PyPI）、`npm-publish.yml`（仅手动发布 TypeScript SDK 到 npm，不触发 tag 相关发布）。
+
+当前 CI job：
 
 ```text
 go            make lint / deps-check / test / build / functional-test
 console       npm ci / generate:api / typecheck / test / build
+typescript    npm ci / check-generated / typecheck / test / build / conformance / boundary
 go-postgres   go test ./... with LEVIER_TEST_POSTGRES=1
 i3-multireplica  multireplica E2E
 proto         make proto-lint / proto-check

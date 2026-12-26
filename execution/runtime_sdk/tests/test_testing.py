@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import unittest
 
+from levier_runtime.context import RuntimeUsageError
 from levier_runtime.session import MemorySessionStore
 from levier_runtime.testing import FakeTool, RuntimeHarness, ScriptedModel
-from levier_runtime.types import ToolCallError
+from levier_runtime.types import Message, ToolCall, ToolCallError
 
 
 async def session_chat_run(ctx) -> str:
@@ -139,6 +140,57 @@ class RuntimeHarnessTest(unittest.IsolatedAsyncioTestCase):
         result = await harness.run("hello", "s-1")
         self.assertEqual(result.status, "failed")
         self.assertIn("session state", result.error or "")
+
+    async def test_harness_preserves_tool_call_fields_and_validates_input(self) -> None:
+        seen: list[list[Message]] = []
+
+        async def run(ctx) -> str:
+            seen.append(ctx.input)
+            return "completed"
+
+        mapping_input = [
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "call_id": "call-1",
+                        "name": "lookup",
+                        "arguments_json": '{"q":"x"}',
+                        "invocation_id": "inv-1",
+                    }
+                ],
+            },
+            {"role": "tool", "content": "result", "tool_call_id": "call-1"},
+        ]
+        harness = RuntimeHarness(run, session=MemorySessionStore())
+        result = await harness.run(input=mapping_input, session_id="s-1")
+        self.assertEqual(result.status, "completed")
+        self.assertEqual(seen[-1][0].tool_calls[0].name, "lookup")
+        self.assertEqual(seen[-1][0].tool_calls[0].invocation_id, "inv-1")
+        self.assertEqual(seen[-1][1].tool_call_id, "call-1")
+
+        message_input = [
+            Message(
+                role="assistant",
+                content="",
+                tool_calls=(ToolCall(call_id="call-2", name="lookup"),),
+            ),
+            Message(role="tool", content="ok", tool_call_id="call-2"),
+        ]
+        result = await harness.run(input=message_input, session_id="s-1")
+        self.assertEqual(result.status, "completed")
+        self.assertEqual(seen[-1][0].tool_calls[0].call_id, "call-2")
+        self.assertEqual(seen[-1][1].tool_call_id, "call-2")
+
+        with self.assertRaises(RuntimeUsageError):
+            await harness.run(input=[{"role": "developer", "content": "x"}])
+        with self.assertRaises(RuntimeUsageError):
+            await harness.run(input=[{"role": "user", "content": "x", "tool_calls": None}])
+        with self.assertRaises(RuntimeUsageError):
+            await harness.run(
+                input=[{"role": "user", "content": "x", "tool_calls": [{"call_id": "c", "name": ""}]}]
+            )
 
 
 if __name__ == "__main__":

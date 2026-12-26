@@ -50,6 +50,30 @@ jobs:
       - run: npm run build
         working-directory: console
 
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: sdk/typescript
+      - run: npm run check-generated
+        working-directory: sdk/typescript
+      - run: npm run typecheck
+        working-directory: sdk/typescript
+      - run: npm test
+        working-directory: sdk/typescript
+      - run: npm run build
+        working-directory: sdk/typescript
+      - run: npm run conformance
+        working-directory: sdk/typescript
+      - run: node scripts/check-boundaries.mjs
+        working-directory: sdk/typescript
+
   go-postgres:
     runs-on: ubuntu-latest
     services:
@@ -101,6 +125,13 @@ jobs:
         with:
           go-version: "1.26.x"
           cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: sdk/typescript
       - run: |
           go install github.com/bufbuild/buf/cmd/buf@v1.75.0
           go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12

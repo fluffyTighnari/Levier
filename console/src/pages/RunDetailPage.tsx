@@ -41,6 +41,7 @@ import Panel from "../components/Panel";
 import StatusBadge from "../components/StatusBadge";
 import TimelineView from "../components/TimelineView";
 import { useApi } from "../hooks/useApi";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatDate, formatDuration, formatUptime } from "../lib/format";
 import { t } from "../i18n";
 
@@ -104,11 +105,19 @@ type RunExplanation = {
   model?: string;
 };
 
+function isRunTab(value: unknown): value is "overview" | "timeline" {
+  return value === "overview" || value === "timeline";
+}
+
 export default function RunDetailPage() {
   const { runId } = useParams<{ runId: string }>();
   const navigate = useNavigate();
-  const [tab, setTab] = useState("overview");
-  const [eventFilter, setEventFilter] = useState("");
+  const [tab, setTab] = usePersistedState<"overview" | "timeline">(
+    "runDetail.tab",
+    "overview",
+    isRunTab
+  );
+  const [eventFilter, setEventFilter] = usePersistedState("runDetail.eventFilter", "");
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [toast, setToast] = useState<{ severity: "success" | "error"; message: string } | null>(null);
@@ -325,7 +334,7 @@ export default function RunDetailPage() {
 
       <Tabs
         value={tab}
-        onChange={(_, value: string) => setTab(value)}
+        onChange={(_, value: string) => setTab(isRunTab(value) ? value : "overview")}
         aria-label={t("Run 详情标签")}
         sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
       >

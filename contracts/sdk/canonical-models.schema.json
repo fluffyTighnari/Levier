@@ -12,7 +12,19 @@
         "code": {"type": "string", "minLength": 1},
         "message": {"type": "string"},
         "retryable": {"type": "boolean"},
-        "details": {}
+        "details": {},
+        "request_id": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "Credentials": {
+      "type": "object",
+      "required": ["app_id", "app_name", "api_key", "server"],
+      "properties": {
+        "app_id": {"type": "string", "minLength": 1},
+        "app_name": {"type": "string"},
+        "api_key": {"type": "string"},
+        "server": {"type": "string"}
       },
       "additionalProperties": false
     },
@@ -55,7 +67,7 @@
     },
     "Message": {
       "type": "object",
-      "required": ["role"],
+      "required": ["role", "content"],
       "properties": {
         "role": {"type": "string", "enum": ["system", "user", "assistant", "tool"]},
         "content": {"type": "string"},
@@ -118,6 +130,30 @@
         "created_at": {"type": "string"},
         "updated_at": {"type": "string"},
         "expires_at": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "RunRef": {
+      "type": "object",
+      "required": ["run_id", "status"],
+      "properties": {
+        "run_id": {"type": "string", "minLength": 1},
+        "status": {"type": "string", "enum": ["queued", "running", "waiting", "completed", "failed", "cancelled", "timeout"]},
+        "attempt": {"type": "integer", "minimum": 0},
+        "session_id": {"type": "string"},
+        "trace_id": {"type": "string"},
+        "created_at": {"type": "string"},
+        "updated_at": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "Checkpoint": {
+      "type": "object",
+      "required": ["session_id", "event_seq_watermark", "state"],
+      "properties": {
+        "session_id": {"type": "string"},
+        "event_seq_watermark": {"type": "integer", "minimum": 0},
+        "state": {"type": "string", "contentEncoding": "base64"}
       },
       "additionalProperties": false
     }

@@ -47,6 +47,23 @@
           {
             "role": "user",
             "content": "hi"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "call_id": "call-1",
+                "name": "echo",
+                "arguments_json": "{\"text\":\"hi\"}",
+                "invocation_id": "inv-1"
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "hi",
+            "name": "echo",
+            "tool_call_id": "call-1"
           }
         ],
         "model": {
@@ -61,7 +78,8 @@
             "name": "echo",
             "description": "echo",
             "input_schema_json": "{}",
-            "scope": "LOCAL"
+            "scope": "LOCAL",
+            "timeout_ms": "5000"
           }
         ],
         "mcp_bindings": [

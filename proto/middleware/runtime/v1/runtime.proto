@@ -149,6 +149,18 @@ message TaskAssign {
   bytes resume_value_json = 13;
 }
 
+// ToolCall is one model-requested tool invocation carried in a message.
+message ToolCall {
+  // call_id is the model/provider call identifier.
+  string call_id = 1;
+  // name is the requested tool name.
+  string name = 2;
+  // arguments_json is a JSON object encoded as a string.
+  string arguments_json = 3;
+  // invocation_id is the idempotency key when already assigned.
+  string invocation_id = 4;
+}
+
 // ChatMessage is one conversation message.
 message ChatMessage {
   // role is one of system, user, assistant, or tool.
@@ -157,6 +169,10 @@ message ChatMessage {
   string content = 2;
   // name is an optional tool or participant name.
   string name = 3;
+  // tool_call_id associates a tool result message with its assistant call.
+  string tool_call_id = 4;
+  // tool_calls are assistant-requested tool calls.
+  repeated ToolCall tool_calls = 5;
 }
 
 // ModelProfile describes the model and provider credentials.
@@ -210,6 +226,8 @@ message ToolManifest {
   ToolScope scope = 4;
   // approval says whether a person must confirm a call to this tool.
   ToolApproval approval = 5;
+  // timeout_ms is the tool timeout in milliseconds; 0 means unset.
+  int64 timeout_ms = 6;
 }
 
 // McpBinding describes one resolved MCP connection.

@@ -24,6 +24,7 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import RunTable from "../components/RunTable";
 import { useApi } from "../hooks/useApi";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { t } from "../i18n";
 
 
@@ -36,6 +37,10 @@ const FILTERS = [
   { value: "completed", label: "已完成" },
   { value: "cancelled", label: "已取消" }
 ];
+
+function isRunStatusFilter(value: unknown): value is string {
+  return typeof value === "string" && FILTERS.some((filter) => filter.value === value);
+}
 
 function filterCount(status: string, snapshot?: StatusSnapshot): number | undefined {
   if (!snapshot) {
@@ -55,8 +60,8 @@ function filterCount(status: string, snapshot?: StatusSnapshot): number | undefi
 }
 
 export default function RunsPage() {
-  const [statusFilter, setStatusFilter] = useState("");
-  const [appFilter, setAppFilter] = useState("");
+  const [statusFilter, setStatusFilter] = usePersistedState("runs.statusFilter", "", isRunStatusFilter);
+  const [appFilter, setAppFilter] = usePersistedState("runs.appFilter", "");
   const [extraRuns, setExtraRuns] = useState<AdminRunListResponse["runs"]>([]);
   const [nextCursor, setNextCursor] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);

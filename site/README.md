@@ -16,7 +16,7 @@ The public Levier site: a React 19 + Material UI v9 application built with Vite.
 - Web console: Overview, Runs, Apps, Runtimes, Runtime Workspace, Pairs, Models, Tools, MCP, Runners and observability
 - Host runners for approved specs
 
-The landing page also shows what comes next: TypeScript, Java and Go SDKs; sandbox and long-running runtimes; multi-agent runs; and streaming. Those surfaces are listed as upcoming, not shipped.
+The landing page also shows what comes next: Java and Go SDKs; sandbox and long-running runtimes; multi-agent runs; and streaming. Those surfaces are listed as upcoming, not shipped.
 
 ## Quick start
 

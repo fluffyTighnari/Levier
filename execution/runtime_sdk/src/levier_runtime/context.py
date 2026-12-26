@@ -87,47 +87,91 @@ def _normalize_capabilities(value: Any) -> frozenset[str] | None:
     return frozenset(enabled)
 
 
+_CHAT_ROLES = frozenset({"system", "user", "assistant", "tool"})
+
+
+def _chat_role(value: Any) -> str:
+    if value is None:
+        return "user"
+    if not isinstance(value, str) or value not in _CHAT_ROLES:
+        raise RuntimeUsageError("chat message role must be system, user, assistant, or tool")
+    return value
+
+
+def _chat_text(value: Any, field_name: str) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise RuntimeUsageError(f"chat message {field_name} must be a string")
+    return value
+
+
 def _tool_calls_from_value(value: Any) -> tuple[ToolCall, ...]:
-    if not value:
+    if value is None:
         return ()
+    if not isinstance(value, (list, tuple)):
+        raise RuntimeUsageError("chat message tool_calls must be a list")
     result: list[ToolCall] = []
     for item in value:
         if isinstance(item, ToolCall):
             result.append(item)
             continue
         if isinstance(item, Mapping):
+            call_id = item.get("call_id", item.get("callId"))
+            name = item.get("name")
+            if not isinstance(call_id, str) or not isinstance(name, str) or not name:
+                raise RuntimeUsageError(
+                    "chat tool call requires string call_id and non-empty name"
+                )
             arguments = item.get("arguments_json", item.get("arguments", ""))
+            if arguments is None:
+                arguments_json = ""
+            elif isinstance(arguments, str):
+                arguments_json = arguments
+            elif isinstance(arguments, Mapping):
+                try:
+                    arguments_json = _arguments_json(arguments)
+                except (TypeError, ValueError) as exc:
+                    raise RuntimeUsageError("chat tool call arguments are not valid JSON") from exc
+            else:
+                raise RuntimeUsageError("chat tool call arguments_json must be a string")
+            invocation_id = item.get("invocation_id", item.get("invocationId", ""))
+            if invocation_id is None:
+                invocation_id = ""
+            if not isinstance(invocation_id, str):
+                raise RuntimeUsageError("chat tool call invocation_id must be a string")
             result.append(
                 ToolCall(
-                    call_id=str(item.get("call_id") or item.get("callId") or ""),
-                    name=str(item.get("name") or ""),
-                    arguments_json=_arguments_json(arguments),
-                    invocation_id=str(
-                        item.get("invocation_id") or item.get("invocationId") or ""
-                    ),
+                    call_id=call_id,
+                    name=name,
+                    arguments_json=arguments_json,
+                    invocation_id=invocation_id,
                 )
             )
             continue
-        arguments = getattr(
-            item,
-            "arguments_json",
-            getattr(item, "arguments", ""),
-        )
+        call_id = getattr(item, "call_id", None)
+        name = getattr(item, "name", None)
+        if not isinstance(call_id, str) or not isinstance(name, str) or not name:
+            raise RuntimeUsageError("chat tool call requires string call_id and non-empty name")
+        arguments = getattr(item, "arguments_json", "")
+        if arguments is None:
+            arguments = ""
+        if not isinstance(arguments, str):
+            raise RuntimeUsageError("chat tool call arguments_json must be a string")
+        invocation_id = getattr(item, "invocation_id", "")
+        if invocation_id is None:
+            invocation_id = ""
+        if not isinstance(invocation_id, str):
+            raise RuntimeUsageError("chat tool call invocation_id must be a string")
         result.append(
             ToolCall(
-                call_id=str(getattr(item, "call_id", "") or ""),
-                name=str(getattr(item, "name", "") or ""),
-                arguments_json=_arguments_json(arguments),
-                invocation_id=str(getattr(item, "invocation_id", "") or ""),
+                call_id=call_id,
+                name=name,
+                arguments_json=arguments,
+                invocation_id=invocation_id,
             )
         )
     return tuple(result)
-
-
-def _optional_text(value: Any, fallback: str) -> str:
-    if value is None:
-        return fallback
-    return str(value)
 
 
 def _arguments_json(value: Any) -> str:
@@ -587,26 +631,30 @@ class RunContext:
             if isinstance(message, LLMMessage):
                 converted.append(message)
             elif isinstance(message, Mapping):
+                if "tool_calls" in message and message.get("tool_calls") is None:
+                    raise RuntimeUsageError("chat message tool_calls must be a list")
                 converted.append(
                     LLMMessage(
-                        role=_optional_text(message.get("role"), "user"),
-                        content=_optional_text(message.get("content"), ""),
-                        name=_optional_text(message.get("name"), ""),
-                        tool_call_id=_optional_text(message.get("tool_call_id"), ""),
+                        role=_chat_role(message.get("role")),
+                        content=_chat_text(message.get("content"), "content"),
+                        name=_chat_text(message.get("name"), "name"),
+                        tool_call_id=_chat_text(
+                            message.get("tool_call_id"), "tool_call_id"
+                        ),
                         tool_calls=_tool_calls_from_value(message.get("tool_calls")),
                     )
                 )
             else:
                 converted.append(
                     LLMMessage(
-                        role=_optional_text(getattr(message, "role", None), "user"),
-                        content=_optional_text(getattr(message, "content", None), ""),
-                        name=_optional_text(getattr(message, "name", None), ""),
-                        tool_call_id=_optional_text(
-                            getattr(message, "tool_call_id", None), ""
+                        role=_chat_role(getattr(message, "role", None)),
+                        content=_chat_text(getattr(message, "content", None), "content"),
+                        name=_chat_text(getattr(message, "name", None), "name"),
+                        tool_call_id=_chat_text(
+                            getattr(message, "tool_call_id", None), "tool_call_id"
                         ),
                         tool_calls=_tool_calls_from_value(
-                            getattr(message, "tool_calls", ())
+                            getattr(message, "tool_calls", None)
                         ),
                     )
                 )

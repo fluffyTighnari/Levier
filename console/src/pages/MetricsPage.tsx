@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/AsyncState";
 import KpiCard from "../components/KpiCard";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatRelative } from "../lib/format";
 import { t } from "../i18n";
 
@@ -81,7 +82,7 @@ export default function MetricsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = usePersistedState("metrics.search", "");
 
   const load = async (signal?: AbortSignal) => {
     setLoading(true);

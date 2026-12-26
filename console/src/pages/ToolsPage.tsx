@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   BuildOutlined,
   Refresh as RefreshIcon,
@@ -31,16 +30,21 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import { useApi } from "../hooks/useApi";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { usePersistedState } from "../hooks/usePersistedState";
 import { formatRelative, shortId } from "../lib/format";
 import { t } from "../i18n";
 
 
 type ScopeFilter = "local" | "global" | "";
 
+function isScopeFilter(value: unknown): value is ScopeFilter {
+  return value === "" || value === "local" || value === "global";
+}
+
 export default function ToolsPage() {
-  const [scope, setScope] = useState<ScopeFilter>("local");
-  const [appID, setAppID] = useState("");
-  const [search, setSearch] = useState("");
+  const [scope, setScope] = usePersistedState<ScopeFilter>("tools.scope", "local", isScopeFilter);
+  const [appID, setAppID] = usePersistedState("tools.appID", "");
+  const [search, setSearch] = usePersistedState("tools.search", "");
   const debouncedSearch = useDebouncedValue(search.trim().toLowerCase(), 300);
 
   const apps = useApi<AppListResponse>((signal) => getJSON("/admin/apps", signal), [], {

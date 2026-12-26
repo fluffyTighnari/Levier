@@ -484,10 +484,13 @@ def _normalize_run_input(
             raw_role = item.get("role")
             if not isinstance(raw_role, str) or not raw_role.strip():
                 raise ValueError("each message requires a non-empty string role")
+            role = raw_role.strip()
+            if role not in {"system", "user", "assistant", "tool"}:
+                raise ValueError("message role must be system, user, assistant, or tool")
             if "content" not in item or not isinstance(item.get("content"), str):
                 raise ValueError("each message requires a string content")
             message: dict[str, Any] = {
-                "role": raw_role.strip(),
+                "role": role,
                 "content": item["content"],
             }
             if "name" in item:
@@ -496,6 +499,42 @@ def _normalize_run_input(
                     raise ValueError("message name must be a string")
                 if raw_name:
                     message["name"] = raw_name
+            if "tool_call_id" in item:
+                raw_call_id = item.get("tool_call_id")
+                if not isinstance(raw_call_id, str):
+                    raise ValueError("message tool_call_id must be a string")
+                if raw_call_id:
+                    message["tool_call_id"] = raw_call_id
+            if "tool_calls" in item:
+                raw_calls = item.get("tool_calls")
+                if not isinstance(raw_calls, list):
+                    raise ValueError("message tool_calls must be a list")
+                calls = []
+                for call in raw_calls:
+                    if not isinstance(call, Mapping):
+                        raise ValueError("each tool call must be a mapping")
+                    call_id = call.get("call_id")
+                    call_name = call.get("name")
+                    if (
+                        not isinstance(call_id, str)
+                        or not isinstance(call_name, str)
+                        or not call_name
+                    ):
+                        raise ValueError("tool call requires string call_id and non-empty name")
+                    normalized_call: dict[str, Any] = {
+                        "call_id": call_id,
+                        "name": call_name,
+                    }
+                    if "arguments_json" in call:
+                        if not isinstance(call.get("arguments_json"), str):
+                            raise ValueError("tool call arguments_json must be a string")
+                        normalized_call["arguments_json"] = call["arguments_json"]
+                    if "invocation_id" in call:
+                        if not isinstance(call.get("invocation_id"), str):
+                            raise ValueError("tool call invocation_id must be a string")
+                        normalized_call["invocation_id"] = call["invocation_id"]
+                    calls.append(normalized_call)
+                message["tool_calls"] = calls
             normalized.append(message)
         if not normalized:
             raise ValueError("messages must not be empty")

@@ -179,6 +179,67 @@ class HttpTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             client.submit_run(messages=[{"role": 1, "content": "x"}])
         with self.assertRaises(ValueError):
+            client.submit_run(messages=[{"role": "developer", "content": "x"}])
+
+        tool_transport = FakeTransport(response(202, {"run_id": "run-2", "status": "queued"}))
+        tool_client = LevierClient("http://levier:3520", "app-1", "secret", tool_transport)
+        tool_client.submit_run(
+            messages=[
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "call_id": "call-1",
+                            "name": "lookup",
+                            "arguments_json": '{"q":"x"}',
+                            "invocation_id": "inv-1",
+                        }
+                    ],
+                },
+                {"role": "tool", "content": "result", "tool_call_id": "call-1"},
+            ]
+        )
+        tool_payload = json.loads(tool_transport.requests[0].body)
+        self.assertEqual(
+            tool_payload["input"],
+            [
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "call_id": "call-1",
+                            "name": "lookup",
+                            "arguments_json": '{"q":"x"}',
+                            "invocation_id": "inv-1",
+                        }
+                    ],
+                },
+                {"role": "tool", "content": "result", "tool_call_id": "call-1"},
+            ],
+        )
+        with self.assertRaises(ValueError):
+            tool_client.submit_run(messages=[{"role": "user", "content": "x", "tool_call_id": 1}])
+        with self.assertRaises(ValueError):
+            tool_client.submit_run(messages=[{"role": "user", "content": "x", "tool_calls": "bad"}])
+        with self.assertRaises(ValueError):
+            tool_client.submit_run(messages=[{"role": "user", "content": "x", "tool_calls": None}])
+        with self.assertRaises(ValueError):
+            tool_client.submit_run(
+                messages=[{"role": "assistant", "content": "", "tool_calls": [{"call_id": "c1", "name": ""}]}]
+            )
+        with self.assertRaises(ValueError):
+            tool_client.submit_run(
+                messages=[{"role": "assistant", "content": "", "tool_calls": [{"call_id": "c1", "name": "t", "arguments_json": 1}]}]
+            )
+        with self.assertRaises(ValueError):
+            tool_client.submit_run(
+                messages=[{"role": "assistant", "content": "", "tool_calls": [{"call_id": "c1", "name": "t", "invocation_id": 1}]}]
+            )
+        with self.assertRaises(ValueError):
+            tool_client.submit_run(messages=[{"role": "tool", "content": "x", "tool_call_id": None}])
+        with self.assertRaises(ValueError):
             client.submit_run(messages=[{"role": "user", "content": 1}])
         with self.assertRaises(ValueError):
             client.submit_run(messages=[{"role": "user"}])

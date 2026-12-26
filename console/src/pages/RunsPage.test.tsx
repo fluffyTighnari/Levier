@@ -56,4 +56,23 @@ describe("RunsPage", () => {
     expect(screen.getByText("echo1")).toBeInTheDocument();
     expect(screen.getAllByText("已完成").length).toBeGreaterThan(0);
   });
+
+  it("restores and persists the selected run filters", async () => {
+    window.localStorage.setItem(
+      "levier-console-state:runs.statusFilter",
+      JSON.stringify("failed,timeout")
+    );
+    const fetchMock = installRoutes();
+    renderWithRouter(<RunsPage />);
+    expect(await screen.findByText("run_demo_0001")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /失败/ })).toHaveAttribute("aria-selected", "true");
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).includes("status=failed%2Ctimeout"))
+    ).toBe(true);
+
+    await userEvent.click(screen.getByRole("tab", { name: /已完成/ }));
+    expect(window.localStorage.getItem("levier-console-state:runs.statusFilter")).toBe(
+      JSON.stringify("completed")
+    );
+  });
 });

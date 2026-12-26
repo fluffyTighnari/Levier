@@ -172,15 +172,15 @@ sdk/<lang>/
 | 模型 | 必须字段 | 规则 |
 |---|---|---|
 | `Identity`/`Credentials` | `app_id`, `app_name`, `api_key(secret)`, `server` | `api_key` 为 Secret，禁止出现在 repr/日志/错误文本；`server` 去尾 `/` |
-| `ToolSpec` | `name`, `description`, `input_schema(object)`, `timeout_ms>0`, `scope`, 可选 `approval` | 名称在 App 内唯一；schema 必须是 JSON Schema 对象；`scope ∈ {local, global, runtime, mcp}` |
-| `ToolCall` | `call_id`, `name`, `arguments_json`, `invocation_id` | `arguments_json` 是 JSON object 字符串；`invocation_id` 是幂等键 |
-| `ToolCallResult` / `ToolResult` | `ok`, `result_json`(成功), `error{code,message,retryable}`(失败) | 成功/失败二选一；失败保留 code/retryable；`result_json` 空字符串视为无结果 |
+| `ToolSpec` | `name`, `description`, `input_schema(object)`, `timeout_ms>=0`, `scope`, 可选 `approval` | 名称在 App 内唯一；schema 必须是 JSON Schema 对象；`timeout_ms=0` 表示未设置（App 注册工具默认超时为正值）；`scope ∈ {local, global, runtime, mcp}` |
+| `ToolCall` | `call_id`, `name`（必填），可选 `arguments_json`, `invocation_id` | `arguments_json` 是 JSON object 字符串；`invocation_id` 是幂等键 |
+| `ToolCallResult` / `ToolResult` | `ok`, 可选 `result_json`(成功), `error_code`/`error_message`/`retryable`(失败) | 成功/失败二选一；失败保留 code/retryable；`result_json` 空字符串视为无结果 |
 | `Error` | `code`, `message`, `retryable`, 可选 `details`/`request_id` | 所有 SDK 传输/校验/运行时/协议异常必须映射到该结构；业务按 code 分支 |
 | `Message` | `role ∈ {system,user,assistant,tool}`, `content`, 可选 `name`, `tool_call_id`, `tool_calls` | 输入消息与模型消息共用同一模型；映射转换必须保留 `tool_call_id/tool_calls` |
 | `ModelProfile` | `provider`, `model`, 可选 `base_url`, `params` | provider 凭据由 L0 Secret 注入，规范模型不序列化 `api_key` |
 | `Timeouts` | `run_ms`, `tool_ms`（整数毫秒，0=未设置） | 超时由 SDK/控制面强制执行并映射稳定错误码 |
 | `Event` | `run_id`,`attempt`,`seq`,`source`,`event_type`,`ts_ms`,`data` | 持久事件 `seq≥1` 递增；ephemeral `seq=0`；`CUSTOM` 必须有 `name`/`schema_version` |
-| `RunRef` | `run_id`, `status`, `attempt`, 可选 `session_id`/`trace_id`/时间戳 | 终态集合：`completed/failed/cancelled/timeout`；`waiting` 为非终态可恢复 |
+| `RunRef` | `run_id`, `status`, `attempt`, 可选 `session_id`/`trace_id`/时间戳 | 状态集合：`queued/running/waiting/completed/failed/cancelled/timeout`；终态集合：`completed/failed/cancelled/timeout`；`waiting` 为非终态可恢复；提交响应可使用 `queued` |
 | `SessionRef` | `session_id`, `app_id`, `status`, 可选 `tenant_id/current_run_id/daemon_id/expires_at` | 控制面只保存元数据投影，不保存对话内容 |
 | `Checkpoint` | `session_id`, `event_seq_watermark`, `state(opaque bytes)` | `state` 上限 1MiB；平台不理解内容，Runtime 负责版本校验 |
 
@@ -331,6 +331,11 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
      同样映射 `TOOL_CANCELLED`；
   5. 断线/重连/停止时 **必须**取消全部在途调用；取消前尚未开始的调用直接返回 `TOOL_CANCELLED`；
      已停止后 handler 不得再启动新的异步事件循环。
+- **Node/JS 语言绑定同步 handler 条款**：由于 JS 无法把捕获主线程闭包的函数迁移到 worker
+  线程，Node 绑定允许 `execution: "worker" | "inline"`。`execution: "worker"` 的自包含同步
+  handler 必须在有界 worker 池执行并满足非阻塞/取消/进度要求；async handler 留在主事件循环
+  并使用任务局部上下文传播；未标记 worker 的闭包同步 handler 走 inline 兼容路径，其阻塞
+  限制必须在绑定 README 明确声明。该条款不改变其他语言或 async/worker handler 的 MUST 语义。
 - **错误映射**：`ToolExecutionError` 保留 `code/message/retryable`；`ToolCancelledError`
   code=`TOOL_CANCELLED`；其他异常映射 `TOOL_EXEC_ERROR`；handler 异常/不可序列化结果必须变成
   工具结果而不是终止服务循环。
@@ -361,8 +366,8 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
   `timeouts:{run_ms,tool_ms}`；`runtime_name/runtime/session_id/model` 非空才发送；POST `/api/v1/runs`
   期望 202 并带幂等键头；返回体必须含 `run_id/status`（含 `session_id/ws_token` 时透传）。
 - `wait_run` 轮询直到状态 ∈ `{completed,failed,cancelled,timeout,waiting}`，超时抛
-  `TimeoutError`（规范错误映射为 TRANSPORT/领域错误）；`get_events` 支持 `after_attempt/
-  after_seq/limit(1..1000)` 并校验非负整数；`list_events` 返回完整列表响应含 `caught_up`。
+  `TimeoutError` 或语言绑定等价异常，并映射规范错误 `TRANSPORT_ERROR`（`retryable=true`，
+  TS 为 `WaitTimeoutError`）；`get_events` 支持 `after_attempt/after_seq/limit(1..1000)` 并校验非负整数；`list_events` 返回完整列表响应含 `caught_up`。
 - `pending_request(run_id)` / `describe_pending_request(events, run_id)` **必须**按事件流算法：
   遍历所有事件的 `TOOL_CALL_BEGIN/TOOL_CALL_END`（`pending_request` 分页直到 `caught_up`），
   遇 `TOOL_CALL_END.error_code == "TOOL_APPROVAL_REQUIRED"` 记录 permission；否则返回最后
@@ -396,11 +401,13 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
 - 入口：`Runtime.start(run, *, capabilities=None, config=None, environ=None, handle_signals=True)`
   与 `Runtime.from_config(path=None, ...)` 构造后 `.run(run)` / `.serve(run, ...)` / `.serve_driver(driver)`；
   `run(ctx)` 异步返回 `"completed" | "failed" | "cancelled" | "waiting"`；其他返回值按
-  `RUNTIME_ERROR`/无效状态处理为 `failed`。
+  `INVALID_RUNTIME_STATUS` 错误 + terminal `failed` 处理。
 - 建立单一双向 gRPC 流 `RuntimeService.Channel`；首条消息必须 `Hello`：
   `daemon_id=instance_id`, `runtime_name`, `auth_token`, `runtime_type`（兼容字段）,
   `max_concurrent_runs>=1`, `version`, `labels`, `capabilities{name:"true"}`,
   `running_runs[{run_id?,lease_epoch}]`（重连时上报）。
+- `connected`/`/readyz` 在 Hello 成功写入活跃流后置为已连接（v1 proto 无 Hello ack）；首次连接
+  失败直接返回传输错误/退出码 4，不进入重连退避；重连退避仅用于已建立连接后的断线。
 - 心跳默认每 10s 发送 `Heartbeat{running_count,cpu_load?,mem_mb?}`；出站使用有界队列（控制消息
   优先于事件流，避免事件拥塞饿死心跳/Ack/结果）；断线指数退避（初始 1s，最大 30s，含抖动，
   稳定连接≥5s 后重置）。
@@ -466,9 +473,11 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
   retryable`（+可选 `tool_scope`）。`tool_scope` 按来源为 `local/global/runtime/mcp`。
 - **Runtime-local**：handler 可同步/async；在线程池执行同步 handler；结果 JSON 化失败 →
   `TOOL_EXEC_ERROR`；超时 → `TOOL_TIMEOUT`（retryable=true）；解析非 object 参数 → 错误；
-  scope=`runtime`。
+  scope=`runtime`。Node/JS 绑定受 §6.3 同一语言约束：async handler 留在主事件循环；同步闭包
+  handler 可内联执行（README 声明限制），需要非阻塞隔离时使用显式 worker 工具或外部 worker。
 - **MCP**：`toolbox()` 首次打开时按 `ctx.mcp_bindings` 连接共享 MCP Runtime（socket 从
-  `LEVIER_MCP_RUNTIME_SOCKET`/profile 解析）；`open` 失败发 `ERROR`（`McpRuntimeError.code`
+  `LEVIER_MCP_RUNTIME_SOCKET`/profile 解析）；有 bindings 但未配置 socket 时视为 MCP 未启用，
+  仅告警并跳过（不当作 open 失败）；已配置 socket 时 `open` 失败发 `ERROR`（`McpRuntimeError.code`
   或 `MCP_RUNTIME_ERROR`）并跳过该 binding；返回无 session_id 同样报错；工具按服务端名称
   （含 `mcp__server__` 命名空间）加入；`call` 在路由层用 `asyncio.wait_for`/等价超时边界
   （`tool_ms + 1s` 宽限）强制 `TOOL_TIMEOUT`；关闭时逐 session close 失败仅告警并关闭客户端。
@@ -490,7 +499,8 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
   必须复用 L1 模型；`LLMError{code,message,retryable,status}`。
 - 流式文本经 `on_delta` 回调转为 ephemeral `MESSAGE_DELTA`；EventWriter **必须**合并连续
   delta（默认每 50ms 或 256 字符 flush；其他持久事件前先 flush），最终 `MESSAGE_COMPLETED`
-  为权威记录。
+  为权威记录。`ctx.chat` 本身只负责 provider 调用与 `MESSAGE_DELTA`；`MESSAGE_COMPLETED` 与
+  `USAGE` 由调用方或 ReactAgent 等组合层发出。
 - `ctx.chat` 的 mapping/对象消息转换 **必须**保留全部规范字段（`role/content/name/
   tool_call_id/tool_calls`），`None` 字段使用空值而非字符串 `"None"`。
 
@@ -504,7 +514,8 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
   `RUN_STATUS(running)` → （模型步骤：`MESSAGE_DELTA`(ephemeral)* → `MESSAGE_COMPLETED`
   含可选 `tool_calls` → `USAGE`? → `TOOL_CALL_BEGIN` → `TOOL_CALL_END`）* →
   `ERROR`?（retryable=false 等）→ `RUN_STATUS(terminal)`；`waiting` 前必须有 checkpoint 保存
-  成功事件；terminal 后禁止持久事件。
+  成功事件；terminal 后禁止持久事件。模型步骤中的 `MESSAGE_COMPLETED`/`USAGE` 由调用方或
+  ReactAgent 等组合层发出；`ctx.chat` 自身只发 `MESSAGE_DELTA` 并返回 provider 响应。
 - 固定事件 payload 必须字段：
   - `RUN_STATUS`: `status`（`running|waiting|completed|failed|cancelled|timeout`），可选 `reason`。
   - `MESSAGE_COMPLETED`: `message_id`, `role`, `content`（assistant/tool），可选 `model/step/tool_calls[{call_id,tool_name,arguments_json}]`；`message_id` 在 delta/completed 间一致。
@@ -628,8 +639,9 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
 
 - `SessionStore` 协议（强制）：`async load(session_id)->bytes|null`、`async save(session_id,
   bytes)->None`、`async delete(session_id)->None`。`MemorySessionStore` 进程内内存；
-  `FileSessionStore(dir)` 每 session 一个文件、原子写（临时文件+替换）、拒绝路径穿越
-  （`/`、`\`、`.`、`..` 等非法 session_id）。`from_config(store,path)`：`none`→None、
+  `FileSessionStore(dir)` 每 session 一个文件、异步 I/O、原子写（唯一临时文件+替换）、同一
+  session 的并发写串行化、拒绝路径穿越（`/`、`\`、`.`、`..` 等非法 session_id）；store
+  读写/删除失败统一包装 `SESSION_STORE_ERROR`。`from_config(store,path)`：`none`→None、
   `memory`→Memory、`file`→需 path→File，其他抛 `CONFIG_ERROR`。
 - `SessionHandle`（`ctx.session`）：
   - `session_id`、`available`（仅 store 存在且 session_id 非空且未被能力禁用）；
@@ -637,7 +649,9 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
     存储内容必须是 JSON object，否则 `SessionStateError(code=SESSION_STATE)`；空 default→`{}`；
   - `save(state)`：Mapping 深 JSON 编码（无 NaN，失败 `SESSION_STATE`）；`save_raw/load_raw`
     为 opaque bytes 通道；`delete()` 删除当前 session；
-  - `edit(default)` 异步上下文：正常退出保存，异常退出不保存；所有失败必须有规范 code。
+  - `edit(default)` 异步上下文/回调：正常退出保存，异常退出不保存；TS 另提供
+    `withSessionEdit(default)` 可释放 `SessionEditScope`（`[Symbol.asyncDispose]`，显式
+    `commit()` 才持久化，未 commit 退出即丢弃；callback overload 等价 `edit`）；所有失败必须有规范 code。
   - 能力/前置不满足统一抛 `SessionUnavailableError(code=SESSION_UNAVAILABLE)`（缺 session_id/
     store/未声明能力/被禁用），消息需含修复指引（`session_id` / `runtime.session.store` /
     `RuntimeCapabilities(session=True)`）。
@@ -748,7 +762,8 @@ App SDK 必须暴露以下对象/操作（命名可按语言习惯，但语义�
   `app_name`（CLI 回退规则见 `CLI_PARADIGM.md`）；instance_id 取 `LEVIER_RUNTIME_INSTANCE_ID`
   或 `<name>-<host>-<pid>`。
 - MCP socket：`LEVIER_MCP_RUNTIME_SOCKET` → profile `mcp_socket`。
-- 所有配置非法（缺 token、非法 store/path、非法 type/sandbox 区段、未知能力声明、
+- 缺凭据/runtime token 抛 `CredentialsError`/`MissingCredentialError`（`code=CREDENTIALS_ERROR`）；
+  其他配置非法（非法 store/path、非法 type/sandbox 区段、未知能力声明、
   `LEVIER_RUNTIME_CAPABILITIES` 设置等）必须抛 `ConfigError`（`code=CONFIG_ERROR`），不得静默降级。
 - 环境变量覆盖清单与 `runtime.yaml` 字段见 §7.9；`runtime.capabilities` 在 YAML/env 中均禁止。
 

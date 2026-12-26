@@ -995,6 +995,79 @@ func (x *TaskAssign) GetResumeValueJson() []byte {
 	return nil
 }
 
+// ToolCall is one model-requested tool invocation carried in a message.
+type ToolCall struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// call_id is the model/provider call identifier.
+	CallId string `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	// name is the requested tool name.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// arguments_json is a JSON object encoded as a string.
+	ArgumentsJson string `protobuf:"bytes,3,opt,name=arguments_json,json=argumentsJson,proto3" json:"arguments_json,omitempty"`
+	// invocation_id is the idempotency key when already assigned.
+	InvocationId  string `protobuf:"bytes,4,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolCall) Reset() {
+	*x = ToolCall{}
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolCall) ProtoMessage() {}
+
+func (x *ToolCall) ProtoReflect() protoreflect.Message {
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolCall.ProtoReflect.Descriptor instead.
+func (*ToolCall) Descriptor() ([]byte, []int) {
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ToolCall) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ToolCall) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ToolCall) GetArgumentsJson() string {
+	if x != nil {
+		return x.ArgumentsJson
+	}
+	return ""
+}
+
+func (x *ToolCall) GetInvocationId() string {
+	if x != nil {
+		return x.InvocationId
+	}
+	return ""
+}
+
 // ChatMessage is one conversation message.
 type ChatMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1003,14 +1076,18 @@ type ChatMessage struct {
 	// content is the v1 text content.
 	Content string `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
 	// name is an optional tool or participant name.
-	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// tool_call_id associates a tool result message with its assistant call.
+	ToolCallId string `protobuf:"bytes,4,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	// tool_calls are assistant-requested tool calls.
+	ToolCalls     []*ToolCall `protobuf:"bytes,5,rep,name=tool_calls,json=toolCalls,proto3" json:"tool_calls,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChatMessage) Reset() {
 	*x = ChatMessage{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[6]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1022,7 +1099,7 @@ func (x *ChatMessage) String() string {
 func (*ChatMessage) ProtoMessage() {}
 
 func (x *ChatMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[6]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1035,7 +1112,7 @@ func (x *ChatMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatMessage.ProtoReflect.Descriptor instead.
 func (*ChatMessage) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{6}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ChatMessage) GetRole() string {
@@ -1059,6 +1136,20 @@ func (x *ChatMessage) GetName() string {
 	return ""
 }
 
+func (x *ChatMessage) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *ChatMessage) GetToolCalls() []*ToolCall {
+	if x != nil {
+		return x.ToolCalls
+	}
+	return nil
+}
+
 // ModelProfile describes the model and provider credentials.
 type ModelProfile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1078,7 +1169,7 @@ type ModelProfile struct {
 
 func (x *ModelProfile) Reset() {
 	*x = ModelProfile{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[7]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1090,7 +1181,7 @@ func (x *ModelProfile) String() string {
 func (*ModelProfile) ProtoMessage() {}
 
 func (x *ModelProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[7]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1103,7 +1194,7 @@ func (x *ModelProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelProfile.ProtoReflect.Descriptor instead.
 func (*ModelProfile) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{7}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ModelProfile) GetProvider() string {
@@ -1153,14 +1244,16 @@ type ToolManifest struct {
 	// scope is for daemon observability; routing happens in middleware.
 	Scope ToolScope `protobuf:"varint,4,opt,name=scope,proto3,enum=middleware.runtime.v1.ToolScope" json:"scope,omitempty"`
 	// approval says whether a person must confirm a call to this tool.
-	Approval      ToolApproval `protobuf:"varint,5,opt,name=approval,proto3,enum=middleware.runtime.v1.ToolApproval" json:"approval,omitempty"`
+	Approval ToolApproval `protobuf:"varint,5,opt,name=approval,proto3,enum=middleware.runtime.v1.ToolApproval" json:"approval,omitempty"`
+	// timeout_ms is the tool timeout in milliseconds; 0 means unset.
+	TimeoutMs     int64 `protobuf:"varint,6,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ToolManifest) Reset() {
 	*x = ToolManifest{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[8]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1172,7 +1265,7 @@ func (x *ToolManifest) String() string {
 func (*ToolManifest) ProtoMessage() {}
 
 func (x *ToolManifest) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[8]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1185,7 +1278,7 @@ func (x *ToolManifest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolManifest.ProtoReflect.Descriptor instead.
 func (*ToolManifest) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{8}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ToolManifest) GetName() string {
@@ -1223,6 +1316,13 @@ func (x *ToolManifest) GetApproval() ToolApproval {
 	return ToolApproval_TOOL_APPROVAL_AUTO
 }
 
+func (x *ToolManifest) GetTimeoutMs() int64 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
+}
+
 // McpBinding describes one resolved MCP connection.
 type McpBinding struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1250,7 +1350,7 @@ type McpBinding struct {
 
 func (x *McpBinding) Reset() {
 	*x = McpBinding{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[9]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1262,7 +1362,7 @@ func (x *McpBinding) String() string {
 func (*McpBinding) ProtoMessage() {}
 
 func (x *McpBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[9]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1275,7 +1375,7 @@ func (x *McpBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpBinding.ProtoReflect.Descriptor instead.
 func (*McpBinding) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{9}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *McpBinding) GetServerName() string {
@@ -1354,7 +1454,7 @@ type TimeoutProfile struct {
 
 func (x *TimeoutProfile) Reset() {
 	*x = TimeoutProfile{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[10]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1366,7 +1466,7 @@ func (x *TimeoutProfile) String() string {
 func (*TimeoutProfile) ProtoMessage() {}
 
 func (x *TimeoutProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[10]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1379,7 +1479,7 @@ func (x *TimeoutProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimeoutProfile.ProtoReflect.Descriptor instead.
 func (*TimeoutProfile) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{10}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TimeoutProfile) GetRunTimeoutMs() int64 {
@@ -1409,7 +1509,7 @@ type TaskAck struct {
 
 func (x *TaskAck) Reset() {
 	*x = TaskAck{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[11]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1421,7 +1521,7 @@ func (x *TaskAck) String() string {
 func (*TaskAck) ProtoMessage() {}
 
 func (x *TaskAck) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[11]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1434,7 +1534,7 @@ func (x *TaskAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskAck.ProtoReflect.Descriptor instead.
 func (*TaskAck) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{11}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *TaskAck) GetAccepted() bool {
@@ -1474,7 +1574,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[12]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1486,7 +1586,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[12]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1499,7 +1599,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{12}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Event) GetSeq() int64 {
@@ -1568,7 +1668,7 @@ type ToolCallRequest struct {
 
 func (x *ToolCallRequest) Reset() {
 	*x = ToolCallRequest{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[13]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1580,7 +1680,7 @@ func (x *ToolCallRequest) String() string {
 func (*ToolCallRequest) ProtoMessage() {}
 
 func (x *ToolCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[13]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1593,7 +1693,7 @@ func (x *ToolCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCallRequest.ProtoReflect.Descriptor instead.
 func (*ToolCallRequest) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{13}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ToolCallRequest) GetInvocationId() string {
@@ -1641,7 +1741,7 @@ type ToolCallResult struct {
 
 func (x *ToolCallResult) Reset() {
 	*x = ToolCallResult{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[14]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1653,7 +1753,7 @@ func (x *ToolCallResult) String() string {
 func (*ToolCallResult) ProtoMessage() {}
 
 func (x *ToolCallResult) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[14]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1666,7 +1766,7 @@ func (x *ToolCallResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCallResult.ProtoReflect.Descriptor instead.
 func (*ToolCallResult) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{14}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ToolCallResult) GetInvocationId() string {
@@ -1712,7 +1812,7 @@ type ErrorInfo struct {
 
 func (x *ErrorInfo) Reset() {
 	*x = ErrorInfo{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[15]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1824,7 @@ func (x *ErrorInfo) String() string {
 func (*ErrorInfo) ProtoMessage() {}
 
 func (x *ErrorInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[15]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1837,7 @@ func (x *ErrorInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorInfo.ProtoReflect.Descriptor instead.
 func (*ErrorInfo) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{15}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ErrorInfo) GetCode() string {
@@ -1772,7 +1872,7 @@ type Cancel struct {
 
 func (x *Cancel) Reset() {
 	*x = Cancel{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[16]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1884,7 @@ func (x *Cancel) String() string {
 func (*Cancel) ProtoMessage() {}
 
 func (x *Cancel) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[16]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +1897,7 @@ func (x *Cancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cancel.ProtoReflect.Descriptor instead.
 func (*Cancel) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{16}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Cancel) GetReason() string {
@@ -1822,7 +1922,7 @@ type Checkpoint struct {
 
 func (x *Checkpoint) Reset() {
 	*x = Checkpoint{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[17]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1834,7 +1934,7 @@ func (x *Checkpoint) String() string {
 func (*Checkpoint) ProtoMessage() {}
 
 func (x *Checkpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[17]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1847,7 +1947,7 @@ func (x *Checkpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Checkpoint.ProtoReflect.Descriptor instead.
 func (*Checkpoint) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{17}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Checkpoint) GetSessionId() string {
@@ -1884,7 +1984,7 @@ type ErrorReport struct {
 
 func (x *ErrorReport) Reset() {
 	*x = ErrorReport{}
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[18]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +1996,7 @@ func (x *ErrorReport) String() string {
 func (*ErrorReport) ProtoMessage() {}
 
 func (x *ErrorReport) ProtoReflect() protoreflect.Message {
-	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[18]
+	mi := &file_middleware_runtime_v1_runtime_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +2009,7 @@ func (x *ErrorReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorReport.ProtoReflect.Descriptor instead.
 func (*ErrorReport) Descriptor() ([]byte, []int) {
-	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{18}
+	return file_middleware_runtime_v1_runtime_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ErrorReport) GetCode() string {
@@ -2000,11 +2100,20 @@ const file_middleware_runtime_v1_runtime_proto_rawDesc = "" +
 	"\vresume_from\x18\v \x01(\v2!.middleware.runtime.v1.CheckpointR\n" +
 	"resumeFrom\x12#\n" +
 	"\rtrace_context\x18\f \x01(\tR\ftraceContext\x12*\n" +
-	"\x11resume_value_json\x18\r \x01(\fR\x0fresumeValueJsonJ\x04\b\x03\x10\x04\"O\n" +
+	"\x11resume_value_json\x18\r \x01(\fR\x0fresumeValueJsonJ\x04\b\x03\x10\x04\"\x83\x01\n" +
+	"\bToolCall\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
+	"\x0earguments_json\x18\x03 \x01(\tR\rargumentsJson\x12#\n" +
+	"\rinvocation_id\x18\x04 \x01(\tR\finvocationId\"\xb1\x01\n" +
 	"\vChatMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"\xf8\x01\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
+	"\ftool_call_id\x18\x04 \x01(\tR\n" +
+	"toolCallId\x12>\n" +
+	"\n" +
+	"tool_calls\x18\x05 \x03(\v2\x1f.middleware.runtime.v1.ToolCallR\ttoolCalls\"\xf8\x01\n" +
 	"\fModelProfile\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x17\n" +
@@ -2013,13 +2122,15 @@ const file_middleware_runtime_v1_runtime_proto_rawDesc = "" +
 	"\x06params\x18\x05 \x03(\v2/.middleware.runtime.v1.ModelProfile.ParamsEntryR\x06params\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe9\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x88\x02\n" +
 	"\fToolManifest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
 	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\x126\n" +
 	"\x05scope\x18\x04 \x01(\x0e2 .middleware.runtime.v1.ToolScopeR\x05scope\x12?\n" +
-	"\bapproval\x18\x05 \x01(\x0e2#.middleware.runtime.v1.ToolApprovalR\bapproval\"\xca\x03\n" +
+	"\bapproval\x18\x05 \x01(\x0e2#.middleware.runtime.v1.ToolApprovalR\bapproval\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x06 \x01(\x03R\ttimeoutMs\"\xca\x03\n" +
 	"\n" +
 	"McpBinding\x12\x1f\n" +
 	"\vserver_name\x18\x01 \x01(\tR\n" +
@@ -2122,7 +2233,7 @@ func file_middleware_runtime_v1_runtime_proto_rawDescGZIP() []byte {
 }
 
 var file_middleware_runtime_v1_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_middleware_runtime_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_middleware_runtime_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_middleware_runtime_v1_runtime_proto_goTypes = []any{
 	(RuntimeType)(0),        // 0: middleware.runtime.v1.RuntimeType
 	(ToolScope)(0),          // 1: middleware.runtime.v1.ToolScope
@@ -2134,64 +2245,66 @@ var file_middleware_runtime_v1_runtime_proto_goTypes = []any{
 	(*Reconcile)(nil),       // 7: middleware.runtime.v1.Reconcile
 	(*Heartbeat)(nil),       // 8: middleware.runtime.v1.Heartbeat
 	(*TaskAssign)(nil),      // 9: middleware.runtime.v1.TaskAssign
-	(*ChatMessage)(nil),     // 10: middleware.runtime.v1.ChatMessage
-	(*ModelProfile)(nil),    // 11: middleware.runtime.v1.ModelProfile
-	(*ToolManifest)(nil),    // 12: middleware.runtime.v1.ToolManifest
-	(*McpBinding)(nil),      // 13: middleware.runtime.v1.McpBinding
-	(*TimeoutProfile)(nil),  // 14: middleware.runtime.v1.TimeoutProfile
-	(*TaskAck)(nil),         // 15: middleware.runtime.v1.TaskAck
-	(*Event)(nil),           // 16: middleware.runtime.v1.Event
-	(*ToolCallRequest)(nil), // 17: middleware.runtime.v1.ToolCallRequest
-	(*ToolCallResult)(nil),  // 18: middleware.runtime.v1.ToolCallResult
-	(*ErrorInfo)(nil),       // 19: middleware.runtime.v1.ErrorInfo
-	(*Cancel)(nil),          // 20: middleware.runtime.v1.Cancel
-	(*Checkpoint)(nil),      // 21: middleware.runtime.v1.Checkpoint
-	(*ErrorReport)(nil),     // 22: middleware.runtime.v1.ErrorReport
-	nil,                     // 23: middleware.runtime.v1.Hello.LabelsEntry
-	nil,                     // 24: middleware.runtime.v1.Hello.CapabilitiesEntry
-	nil,                     // 25: middleware.runtime.v1.ModelProfile.ParamsEntry
-	nil,                     // 26: middleware.runtime.v1.McpBinding.EnvEntry
-	nil,                     // 27: middleware.runtime.v1.McpBinding.HeadersEntry
-	(*structpb.Struct)(nil), // 28: google.protobuf.Struct
+	(*ToolCall)(nil),        // 10: middleware.runtime.v1.ToolCall
+	(*ChatMessage)(nil),     // 11: middleware.runtime.v1.ChatMessage
+	(*ModelProfile)(nil),    // 12: middleware.runtime.v1.ModelProfile
+	(*ToolManifest)(nil),    // 13: middleware.runtime.v1.ToolManifest
+	(*McpBinding)(nil),      // 14: middleware.runtime.v1.McpBinding
+	(*TimeoutProfile)(nil),  // 15: middleware.runtime.v1.TimeoutProfile
+	(*TaskAck)(nil),         // 16: middleware.runtime.v1.TaskAck
+	(*Event)(nil),           // 17: middleware.runtime.v1.Event
+	(*ToolCallRequest)(nil), // 18: middleware.runtime.v1.ToolCallRequest
+	(*ToolCallResult)(nil),  // 19: middleware.runtime.v1.ToolCallResult
+	(*ErrorInfo)(nil),       // 20: middleware.runtime.v1.ErrorInfo
+	(*Cancel)(nil),          // 21: middleware.runtime.v1.Cancel
+	(*Checkpoint)(nil),      // 22: middleware.runtime.v1.Checkpoint
+	(*ErrorReport)(nil),     // 23: middleware.runtime.v1.ErrorReport
+	nil,                     // 24: middleware.runtime.v1.Hello.LabelsEntry
+	nil,                     // 25: middleware.runtime.v1.Hello.CapabilitiesEntry
+	nil,                     // 26: middleware.runtime.v1.ModelProfile.ParamsEntry
+	nil,                     // 27: middleware.runtime.v1.McpBinding.EnvEntry
+	nil,                     // 28: middleware.runtime.v1.McpBinding.HeadersEntry
+	(*structpb.Struct)(nil), // 29: google.protobuf.Struct
 }
 var file_middleware_runtime_v1_runtime_proto_depIdxs = []int32{
 	5,  // 0: middleware.runtime.v1.Envelope.hello:type_name -> middleware.runtime.v1.Hello
 	8,  // 1: middleware.runtime.v1.Envelope.heartbeat:type_name -> middleware.runtime.v1.Heartbeat
 	9,  // 2: middleware.runtime.v1.Envelope.task_assign:type_name -> middleware.runtime.v1.TaskAssign
-	15, // 3: middleware.runtime.v1.Envelope.task_ack:type_name -> middleware.runtime.v1.TaskAck
-	16, // 4: middleware.runtime.v1.Envelope.event:type_name -> middleware.runtime.v1.Event
-	17, // 5: middleware.runtime.v1.Envelope.tool_call_request:type_name -> middleware.runtime.v1.ToolCallRequest
-	18, // 6: middleware.runtime.v1.Envelope.tool_call_result:type_name -> middleware.runtime.v1.ToolCallResult
-	20, // 7: middleware.runtime.v1.Envelope.cancel:type_name -> middleware.runtime.v1.Cancel
+	16, // 3: middleware.runtime.v1.Envelope.task_ack:type_name -> middleware.runtime.v1.TaskAck
+	17, // 4: middleware.runtime.v1.Envelope.event:type_name -> middleware.runtime.v1.Event
+	18, // 5: middleware.runtime.v1.Envelope.tool_call_request:type_name -> middleware.runtime.v1.ToolCallRequest
+	19, // 6: middleware.runtime.v1.Envelope.tool_call_result:type_name -> middleware.runtime.v1.ToolCallResult
+	21, // 7: middleware.runtime.v1.Envelope.cancel:type_name -> middleware.runtime.v1.Cancel
 	7,  // 8: middleware.runtime.v1.Envelope.reconcile:type_name -> middleware.runtime.v1.Reconcile
-	21, // 9: middleware.runtime.v1.Envelope.checkpoint:type_name -> middleware.runtime.v1.Checkpoint
-	22, // 10: middleware.runtime.v1.Envelope.error:type_name -> middleware.runtime.v1.ErrorReport
+	22, // 9: middleware.runtime.v1.Envelope.checkpoint:type_name -> middleware.runtime.v1.Checkpoint
+	23, // 10: middleware.runtime.v1.Envelope.error:type_name -> middleware.runtime.v1.ErrorReport
 	0,  // 11: middleware.runtime.v1.Hello.runtime_type:type_name -> middleware.runtime.v1.RuntimeType
-	23, // 12: middleware.runtime.v1.Hello.labels:type_name -> middleware.runtime.v1.Hello.LabelsEntry
+	24, // 12: middleware.runtime.v1.Hello.labels:type_name -> middleware.runtime.v1.Hello.LabelsEntry
 	6,  // 13: middleware.runtime.v1.Hello.running_runs:type_name -> middleware.runtime.v1.RunningRun
-	24, // 14: middleware.runtime.v1.Hello.capabilities:type_name -> middleware.runtime.v1.Hello.CapabilitiesEntry
-	28, // 15: middleware.runtime.v1.TaskAssign.params:type_name -> google.protobuf.Struct
-	10, // 16: middleware.runtime.v1.TaskAssign.input:type_name -> middleware.runtime.v1.ChatMessage
-	11, // 17: middleware.runtime.v1.TaskAssign.model:type_name -> middleware.runtime.v1.ModelProfile
-	12, // 18: middleware.runtime.v1.TaskAssign.tools:type_name -> middleware.runtime.v1.ToolManifest
-	13, // 19: middleware.runtime.v1.TaskAssign.mcp_bindings:type_name -> middleware.runtime.v1.McpBinding
-	14, // 20: middleware.runtime.v1.TaskAssign.timeouts:type_name -> middleware.runtime.v1.TimeoutProfile
-	21, // 21: middleware.runtime.v1.TaskAssign.resume_from:type_name -> middleware.runtime.v1.Checkpoint
-	25, // 22: middleware.runtime.v1.ModelProfile.params:type_name -> middleware.runtime.v1.ModelProfile.ParamsEntry
-	1,  // 23: middleware.runtime.v1.ToolManifest.scope:type_name -> middleware.runtime.v1.ToolScope
-	2,  // 24: middleware.runtime.v1.ToolManifest.approval:type_name -> middleware.runtime.v1.ToolApproval
-	26, // 25: middleware.runtime.v1.McpBinding.env:type_name -> middleware.runtime.v1.McpBinding.EnvEntry
-	27, // 26: middleware.runtime.v1.McpBinding.headers:type_name -> middleware.runtime.v1.McpBinding.HeadersEntry
-	3,  // 27: middleware.runtime.v1.Event.type:type_name -> middleware.runtime.v1.EventType
-	28, // 28: middleware.runtime.v1.Event.data:type_name -> google.protobuf.Struct
-	19, // 29: middleware.runtime.v1.ToolCallResult.error:type_name -> middleware.runtime.v1.ErrorInfo
-	4,  // 30: middleware.runtime.v1.RuntimeService.Channel:input_type -> middleware.runtime.v1.Envelope
-	4,  // 31: middleware.runtime.v1.RuntimeService.Channel:output_type -> middleware.runtime.v1.Envelope
-	31, // [31:32] is the sub-list for method output_type
-	30, // [30:31] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	25, // 14: middleware.runtime.v1.Hello.capabilities:type_name -> middleware.runtime.v1.Hello.CapabilitiesEntry
+	29, // 15: middleware.runtime.v1.TaskAssign.params:type_name -> google.protobuf.Struct
+	11, // 16: middleware.runtime.v1.TaskAssign.input:type_name -> middleware.runtime.v1.ChatMessage
+	12, // 17: middleware.runtime.v1.TaskAssign.model:type_name -> middleware.runtime.v1.ModelProfile
+	13, // 18: middleware.runtime.v1.TaskAssign.tools:type_name -> middleware.runtime.v1.ToolManifest
+	14, // 19: middleware.runtime.v1.TaskAssign.mcp_bindings:type_name -> middleware.runtime.v1.McpBinding
+	15, // 20: middleware.runtime.v1.TaskAssign.timeouts:type_name -> middleware.runtime.v1.TimeoutProfile
+	22, // 21: middleware.runtime.v1.TaskAssign.resume_from:type_name -> middleware.runtime.v1.Checkpoint
+	10, // 22: middleware.runtime.v1.ChatMessage.tool_calls:type_name -> middleware.runtime.v1.ToolCall
+	26, // 23: middleware.runtime.v1.ModelProfile.params:type_name -> middleware.runtime.v1.ModelProfile.ParamsEntry
+	1,  // 24: middleware.runtime.v1.ToolManifest.scope:type_name -> middleware.runtime.v1.ToolScope
+	2,  // 25: middleware.runtime.v1.ToolManifest.approval:type_name -> middleware.runtime.v1.ToolApproval
+	27, // 26: middleware.runtime.v1.McpBinding.env:type_name -> middleware.runtime.v1.McpBinding.EnvEntry
+	28, // 27: middleware.runtime.v1.McpBinding.headers:type_name -> middleware.runtime.v1.McpBinding.HeadersEntry
+	3,  // 28: middleware.runtime.v1.Event.type:type_name -> middleware.runtime.v1.EventType
+	29, // 29: middleware.runtime.v1.Event.data:type_name -> google.protobuf.Struct
+	20, // 30: middleware.runtime.v1.ToolCallResult.error:type_name -> middleware.runtime.v1.ErrorInfo
+	4,  // 31: middleware.runtime.v1.RuntimeService.Channel:input_type -> middleware.runtime.v1.Envelope
+	4,  // 32: middleware.runtime.v1.RuntimeService.Channel:output_type -> middleware.runtime.v1.Envelope
+	32, // [32:33] is the sub-list for method output_type
+	31, // [31:32] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_middleware_runtime_v1_runtime_proto_init() }
@@ -2218,7 +2331,7 @@ func file_middleware_runtime_v1_runtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_middleware_runtime_v1_runtime_proto_rawDesc), len(file_middleware_runtime_v1_runtime_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

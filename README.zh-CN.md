@@ -8,7 +8,7 @@ Levier 是 LLM Agent Run 的本地控制面。它负责调度 Run、路由工具
 
 它不是 Agent 框架。Runtime 循环和 App 工具仍由你掌握，Levier 只负责它们外面的 Run。
 
-当前版本：`1.0.0`· Python App + Python Runtime。
+当前版本：`1.0.0` · Python App + Python Runtime · TypeScript App + Runtime SDK（`sdk/typescript`）。
 
 ## 为什么它保持轻量
 
@@ -129,9 +129,9 @@ levier run "Add 2, then add 3, then read the counter." --with-app
 
 ## 目前可用
 
-Python App SDK、Python Runtime SDK 和本地 CLI 控制面。
+Python App SDK、Python Runtime SDK、TypeScript App + Runtime SDK 和本地 CLI 控制面。TypeScript SDK 覆盖 App G0+G1 与 L3/L4（高层 App、`@tool`、App CLI）以及 Runtime G0+G1 与 G2/L3（human 审批、子代理、tool provider、ReactAgent、Runtime CLI）；包布局、限制与一致性结果见 [`sdk/typescript/README.md`](sdk/typescript/README.md)。LangGraph/CrewAI helper、发布与浏览器支持仍按延期处理。
 
-**下一步：** TypeScript、Java 和 Go SDK；沙箱与长运行 Runtime；多 Agent Run；流式输出。
+**下一步：** Java 和 Go SDK；沙箱与长运行 Runtime；多 Agent Run；流式输出。
 
 ## 文档
 

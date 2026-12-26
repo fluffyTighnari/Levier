@@ -52,6 +52,23 @@ print(Context, Runtime)
 
 如果这里报 `No module named levier_runtime`，说明只装了 App 侧的 `levier`。
 
+### 5. TypeScript Runtime SDK（源码）
+
+TypeScript Runtime SDK 在 RuntimeChannel v1 之上实现 `run(ctx)`；npm 发布暂缓。
+
+```sh
+cd sdk/typescript && npm ci && npm run build
+```
+
+```ts
+import { Runtime } from "levier-runtime";
+
+await Runtime.start(async (ctx) => {
+  await ctx.reply("hello");
+  return "completed";
+});
+```
+
 ## runtime init
 
 ### 1. runtime init

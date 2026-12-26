@@ -142,6 +142,7 @@ class Message — One conversation message supplied in a run or passed to a mode
     tool_call_id: str = ''
     tool_calls: tuple[ToolCall, ...] = ()
   classmethod from_proto(value: runtime_pb2.ChatMessage) -> Message
+  to_proto() -> runtime_pb2.ChatMessage
 
 class ModelConfig — Optional model settings for a runtime that calls an LLM.
   attributes:
